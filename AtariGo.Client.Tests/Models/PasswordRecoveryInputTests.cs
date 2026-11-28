@@ -73,6 +73,22 @@ public sealed class PasswordRecoveryInputTests
         Assert.AreEqual(expected, PasswordRecoveryInput.IsIdentifierValid(identifier));
     }
 
+    [TestMethod]
+    [DataRow(0xD800)]
+    [DataRow(0xDBFF)]
+    [DataRow(0xDC00)]
+    [DataRow(0xDFFF)]
+    public void Validate_UnpairedSurrogate_ReturnsInvalidPassword(int code)
+    {
+        PasswordRecoveryInput input = ValidInput();
+        input.NewPassword = "Aaaaaaa" + (char)code;
+        input.Confirmation = input.NewPassword;
+
+        PasswordRecoveryResult? result = input.Validate();
+
+        Assert.AreEqual(PasswordRecoveryResult.InvalidPassword, result);
+    }
+
     private static PasswordRecoveryInput ValidInput()
     {
         return new PasswordRecoveryInput

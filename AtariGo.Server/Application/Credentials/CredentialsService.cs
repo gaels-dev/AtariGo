@@ -66,6 +66,10 @@ public sealed class CredentialsService : ICredentialsService
 
     private bool VerifyCurrentPassword(User user, string password)
     {
+        if (!PasswordPolicy.HasValidUnicode(password))
+        {
+            return false;
+        }
         PasswordVerificationResult result;
         try
         {

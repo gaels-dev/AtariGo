@@ -376,7 +376,7 @@
     <value>Enter only your email address, for example: name@example.com.</value>
   </data>
   <data name="Register_Err_PasswordPolicy" xml:space="preserve">
-    <value>Use {0} to {1} characters and at least one uppercase letter.</value>
+    <value>Use {0} to {1} characters and at least one uppercase letter. If a copied password is rejected, try typing it again.</value>
   </data>
   <data name="Register_Err_PasswordMismatch" xml:space="preserve">
     <value>The passwords do not match. Check the confirmation.</value>
@@ -911,7 +911,7 @@
   <data name="ChangePassword_Result_Changed" xml:space="preserve"><value>Your new password is now active.</value></data>
   <data name="ChangePassword_Result_MissingFields" xml:space="preserve"><value>Complete all three password fields.</value></data>
   <data name="ChangePassword_Result_IncorrectCurrentPassword" xml:space="preserve"><value>The current password is incorrect. Please enter the passwords again.</value></data>
-  <data name="ChangePassword_Result_InvalidNewPassword" xml:space="preserve"><value>The new password must contain 8–64 characters and at least one uppercase letter.</value></data>
+  <data name="ChangePassword_Result_InvalidNewPassword" xml:space="preserve"><value>The new password must contain 8–64 characters and at least one uppercase letter. If a copied password is rejected, try typing it again.</value></data>
   <data name="ChangePassword_Result_ConfirmationMismatch" xml:space="preserve"><value>The new password and its confirmation do not match.</value></data>
   <data name="ChangePassword_Result_CredentialChanged" xml:space="preserve"><value>Your password changed during this request. Enter your current password again.</value></data>
   <data name="ChangePassword_Result_SessionExpired" xml:space="preserve"><value>Your session is invalid or expired. Sign in again before changing your password.</value></data>
@@ -948,7 +948,7 @@
     <value>Check the code you received. If it expired or is no longer valid, request another one.</value>
   </data>
   <data name="Recovery_Result_InvalidPassword" xml:space="preserve">
-    <value>Use 8 to 64 characters and at least one uppercase letter.</value>
+    <value>Use 8 to 64 characters and at least one uppercase letter. If a copied password is rejected, try typing it again.</value>
   </data>
   <data name="Recovery_Result_ConfirmationMismatch" xml:space="preserve">
     <value>The passwords do not match. Check the confirmation.</value>

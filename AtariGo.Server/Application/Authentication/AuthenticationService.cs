@@ -98,6 +98,10 @@ public sealed class AuthenticationService : IAuthenticationService
 
     private bool VerifyPassword(User user, string password)
     {
+        if (!PasswordPolicy.HasValidUnicode(password))
+        {
+            return false;
+        }
         Credential credential = user.Credential
             ?? throw new InvalidOperationException("Account credentials are required.");
         PasswordVerificationResult result;

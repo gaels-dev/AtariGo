@@ -1,4 +1,5 @@
 using AtariGo.Client.Models;
+using AtariGo.Client.Services;
 using AtariGo.Client.Tests.Services;
 using AtariGo.Client.ViewModels.Dialogs;
 
@@ -96,6 +97,45 @@ public sealed class ChangePasswordDialogViewModelTests
         Assert.AreEqual(previousMessage, model.StatusMessage);
         Assert.AreEqual(string.Empty, input.CurrentPassword);
         Assert.AreEqual(1, client.Calls);
+    }
+
+    [TestMethod]
+    [DataRow(0xD800, false)]
+    [DataRow(0xDBFF, false)]
+    [DataRow(0xDC00, false)]
+    [DataRow(0xDFFF, false)]
+    [DataRow(0xD800, true)]
+    [DataRow(0xDBFF, true)]
+    [DataRow(0xDC00, true)]
+    [DataRow(0xDFFF, true)]
+    public async Task SaveCommand_UnpairedSurrogate_ShowsErrorWithoutRequestAsync(
+        int code, bool currentPassword)
+    {
+        var client = new StubCredentialsClient();
+        using var model = new ChangePasswordDialogViewModel(client);
+        PasswordChangeInput input = CreateInput();
+        string malformed = "Aaaaaaa" + (char)code;
+        if (currentPassword)
+        {
+            input.CurrentPassword = malformed;
+        }
+        else
+        {
+            input.NewPassword = malformed;
+            input.Confirmation = malformed;
+        }
+        string expected = currentPassword
+            ? AuthenticationMessages.GetText("ChangePassword_Result_IncorrectCurrentPassword")
+            : AuthenticationMessages.GetPasswordPolicy();
+
+        await CommandExecution.ExecuteAsync(model.SaveCommand, input);
+
+        Assert.AreEqual(0, client.Calls);
+        Assert.IsFalse(model.HasSucceeded);
+        Assert.AreEqual(expected, model.StatusMessage);
+        Assert.AreEqual(string.Empty, input.CurrentPassword);
+        Assert.AreEqual(string.Empty, input.NewPassword);
+        Assert.AreEqual(string.Empty, input.Confirmation);
     }
 
     public static PasswordChangeInput CreateInput()

@@ -17,6 +17,10 @@ public sealed class PasswordChangeInput
         {
             return PasswordChangeResult.MissingFields;
         }
+        if (!PasswordPolicy.HasValidUnicode(CurrentPassword))
+        {
+            return PasswordChangeResult.IncorrectCurrentPassword;
+        }
         if (!PasswordPolicy.IsValid(NewPassword))
         {
             return PasswordChangeResult.InvalidNewPassword;

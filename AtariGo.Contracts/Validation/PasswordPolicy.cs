@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace AtariGo.Contracts.Validation;
 
 public static class PasswordPolicy
@@ -10,6 +12,24 @@ public static class PasswordPolicy
         return !string.IsNullOrWhiteSpace(password)
             && password.Length >= MinimumPasswordLength
             && password.Length <= MaximumPasswordLength
-            && password.Any(char.IsUpper);
+            && password.Any(char.IsUpper)
+            && HasValidUnicode(password);
+    }
+
+    public static bool HasValidUnicode(string? password)
+    {
+        if (password is null)
+        {
+            return false;
+        }
+        for (int index = 0; index < password.Length;)
+        {
+            if (!Rune.TryGetRuneAt(password, index, out Rune character))
+            {
+                return false;
+            }
+            index += character.Utf16SequenceLength;
+        }
+        return true;
     }
 }

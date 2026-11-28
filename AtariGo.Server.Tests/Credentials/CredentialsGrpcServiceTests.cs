@@ -154,6 +154,70 @@ public sealed class CredentialsGrpcServiceTests
         Assert.IsNull(saved.PasswordChangedAt);
     }
 
+    [TestMethod]
+    public async Task ChangePasswordAsync_UnpairedSurrogate_PreservesCredentialAndSessionAsync()
+    {
+        await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
+        await SeedAsync(database);
+        await using AtariGoDbContext context = database.CreateContext();
+        string originalHash = await context.Credentials.Where(credential => credential.UserId == 1)
+            .Select(credential => credential.PasswordHash).SingleAsync();
+        var service = new CredentialsService(context, new PasswordHasher<User>(),
+            TimeProvider.System);
+
+        foreach (int code in new[] { 0xD800, 0xDBFF, 0xDC00, 0xDFFF })
+        {
+            var command = new ChangePasswordCommand
+            {
+                CurrentPassword = "secret" + (char)code,
+                NewPassword = NewPassword,
+                Confirmation = NewPassword
+            };
+
+            ChangePasswordResult result = await service.ChangePasswordAsync(
+                new SessionIdentity(1, "Owner"), command, CancellationToken.None);
+
+            Assert.AreEqual(ChangePasswordResult.IncorrectCurrentPassword, result);
+        }
+
+        Credential saved = await context.Credentials.AsNoTracking()
+            .SingleAsync(credential => credential.UserId == 1);
+        Assert.AreEqual(originalHash, saved.PasswordHash);
+        Assert.IsNull(saved.PasswordChangedAt);
+        Assert.AreEqual(1, await context.Sessions.CountAsync());
+        Assert.AreEqual(0, await context.AuthenticationCodes.CountAsync());
+    }
+
+    [TestMethod]
+    [DataRow(" x ")]
+    [DataRow(" café\U0001F512 ")]
+    public async Task ChangePasswordAsync_ExistingPassword_PreservesExactVerificationAsync(
+        string password)
+    {
+        await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
+        await SeedAsync(database);
+        await using AtariGoDbContext context = database.CreateContext();
+        User owner = await context.Users.AsNoTracking().SingleAsync(user => user.UserId == 1);
+        var hasher = new PasswordHasher<User>();
+        await ReplaceHashAsync(database, hasher.HashPassword(owner, password));
+        var service = new CredentialsService(context, hasher, TimeProvider.System);
+        var command = new ChangePasswordCommand
+        {
+            CurrentPassword = password,
+            NewPassword = NewPassword,
+            Confirmation = NewPassword
+        };
+
+        ChangePasswordResult result = await service.ChangePasswordAsync(
+            new SessionIdentity(1, "Owner"), command, CancellationToken.None);
+
+        string savedHash = await context.Credentials.Where(credential => credential.UserId == 1)
+            .Select(credential => credential.PasswordHash).SingleAsync();
+        Assert.AreEqual(ChangePasswordResult.Changed, result);
+        Assert.AreEqual(PasswordVerificationResult.Success,
+            hasher.VerifyHashedPassword(owner, savedHash, NewPassword));
+    }
+
     private static Task<ChangePasswordResponse> SendAsync(
         Contracts.Credentials.CredentialsClient client, ChangePasswordRequest request, string token)
     {

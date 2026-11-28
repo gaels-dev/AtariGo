@@ -375,7 +375,7 @@
     <value>Gib nur deine E-Mail-Adresse ein, zum Beispiel: name@beispiel.de.</value>
   </data>
   <data name="Register_Err_PasswordPolicy" xml:space="preserve">
-    <value>Verwende {0} bis {1} Zeichen und mindestens einen Großbuchstaben.</value>
+    <value>Verwende {0} bis {1} Zeichen und mindestens einen Großbuchstaben. Wenn ein kopiertes Passwort abgelehnt wird, gib es erneut von Hand ein.</value>
   </data>
   <data name="Register_Err_PasswordMismatch" xml:space="preserve">
     <value>Die Passwörter stimmen nicht überein. Prüfe die Bestätigung.</value>
@@ -910,7 +910,7 @@
   <data name="ChangePassword_Result_Changed" xml:space="preserve"><value>Dein neues Passwort ist jetzt gültig.</value></data>
   <data name="ChangePassword_Result_MissingFields" xml:space="preserve"><value>Fülle alle drei Passwortfelder aus.</value></data>
   <data name="ChangePassword_Result_IncorrectCurrentPassword" xml:space="preserve"><value>Das aktuelle Passwort ist falsch. Gib die Passwörter erneut ein.</value></data>
-  <data name="ChangePassword_Result_InvalidNewPassword" xml:space="preserve"><value>Das neue Passwort muss 8–64 Zeichen und mindestens einen Großbuchstaben enthalten.</value></data>
+  <data name="ChangePassword_Result_InvalidNewPassword" xml:space="preserve"><value>Das neue Passwort muss 8–64 Zeichen und mindestens einen Großbuchstaben enthalten. Wenn ein kopiertes Passwort abgelehnt wird, gib es erneut von Hand ein.</value></data>
   <data name="ChangePassword_Result_ConfirmationMismatch" xml:space="preserve"><value>Das neue Passwort und die Bestätigung stimmen nicht überein.</value></data>
   <data name="ChangePassword_Result_CredentialChanged" xml:space="preserve"><value>Dein Passwort wurde während dieser Anfrage geändert. Gib dein aktuelles Passwort erneut ein.</value></data>
   <data name="ChangePassword_Result_SessionExpired" xml:space="preserve"><value>Deine Sitzung ist ungültig oder abgelaufen. Melde dich erneut an, um dein Passwort zu ändern.</value></data>
@@ -947,7 +947,7 @@
     <value>Prüfe den erhaltenen Code. Ist er abgelaufen oder nicht mehr gültig, fordere einen neuen an.</value>
   </data>
   <data name="Recovery_Result_InvalidPassword" xml:space="preserve">
-    <value>Verwende 8 bis 64 Zeichen und mindestens einen Großbuchstaben.</value>
+    <value>Verwende 8 bis 64 Zeichen und mindestens einen Großbuchstaben. Wenn ein kopiertes Passwort abgelehnt wird, gib es erneut von Hand ein.</value>
   </data>
   <data name="Recovery_Result_ConfirmationMismatch" xml:space="preserve">
     <value>Die Passwörter stimmen nicht überein. Prüfe die Bestätigung.</value>

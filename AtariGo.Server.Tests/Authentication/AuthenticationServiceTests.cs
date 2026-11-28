@@ -51,10 +51,12 @@ public sealed class AuthenticationServiceTests
     }
 
     [TestMethod]
-    [DataRow(false)]
-    [DataRow(true)]
+    [DataRow(false, Password)]
+    [DataRow(true, Password)]
+    [DataRow(false, " x ")]
+    [DataRow(true, " café\U0001F512 ")]
     public async Task LoginAsync_VerifiedPassword_RequiresCodeAndRefreshesHashWhenNeededAsync(
-        bool usesOlderHash)
+        bool usesOlderHash, string password)
     {
         await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
         await using AtariGoDbContext context = database.CreateContext();
@@ -65,7 +67,7 @@ public sealed class AuthenticationServiceTests
             {
                 CompatibilityMode = PasswordHasherCompatibilityMode.IdentityV2
             })) : hasher;
-        string originalHash = originalHasher.HashPassword(user, Password);
+        string originalHash = originalHasher.HashPassword(user, password);
         user.Credential = new Credential { PasswordHash = originalHash };
         await SeedAsync(context, user);
         using var pending = new PendingLoginStore(TimeProvider.System,
@@ -75,7 +77,7 @@ public sealed class AuthenticationServiceTests
         LoginOperationResult result = await service.LoginAsync(new LoginCommand
         {
             Identifier = user.Email,
-            Password = Password
+            Password = password
         },
             CancellationToken.None);
         string savedHash = await context.Credentials.AsNoTracking()
@@ -85,7 +87,43 @@ public sealed class AuthenticationServiceTests
         Assert.AreEqual(0, await context.Sessions.CountAsync());
         Assert.AreEqual(usesOlderHash, originalHash != savedHash);
         Assert.AreEqual(PasswordVerificationResult.Success,
-            hasher.VerifyHashedPassword(user, savedHash, Password));
+            hasher.VerifyHashedPassword(user, savedHash, password));
+    }
+
+    [TestMethod]
+    [DataRow(0xD800)]
+    [DataRow(0xDBFF)]
+    [DataRow(0xDC00)]
+    [DataRow(0xDFFF)]
+    public async Task LoginAsync_UnpairedSurrogate_RecordsFailureWithoutCreatingSessionAsync(
+        int code)
+    {
+        await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
+        await using AtariGoDbContext context = database.CreateContext();
+        User user = CreateUser();
+        string originalHash = new PasswordHasher<User>().HashPassword(user, Password);
+        user.Credential = new Credential { PasswordHash = originalHash };
+        await SeedAsync(context, user);
+        using var pending = new PendingLoginStore(TimeProvider.System,
+            Options.Create(new LoginVerificationOptions()));
+        using var connections = new SessionConnectionRegistry();
+        AuthenticationService service = CreateService(context, pending, connections);
+        var command = new LoginCommand
+        {
+            Identifier = user.UserName,
+            Password = "secret" + (char)code
+        };
+
+        LoginOperationResult result = await service.LoginAsync(command, CancellationToken.None);
+
+        Credential saved = await context.Credentials.AsNoTracking().SingleAsync();
+        Assert.AreEqual(LoginStatus.InvalidCredentials, result.Status);
+        Assert.AreEqual(string.Empty, command.Password);
+        Assert.AreEqual(string.Empty, result.SessionToken);
+        Assert.AreEqual(1, saved.FailedAttempts);
+        Assert.AreEqual(originalHash, saved.PasswordHash);
+        Assert.AreEqual(0, await context.AuthenticationCodes.CountAsync());
+        Assert.AreEqual(0, await context.Sessions.CountAsync());
     }
 
     private static User CreateUser()

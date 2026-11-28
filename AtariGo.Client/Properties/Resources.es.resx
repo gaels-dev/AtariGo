@@ -375,7 +375,7 @@
     <value>Escribe solo tu correo electrónico, por ejemplo: nombre@dominio.com.</value>
   </data>
   <data name="Register_Err_PasswordPolicy" xml:space="preserve">
-    <value>Usa entre {0} y {1} caracteres y al menos una mayúscula.</value>
+    <value>Usa entre {0} y {1} caracteres y al menos una mayúscula. Si la copiaste y no se acepta, escríbela de nuevo.</value>
   </data>
   <data name="Register_Err_PasswordMismatch" xml:space="preserve">
     <value>Las contraseñas no coinciden. Revisa la confirmación.</value>
@@ -910,7 +910,7 @@
   <data name="ChangePassword_Result_Changed" xml:space="preserve"><value>Tu nueva contraseña ya está vigente.</value></data>
   <data name="ChangePassword_Result_MissingFields" xml:space="preserve"><value>Completa los tres campos de contraseña.</value></data>
   <data name="ChangePassword_Result_IncorrectCurrentPassword" xml:space="preserve"><value>La contraseña actual es incorrecta. Introduce nuevamente las contraseñas.</value></data>
-  <data name="ChangePassword_Result_InvalidNewPassword" xml:space="preserve"><value>La nueva contraseña debe tener entre 8 y 64 caracteres y al menos una mayúscula.</value></data>
+  <data name="ChangePassword_Result_InvalidNewPassword" xml:space="preserve"><value>La nueva contraseña debe tener entre 8 y 64 caracteres y al menos una mayúscula. Si la copiaste y no se acepta, escríbela de nuevo.</value></data>
   <data name="ChangePassword_Result_ConfirmationMismatch" xml:space="preserve"><value>La nueva contraseña y su confirmación no coinciden.</value></data>
   <data name="ChangePassword_Result_CredentialChanged" xml:space="preserve"><value>Tu contraseña cambió durante esta solicitud. Vuelve a introducir la contraseña vigente.</value></data>
   <data name="ChangePassword_Result_SessionExpired" xml:space="preserve"><value>Tu sesión no es válida o venció. Inicia sesión nuevamente para cambiar tu contraseña.</value></data>
@@ -947,7 +947,7 @@
     <value>Revisa el código recibido. Si venció o ya no es válido, solicita otro.</value>
   </data>
   <data name="Recovery_Result_InvalidPassword" xml:space="preserve">
-    <value>Usa entre 8 y 64 caracteres y al menos una mayúscula.</value>
+    <value>Usa entre 8 y 64 caracteres y al menos una mayúscula. Si la copiaste y no se acepta, escríbela de nuevo.</value>
   </data>
   <data name="Recovery_Result_ConfirmationMismatch" xml:space="preserve">
     <value>Las contraseñas no coinciden. Revisa la confirmación.</value>

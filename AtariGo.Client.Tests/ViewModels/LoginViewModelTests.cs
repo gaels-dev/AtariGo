@@ -63,6 +63,37 @@ namespace AtariGo.Client.Tests.ViewModels
         }
 
         [TestMethod]
+        [DataRow(0xD800)]
+        [DataRow(0xDBFF)]
+        [DataRow(0xDC00)]
+        [DataRow(0xDFFF)]
+        public async Task SubmitCommand_UnpairedSurrogate_ShowsErrorWithoutRequestAsync(int code)
+        {
+            INavigationService navigation = DispatchProxy.Create<INavigationService,
+                RecordingNavigationProxy>();
+            bool requested = false;
+            var authentication = new StubAuthenticationClient(_ =>
+            {
+                requested = true;
+                return Task.FromResult(new LoginAttemptResult());
+            });
+            var registration = new StubRegistrationClient(_ =>
+                Task.FromResult(new RegisterAccountResponse()));
+            using var model = new LoginViewModel(navigation, authentication, registration)
+            {
+                Identifier = "Player"
+            };
+
+            await CommandExecution.ExecuteAsync(model.SubmitCommand, "secret" + (char)code);
+
+            Assert.IsFalse(requested);
+            Assert.AreEqual(AuthenticationMessages.GetText(
+                "LoginVerification_Result_InvalidCredentials"), model.LoginMessage);
+            Assert.IsNull(model.CurrentDialogViewModel);
+            Assert.AreEqual(0, ((RecordingNavigationProxy)navigation).Calls.Count);
+        }
+
+        [TestMethod]
         public async Task Dispose_PendingLoginSuccess_DoesNotNavigateToMainWindowAsync()
         {
             INavigationService navigation = DispatchProxy.Create<INavigationService,

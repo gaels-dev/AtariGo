@@ -201,7 +201,8 @@ namespace AtariGo.Client.ViewModels
             }
 
             if (identifier.Length > EmailAddressRules.MaximumLength
-                || password.Length > PasswordPolicy.MaximumPasswordLength)
+                || password.Length > PasswordPolicy.MaximumPasswordLength
+                || !PasswordPolicy.HasValidUnicode(password))
             {
                 LoginMessage = AuthenticationMessages.GetText(
                     "LoginVerification_Result_InvalidCredentials");

@@ -137,6 +137,25 @@ public sealed class RegistrationValidatorTests
         Assert.AreEqual(expected, result);
     }
 
+    [TestMethod]
+    [DataRow(0xD800)]
+    [DataRow(0xDBFF)]
+    [DataRow(0xDC00)]
+    [DataRow(0xDFFF)]
+    public void IsValid_UnpairedSurrogate_RejectsPasswordBeforeHashing(int code)
+    {
+        string password = "Aaaaaaa" + (char)code;
+        RegisterAccountCommand command = ValidCommand() with
+        {
+            Password = password,
+            PasswordConfirmation = password
+        };
+
+        bool valid = new RegistrationValidator().IsValid(command);
+
+        Assert.IsFalse(valid);
+    }
+
     private static RegisterAccountCommand ValidCommand()
     {
         return new RegisterAccountCommand
