@@ -5,5 +5,6 @@ public enum RegistrationStatus
     Success,
     UsernameTaken,
     EmailTaken,
-    Error
+    Error,
+    ReservedUserName
 }

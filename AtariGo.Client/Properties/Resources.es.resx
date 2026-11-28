@@ -381,7 +381,7 @@
     <value>Las contraseñas no coinciden. Revisa la confirmación.</value>
   </data>
   <data name="Register_Err_ReservedUsername" xml:space="preserve">
-    <value>El nombre «Guest» y los nombres que comienzan con «Guest-» están reservados para invitados.</value>
+    <value>«Guest» y los nombres que comienzan con «Guest-» están reservados para invitados, incluidas sus variantes con acentos, mayúsculas o caracteres de ancho completo.</value>
   </data>
   <data name="RegistrationResult_Msg_Success" xml:space="preserve">
     <value>Tu cuenta está lista. Inicia sesión para jugar.</value>
@@ -582,7 +582,7 @@
     <value>Victorias:</value>
   </data>
   <data name="ProfileCustomization_Err_InvalidUserName" xml:space="preserve">
-    <value>Ingresa un nombre válido de hasta 15 caracteres. Los nombres de invitado están reservados.</value>
+    <value>Usa de 1 a 15 letras, números o guiones bajos (_). «Guest» y el prefijo «Guest-» están reservados, incluidas sus variantes con acentos, mayúsculas o caracteres de ancho completo.</value>
   </data>
   <data name="ProfileCustomization_Err_UserNameTaken" xml:space="preserve">
     <value>Ese nombre de usuario ya está ocupado.</value>

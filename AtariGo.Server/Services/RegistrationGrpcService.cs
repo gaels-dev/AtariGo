@@ -23,6 +23,8 @@ public sealed class RegistrationGrpcService : Registration.RegistrationBase
             RegistrationStatus.Success => AtariGo.Contracts.RegistrationResult.Success,
             RegistrationStatus.UsernameTaken => AtariGo.Contracts.RegistrationResult.UsernameTaken,
             RegistrationStatus.EmailTaken => AtariGo.Contracts.RegistrationResult.EmailTaken,
+            RegistrationStatus.ReservedUserName =>
+                AtariGo.Contracts.RegistrationResult.ReservedUserName,
             _ => AtariGo.Contracts.RegistrationResult.Error
         };
     }

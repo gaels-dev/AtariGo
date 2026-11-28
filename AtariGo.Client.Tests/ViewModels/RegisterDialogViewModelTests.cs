@@ -16,6 +16,9 @@ public sealed class RegisterDialogViewModelTests
     [TestMethod]
     [DataRow("", "player@example.com", "Register_Err_InvalidUsername")]
     [DataRow("Guest", "player@example.com", "Register_Err_ReservedUsername")]
+    [DataRow("gúest", "player@example.com", "Register_Err_ReservedUsername")]
+    [DataRow("GÜEST", "player@example.com", "Register_Err_ReservedUsername")]
+    [DataRow("Ｇｕｅｓｔ", "player@example.com", "Register_Err_ReservedUsername")]
     [DataRow("guest-123", "player@example.com", "Register_Err_ReservedUsername")]
     [DataRow("a@b", "player@example.com", "Register_Err_UsernameAtSign")]
     [DataRow("Player One", "player@example.com", "Register_Err_InvalidUsername")]
@@ -62,6 +65,7 @@ public sealed class RegisterDialogViewModelTests
     [TestMethod]
     [DataRow(RegistrationResult.UsernameTaken, "RegistrationResult_Msg_UsernameTaken")]
     [DataRow(RegistrationResult.EmailTaken, "RegistrationResult_Msg_EmailTaken")]
+    [DataRow(RegistrationResult.ReservedUserName, "Register_Err_ReservedUsername")]
     [DataRow(RegistrationResult.Error, "RegistrationResult_Msg_Error")]
     [DataRow((RegistrationResult)999, "RegistrationResult_Msg_Error")]
     public async Task RegisterCommand_RejectedResult_KeepsFormWithoutReportingSuccessAsync(

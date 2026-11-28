@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
+using AtariGo.Contracts.Validation;
 using AtariGo.Server.Data;
 using AtariGo.Server.Data.Entities;
 
@@ -8,6 +10,10 @@ namespace AtariGo.Server.Application.Authentication;
 
 public sealed class RegistrationService : IRegistrationService
 {
+    private const int CheckConstraintError = 547;
+    private const int DuplicateKeyError = 2601;
+    private const int UniqueConstraintError = 2627;
+
     private readonly AtariGoDbContext _dbContext;
     private readonly IPasswordHasher<User> _passwordHasher;
     private readonly RegistrationValidator _registrationValidator;
@@ -39,12 +45,16 @@ public sealed class RegistrationService : IRegistrationService
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
+        string userName = command.UserName?.Trim() ?? string.Empty;
+        if (UserNameRules.IsReserved(userName))
+        {
+            return RegistrationStatus.ReservedUserName;
+        }
         if (!_registrationValidator.IsValid(command))
         {
             return RegistrationStatus.Error;
         }
 
-        string userName = command.UserName.Trim();
         string email = command.Email.Trim();
         RegistrationStatus? existingAccountStatus = await FindExistingAccountStatusAsync(
             userName,
@@ -115,7 +125,15 @@ public sealed class RegistrationService : IRegistrationService
             _logger.LogWarning("Could not register account: {ErrorType}.",
                 exception.GetType().Name);
             _dbContext.ChangeTracker.Clear();
-            return RegistrationStatus.Error;
+            if (exception.InnerException is SqlException
+                { Number: DuplicateKeyError or UniqueConstraintError })
+            {
+                return await FindExistingAccountStatusAsync(
+                    user.UserName, user.Email, cancellationToken) ?? RegistrationStatus.Error;
+            }
+            return exception.InnerException is SqlException { Number: CheckConstraintError } sql
+                && sql.Message.Contains("CK_Users_UserName_NotGuest", StringComparison.Ordinal)
+                ? RegistrationStatus.ReservedUserName : RegistrationStatus.Error;
         }
     }
 }

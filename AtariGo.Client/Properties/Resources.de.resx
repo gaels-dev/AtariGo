@@ -381,7 +381,7 @@
     <value>Die Passwörter stimmen nicht überein. Prüfe die Bestätigung.</value>
   </data>
   <data name="Register_Err_ReservedUsername" xml:space="preserve">
-    <value>Der Name „Guest“ und Namen mit dem Präfix „Guest-“ sind Gästen vorbehalten.</value>
+    <value>„Guest“ und Namen mit dem Präfix „Guest-“ sind Gästen vorbehalten, auch mit Akzenten, anderer Groß-/Kleinschreibung oder Zeichen voller Breite.</value>
   </data>
   <data name="RegistrationResult_Msg_Success" xml:space="preserve">
     <value>Dein Konto ist bereit. Melde dich an, um zu spielen.</value>
@@ -582,7 +582,7 @@
     <value>Siege:</value>
   </data>
   <data name="ProfileCustomization_Err_InvalidUserName" xml:space="preserve">
-    <value>Gib einen gültigen Benutzernamen mit höchstens 15 Zeichen ein. Gastnamen sind reserviert.</value>
+    <value>Verwende 1 bis 15 Buchstaben, Ziffern oder Unterstriche (_). „Guest“ und das Präfix „Guest-“ sind reserviert, auch mit Akzenten, anderer Groß-/Kleinschreibung oder Zeichen voller Breite.</value>
   </data>
   <data name="ProfileCustomization_Err_UserNameTaken" xml:space="preserve">
     <value>Dieser Benutzername ist bereits vergeben.</value>

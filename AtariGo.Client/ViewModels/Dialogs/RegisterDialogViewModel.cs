@@ -178,6 +178,7 @@ public sealed class RegisterDialogViewModel : ViewModelBase, IDisposable
         {
             RegistrationResult.UsernameTaken => "RegistrationResult_Msg_UsernameTaken",
             RegistrationResult.EmailTaken => "RegistrationResult_Msg_EmailTaken",
+            RegistrationResult.ReservedUserName => "Register_Err_ReservedUsername",
             _ => "RegistrationResult_Msg_Error"
         };
         ErrorMessage = AuthenticationMessages.GetText(key);

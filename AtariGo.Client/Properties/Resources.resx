@@ -382,7 +382,7 @@
     <value>The passwords do not match. Check the confirmation.</value>
   </data>
   <data name="Register_Err_ReservedUsername" xml:space="preserve">
-    <value>The name “Guest” and names beginning with “Guest-” are reserved for guests.</value>
+    <value>“Guest” and names beginning with “Guest-” are reserved for guests, including accented, case and full-width variants.</value>
   </data>
   <data name="RegistrationResult_Msg_Success" xml:space="preserve">
     <value>Your account is ready. Sign in to play.</value>
@@ -583,7 +583,7 @@
     <value>Wins:</value>
   </data>
   <data name="ProfileCustomization_Err_InvalidUserName" xml:space="preserve">
-    <value>Enter a valid username of up to 15 characters. Guest names are reserved.</value>
+    <value>Use 1 to 15 letters, digits or underscores (_). “Guest” and the “Guest-” prefix are reserved, including accented, case and full-width variants.</value>
   </data>
   <data name="ProfileCustomization_Err_UserNameTaken" xml:space="preserve">
     <value>That username is already in use.</value>

@@ -11,6 +11,7 @@ public sealed class ProfileService : IProfileService
 {
     private const int DuplicateKeyError = 2601;
     private const int UniqueConstraintError = 2627;
+    private const int CheckConstraintError = 547;
 
     private readonly AtariGoDbContext _dbContext;
     private readonly TimeProvider _timeProvider;
@@ -84,6 +85,13 @@ public sealed class ProfileService : IProfileService
         catch (DbUpdateException exception) when (IsDuplicateUserName(exception))
         {
             return new ProfileUpdateResult(ProfileUpdateStatus.UserNameTaken);
+        }
+        catch (DbUpdateException exception) when (
+            exception.InnerException is SqlException { Number: CheckConstraintError } sql
+            && sql.Message.Contains("CK_Users_UserName_NotGuest", StringComparison.Ordinal))
+        {
+            _dbContext.ChangeTracker.Clear();
+            return new ProfileUpdateResult(ProfileUpdateStatus.InvalidUserName);
         }
 
         UserProfileSnapshot snapshot = await CreateSnapshotAsync(user, cancellationToken);
