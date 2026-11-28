@@ -331,10 +331,13 @@ namespace AtariGo.Client.ViewModels
 
         private async Task SendChatMessageAsync()
         {
-            if (!IsChatEnabled
-                || _session is null
-                || string.IsNullOrWhiteSpace(ChatInput))
+            if (!IsChatEnabled || _session is null)
             {
+                return;
+            }
+            if (string.IsNullOrWhiteSpace(ChatInput))
+            {
+                ChatStatusMessage = GetLocalizedMessage("GameBoard_Chat_Err_Empty");
                 return;
             }
 
@@ -347,11 +350,16 @@ namespace AtariGo.Client.ViewModels
             }
 
             bool sent = await _session.SendChatAsync(message, _lifetimeCancellation.Token);
-            if (sent && !_isDisposed)
+            if (_isDisposed)
+            {
+                return;
+            }
+            if (sent)
             {
                 ChatInput = string.Empty;
-                ChatStatusMessage = string.Empty;
             }
+            ChatStatusMessage = sent ? string.Empty
+                : GetLocalizedMessage("GameBoard_Chat_Err_SendFailed");
         }
 
         private void PromptSurrender()

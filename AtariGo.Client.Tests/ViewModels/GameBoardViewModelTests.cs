@@ -1,9 +1,11 @@
+using System.Globalization;
 using System.IO;
 using System.Reflection;
 
 using Grpc.Core;
 
 using AtariGo.Client.Models;
+using AtariGo.Client.Properties;
 using AtariGo.Client.Services;
 using AtariGo.Client.Tests.Services;
 using AtariGo.Client.ViewModels;
@@ -16,6 +18,73 @@ namespace AtariGo.Client.Tests.ViewModels;
 [TestCategory("Unit")]
 public sealed partial class GameBoardViewModelTests
 {
+    [TestMethod]
+    [DataRow("")]
+    [DataRow("   ")]
+    [DataRow("\t\r\n")]
+    [DataRow("\u00A0")]
+    public async Task SendChatMessageCommand_EmptyMessage_ShowsErrorWithoutSendingAsync(string text)
+    {
+        // Arrange
+        var stream = new StubGameSessionStream();
+        using GameBoardViewModel model = CreateChatModel(stream);
+        await WaitUntilAsync(() => model.IsChatEnabled);
+        model.ChatInput = text;
+
+        // Act
+        await CommandExecution.ExecuteAsync(model.SendChatMessageCommand, null);
+
+        // Assert
+        Assert.AreEqual(Resources.ResourceManager.GetString("GameBoard_Chat_Err_Empty",
+            CultureInfo.CurrentUICulture), model.ChatStatusMessage);
+        Assert.AreEqual(text, model.ChatInput);
+        Assert.IsTrue(stream.Sent.IsEmpty);
+    }
+
+    [TestMethod]
+    public async Task SendChatMessageCommand_ValidMessageAfterEmpty_ClearsErrorAndInputAsync()
+    {
+        // Arrange
+        var stream = new StubGameSessionStream();
+        using GameBoardViewModel model = CreateChatModel(stream);
+        await WaitUntilAsync(() => model.IsChatEnabled);
+        await CommandExecution.ExecuteAsync(model.SendChatMessageCommand, null);
+        string previousMessage = model.ChatStatusMessage;
+        model.ChatInput = "  Hello  ";
+
+        // Act
+        await CommandExecution.ExecuteAsync(model.SendChatMessageCommand, null);
+
+        // Assert
+        Assert.AreEqual(Resources.ResourceManager.GetString("GameBoard_Chat_Err_Empty",
+            CultureInfo.CurrentUICulture), previousMessage);
+        Assert.AreEqual("Hello", stream.Sent.Single().SendChatMessage.Text);
+        Assert.AreEqual(string.Empty, model.ChatInput);
+        Assert.AreEqual(string.Empty, model.ChatStatusMessage);
+    }
+
+    [TestMethod]
+    [DataRow("")]
+    [DataRow("Hello")]
+    public async Task SendChatMessageCommand_DisabledChat_DoesNotSendOrShowEmptyErrorAsync(
+        string text)
+    {
+        // Arrange
+        var stream = new StubGameSessionStream();
+        using GameBoardViewModel model = CreateChatModel(stream, true);
+        await WaitUntilAsync(() => model.IsMyTurn);
+        model.ChatInput = text;
+
+        // Act
+        await CommandExecution.ExecuteAsync(model.SendChatMessageCommand, null);
+
+        // Assert
+        Assert.IsFalse(model.IsChatEnabled);
+        Assert.AreEqual(string.Empty, model.ChatStatusMessage);
+        Assert.AreEqual(text, model.ChatInput);
+        Assert.IsTrue(stream.Sent.IsEmpty);
+    }
+
     [TestMethod]
     public async Task ApplySnapshot_BackgroundUpdate_UsesCapturedUiContextAsync()
     {
@@ -40,6 +109,57 @@ public sealed partial class GameBoardViewModelTests
             // Assert
             Assert.IsTrue(context.SendCount > 0);
         }
+    }
+
+    [TestMethod]
+    public async Task SendChatMessageCommand_UnsentMessage_PreservesTextAndAllowsRetryAsync()
+    {
+        // Arrange
+        var session = new StubChatSession();
+        using GameBoardViewModel model = CreateChatModel(session);
+        model.ChatInput = "  Hello  ";
+
+        // Act
+        await CommandExecution.ExecuteAsync(model.SendChatMessageCommand, null);
+        string failedInput = model.ChatInput;
+        string failedMessage = model.ChatStatusMessage;
+        session.SendResult = Task.FromResult(true);
+        await CommandExecution.ExecuteAsync(model.SendChatMessageCommand, null);
+
+        // Assert
+        Assert.AreEqual("  Hello  ", failedInput);
+        Assert.AreEqual(Resources.ResourceManager.GetString("GameBoard_Chat_Err_SendFailed",
+            CultureInfo.CurrentUICulture), failedMessage);
+        Assert.AreEqual("Hello", session.SentText);
+        Assert.AreEqual(2, session.SendCount);
+        Assert.AreEqual(string.Empty, model.ChatInput);
+        Assert.AreEqual(string.Empty, model.ChatStatusMessage);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task Dispose_PendingChatResult_DoesNotUpdateInputOrStatusAsync(bool sent)
+    {
+        // Arrange
+        var pending = new TaskCompletionSource<bool>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var session = new StubChatSession { SendResult = pending.Task };
+        using GameBoardViewModel model = CreateChatModel(session);
+        await CommandExecution.ExecuteAsync(model.SendChatMessageCommand, null);
+        string previousMessage = model.ChatStatusMessage;
+        model.ChatInput = "Hello";
+        Task command = CommandExecution.ExecuteAsync(model.SendChatMessageCommand, null);
+
+        // Act
+        model.Dispose();
+        pending.SetResult(sent);
+        await command;
+
+        // Assert
+        Assert.AreEqual(1, session.SendCount);
+        Assert.AreEqual("Hello", model.ChatInput);
+        Assert.AreEqual(previousMessage, model.ChatStatusMessage);
     }
 
     [TestMethod]
@@ -569,19 +689,40 @@ public sealed partial class GameBoardViewModelTests
         return OpenModel(client, navigation);
     }
 
+    private static GameBoardViewModel CreateChatModel(StubGameSessionStream stream,
+        bool isGuest = false)
+    {
+        var client = new StubGameSessionClient();
+        client.Streams.Enqueue(stream);
+        stream.Publish(new GameSessionServerEvent { Snapshot = Snapshot(1) });
+        INavigationService navigation = DispatchProxy.Create<INavigationService,
+            RecordingNavigationProxy>();
+        return OpenModel(client, navigation, isGuest);
+    }
+
+    private static GameBoardViewModel CreateChatModel(StubChatSession session)
+    {
+        INavigationService navigation = DispatchProxy.Create<INavigationService,
+            RecordingNavigationProxy>();
+        var model = new GameBoardViewModel(navigation,
+            new GameBoardViewModelContext(session, false, "Black"));
+        session.PublishSnapshot();
+        return model;
+    }
+
     private static GameBoardViewModel OpenModel(IGameSessionClient? client,
-        INavigationService navigation)
+        INavigationService navigation, bool isGuest = true)
     {
         GameBoardViewModel model = new GameBoardViewModel(navigation,
             new GameBoardViewModelContext(
-                client is null ? null : new GameplaySession(client), true, "Black"));
+                client is null ? null : new GameplaySession(client), isGuest, "Black"));
         model.OpenPublicGame(new PublicMatchNavigationContext(new PublicGameStarted
         {
             GameId = 1,
             StoneColor = "Black",
             CaptureGoal = 1,
             OpponentName = "White"
-        }, true, "Black"));
+        }, isGuest, "Black"));
         return model;
     }
 
@@ -597,6 +738,64 @@ public sealed partial class GameBoardViewModelTests
         while (!predicate())
         {
             await Task.Delay(10, timeout.Token);
+        }
+    }
+
+    private sealed class StubChatSession : IGameplaySession
+    {
+        public event Action<GameplaySessionUpdate>? Updated;
+
+        public Task<bool> SendResult { get; set; } = Task.FromResult(false);
+        public string SentText { get; private set; } = string.Empty;
+        public int SendCount { get; private set; }
+
+        public void PublishSnapshot()
+        {
+            Updated?.Invoke(new GameplaySessionUpdate(GameplayConnectionState.Connected,
+                ClientFailureReason.None, false)
+            {
+                ServerEvent = new GameSessionServerEvent { Snapshot = Snapshot(1) }
+            });
+        }
+
+        public Task<bool> SendChatAsync(string text, CancellationToken cancellationToken)
+        {
+            SentText = text;
+            SendCount++;
+            return SendResult;
+        }
+
+        public Task RunAsync(long gameId, CancellationToken cancellationToken)
+        {
+            return Task.CompletedTask;
+        }
+
+        public Task CloseAsync(CancellationToken cancellationToken)
+        {
+            return Task.CompletedTask;
+        }
+
+        public Task SurrenderAndCloseAsync(CancellationToken cancellationToken)
+        {
+            return Task.CompletedTask;
+        }
+
+        public Task SubmitMoveAsync(int row, int column, CancellationToken cancellationToken)
+        {
+            return Task.CompletedTask;
+        }
+
+        public Task SurrenderAsync(CancellationToken cancellationToken)
+        {
+            return Task.CompletedTask;
+        }
+
+        public void RetryConnection()
+        {
+        }
+
+        public void Dispose()
+        {
         }
     }
 }
