@@ -1,0 +1,132 @@
+# Arquitectura de Atari Go
+
+## Propósito y alcance
+
+Este documento describe la estructura actual y los ajustes puntuales propuestos para
+separar responsabilidades dentro de los proyectos existentes. La arquitectura del servidor
+es un monolito organizado por capas y áreas funcionales. No se adopta una migración a Clean
+Architecture estricta, arquitectura hexagonal ni microservicios. La estructura propuesta
+es una guía para cambios futuros, no una afirmación de que ya están implementados.
+
+Antes de modificar archivos, el agente debe explicar qué piensa cambiar, por qué y cómo
+lo verificará. Si hay una duda que pueda alterar el alcance, el comportamiento o una decisión
+de diseño, debe preguntar antes de editar los archivos afectados. No necesita pedir de nuevo
+permiso para trabajo ya solicitado ni detenerse por decisiones rutinarias.
+
+## Estructura actual
+
+| Proyecto o carpeta | Responsabilidad actual |
+| --- | --- |
+| `AtariGo.Client/Views` | Presentación WPF e interacción necesaria con controles. |
+| `AtariGo.Client/ViewModels` | Estado, comandos y comportamiento de las pantallas; algunas ViewModels construyen clientes gRPC concretos. |
+| `AtariGo.Client/Services` | Adaptadores gRPC, navegación y coordinación de sesiones del cliente. |
+| `AtariGo.Contracts/Protos` | Definiciones Protobuf y servicios gRPC compartidos por cliente y servidor. |
+| `AtariGo.Contracts/Validation` | Reglas de entrada compartidas entre cliente y servidor. |
+| `AtariGo.Server/Services` | Endpoints gRPC, autenticación de solicitudes y traducción entre mensajes de transporte y tipos de aplicación. |
+| `AtariGo.Server/Application` | Casos de uso, coordinación y estado del servidor; algunos componentes usan mensajes Protobuf y varios usan EF Core directamente. |
+| `AtariGo.Server/Data` | `AtariGoDbContext`, entidades y configuración de EF Core para SQL Server. |
+| `AtariGo.GameLogic` | Estado y reglas del tablero: movimientos, capturas y resultado por meta de capturas. |
+| Proyectos `*.Tests` | Pruebas del cliente, servidor y motor de reglas. No existe un proyecto de pruebas exclusivo de `Contracts`. |
+
+Las referencias entre proyectos de producción son: `Client` → `Contracts`, `Server` →
+`Contracts` y `GameLogic`. `GameLogic` no depende de los otros proyectos. Una jugada sale del
+cliente por gRPC, entra en `Server/Services`, se procesa en `Server/Application/Games` con
+`GameLogic` y, cuando corresponde, se guarda mediante `Server/Data`. El servidor decide si
+acepta el movimiento; la validación del cliente no sustituye esa decisión.
+
+## Mezclas identificadas
+
+1. [PublicMatchmakingService](../AtariGo.Server/Application/Matchmaking/PublicMatchmakingService.cs)
+   y otros tipos de `Application/Matchmaking` usan `MatchmakingEvent` de Protobuf. Esto
+   vincula el caso de uso al formato de transporte.
+2. [LoginViewModel](../AtariGo.Client/ViewModels/LoginViewModel.cs) acepta interfaces de
+   clientes, pero también construye implementaciones gRPC concretas. La composición de
+   dependencias queda repartida entre presentación y puntos de entrada.
+3. [GameRules del cliente](../AtariGo.Client/Models/GameRules.cs) mantiene constantes del
+   tablero y metas de captura separadas de las fuentes del servidor. Los valores actuales
+   pueden divergir si se actualiza solo un lado.
+
+El uso directo de `AtariGoDbContext` en servicios de `Application`, como
+[ProfileService](../AtariGo.Server/Application/Profile/ProfileService.cs), es una decisión
+válida para la arquitectura por capas actual. No obliga a crear un repositorio por tabla ni
+se considera, por sí solo, un defecto que deba corregirse en esta propuesta.
+
+## Estructura propuesta dentro de los mismos proyectos
+
+```text
+AtariGo.Client
+  Views                 Presentación WPF
+  ViewModels            Estado y comandos; reciben dependencias ya construidas
+  Services              Adaptadores gRPC, navegación y sesiones
+
+AtariGo.Contracts
+  Protos                Contratos de comunicación
+  Validation            Reglas de entrada compartidas existentes
+
+AtariGo.Server
+  Services              Adaptadores gRPC: autenticar y traducir mensajes
+  Application           Casos de uso, modelos internos y coordinación
+  Data                  EF Core y SQL Server
+  Program.cs            Registro y composición de dependencias
+
+AtariGo.GameLogic       Reglas y estado del tablero
+```
+
+Las dependencias buscadas para las áreas que se modifiquen son:
+
+```text
+Client/Views → Client/ViewModels → interfaces y Services del cliente
+Client/Services gRPC → Contracts
+Server/Services gRPC → Contracts y Server/Application
+Server/Application → Server/Data y GameLogic, según el caso de uso
+Client y Server/Application → Contracts/Validation, para reglas de entrada compartidas
+Server/Program.cs → composición de todas las partes del servidor
+```
+
+`Server/Services` traduce solicitudes y resultados sin consultar directamente el contexto
+de datos. Los tipos Protobuf deben quedar en el límite gRPC de las áreas que se ajusten;
+`Application` expresa sus eventos y resultados con tipos propios. `Contracts/Validation`
+permanece como biblioteca compartida de reglas de entrada y el servidor sigue validando
+las solicitudes de manera autoritativa. El acceso directo de `Application` a `Data` se
+mantiene mientras sirva al caso de uso y no se filtre hacia el adaptador gRPC.
+
+`GameLogic` conserva las reglas del tablero. El reloj, las conexiones y el ciclo de una
+partida en línea permanecen en `Server/Application/Games`; no se mueven solo porque también
+sean reglas. Esta separación debe considerarse al ubicar comportamiento nuevo.
+
+## Ajustes puntuales y orden sugerido
+
+El primer ajuste está aplicado en reportes: `ReportsGrpcService` convierte la categoría
+Protobuf a `Application/Reports/ReportSubmissionCategory`. `SubmitReportCommand` utiliza
+ese tipo y `ReportService` lo valida y convierte a `DatabaseValues` al crear la entidad.
+Las categorías no especificadas o desconocidas conservan el resultado `InvalidRequest`.
+El contrato Protobuf y los valores persistidos se mantienen.
+
+Los siguientes ajustes quedan pendientes:
+
+1. Representar los eventos de emparejamiento con un tipo interno de
+   `Server/Application/Matchmaking` y traducirlos a Protobuf en
+   `Server/Services/MatchmakingGrpcService`.
+2. Al modificar la creación de pantallas del cliente, concentrar la construcción de sus
+   clientes gRPC en el punto de entrada correspondiente y entregar interfaces a las
+   ViewModels. No se requiere un nuevo proyecto ni un contenedor adicional.
+3. Revisar las constantes duplicadas entre cliente y servidor al trabajar en lobby y
+   partidas, para evitar que una actualización de un lado deje al otro desactualizado.
+
+La sesión y la presencia ya usan `Session.Connect` mediante un stream gRPC dúplex: el cliente
+envía un evento inicial y el servidor publica el estado y los cambios de presencia. No hay
+heartbeat de aplicación. Los pings `keep-alive` de HTTP/2 pertenecen al transporte, no a la
+lógica de presencia. Esta guía no adelanta refactorizaciones de `MainViewModel`,
+`session.proto`, su mapeo, lobby ni partidas. El estado de salas, emparejamiento y sesiones
+de juego que hoy reside en memoria tampoco se convierte en persistente por ordenar estas
+capas; su alcance operativo debe evaluarse por separado si se requiere más de una instancia
+del servidor o continuidad tras reinicios.
+
+## Criterio de revisión
+
+En cada ajuste, comprobar que el comportamiento y los contratos externos se preservan,
+que el adaptador gRPC traduce tipos sin asumir tareas de persistencia y que el caso de uso
+no depende de mensajes Protobuf nuevos. Para cambios de código, aplicar el
+[estándar vigente](../CODING_STANDARD.md) y ejecutar la compilación y pruebas indicadas en
+[AGENTS.md](../AGENTS.md). Una compilación o prueba local no demuestra por sí sola la
+conexión entre computadoras, la presencia ni el funcionamiento del lobby.

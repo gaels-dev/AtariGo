@@ -31,7 +31,7 @@ public sealed partial class ReportServiceTests
             SessionIdentity identity = new SessionIdentity(
                 reporters[index].UserId, reporters[index].UserName);
             SubmitReportCommand command = new SubmitReportCommand(
-                games[index].GameId, "Inactivity", null);
+                games[index].GameId, ReportSubmissionCategory.Inactivity, null);
             ReportSubmissionResult result = await service.SubmitReportAsync(
                 identity, command, CancellationToken.None);
             Assert.AreEqual(ReportSubmissionStatus.Accepted, result.Status);
@@ -65,18 +65,18 @@ public sealed partial class ReportServiceTests
         {
             await service.SubmitReportAsync(
                 new SessionIdentity(reporters[index].UserId, reporters[index].UserName),
-                new SubmitReportCommand(games[index].GameId, "Chat", null),
+                new SubmitReportCommand(games[index].GameId, ReportSubmissionCategory.Chat, null),
                 CancellationToken.None);
         }
 
         // Act
         ReportSubmissionResult duplicate = await service.SubmitReportAsync(
             new SessionIdentity(reporters[0].UserId, reporters[0].UserName),
-            new SubmitReportCommand(games[0].GameId, "Chat", null),
+            new SubmitReportCommand(games[0].GameId, ReportSubmissionCategory.Chat, null),
             CancellationToken.None);
         ReportSubmissionResult muted = await service.SubmitReportAsync(
             new SessionIdentity(reporters[3].UserId, reporters[3].UserName),
-            new SubmitReportCommand(games[3].GameId, "Chat", null),
+            new SubmitReportCommand(games[3].GameId, ReportSubmissionCategory.Chat, null),
             CancellationToken.None);
 
         // Assert
@@ -109,7 +109,8 @@ public sealed partial class ReportServiceTests
             }
             await service.SubmitReportAsync(
                 new SessionIdentity(reporters[index].UserId, reporters[index].UserName),
-                new SubmitReportCommand(games[index].GameId, "Inactivity", null),
+                new SubmitReportCommand(
+                    games[index].GameId, ReportSubmissionCategory.Inactivity, null),
                 CancellationToken.None);
         }
 
@@ -134,7 +135,8 @@ public sealed partial class ReportServiceTests
         {
             await service.SubmitReportAsync(
                 new SessionIdentity(reporters[index].UserId, reporters[index].UserName),
-                new SubmitReportCommand(games[index].GameId, "Inactivity", null),
+                new SubmitReportCommand(
+                    games[index].GameId, ReportSubmissionCategory.Inactivity, null),
                 CancellationToken.None);
         }
         Report firstReport = await context.Reports.OrderBy(report => report.ReportId)
@@ -151,7 +153,7 @@ public sealed partial class ReportServiceTests
         // Act
         ReportSubmissionResult result = await service.SubmitReportAsync(
             new SessionIdentity(reporters[2].UserId, reporters[2].UserName),
-            new SubmitReportCommand(games[2].GameId, "Inactivity", null),
+            new SubmitReportCommand(games[2].GameId, ReportSubmissionCategory.Inactivity, null),
             CancellationToken.None);
 
         // Assert

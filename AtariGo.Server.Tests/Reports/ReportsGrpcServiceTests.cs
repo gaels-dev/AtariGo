@@ -13,7 +13,7 @@ namespace AtariGo.Server.Tests.Reports;
 
 [TestClass]
 [TestCategory("Integration")]
-public sealed class ReportsGrpcServiceTests
+public sealed partial class ReportsGrpcServiceTests
 {
     [TestMethod]
     public async Task SubmitReport_TooLongDescription_LogsSafeLengthAndReturnsSpecificResultAsync()

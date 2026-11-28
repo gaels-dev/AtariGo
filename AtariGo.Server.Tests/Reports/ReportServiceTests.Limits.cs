@@ -24,7 +24,7 @@ public sealed partial class ReportServiceTests
         ReportService service = new ReportService(context, TimeProvider.System);
         string description = new string('ñ', length);
         SubmitReportCommand command = new SubmitReportCommand(
-            games[0].GameId, "Inactivity", description);
+            games[0].GameId, ReportSubmissionCategory.Inactivity, description);
 
         ReportSubmissionResult result = await service.SubmitReportAsync(
             new SessionIdentity(reporters[0].UserId, reporters[0].UserName),

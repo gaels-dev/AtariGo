@@ -14,6 +14,18 @@ excepciones, comentarios y pruebas. No los sustituyas por tus convenciones prede
 Las instrucciones explícitas del usuario tienen precedencia; explica las contradicciones
 relevantes y no inventes restricciones o excepciones silenciosas.
 
+## Antes de modificar archivos
+
+Antes de cualquier cambio en código, pruebas, configuración o documentación, explica al
+responsable qué piensas modificar, por qué y cómo lo verificarás. Si tienes dudas que puedan
+afectar el alcance, el comportamiento o una decisión de diseño, pregúntalas antes de editar
+los archivos afectados. Comunicar el plan no implica solicitar una autorización nueva para
+trabajo que el usuario ya pidió; resuelve las decisiones rutinarias sin interrumpirlo.
+
+Consulta [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md) para conocer la estructura actual y
+los límites propuestos entre proyectos. Su propuesta de ajustes no autoriza por sí sola una
+refactorización fuera del alcance solicitado.
+
 ## Comentarios en código
 
 Está prohibido añadir comentarios al código fuera de los proyectos de pruebas.
@@ -66,11 +78,12 @@ los incluyas en un commit salvo una instrucción explícita que cambie esta pol�
 
 ## Presencia y dúplex
 
-La decisión vigente del proyecto es sustituir heartbeat por comunicación dúplex. En la
-aplicación de esta auditoría se excluyen las clases de heartbeat/presencia y sus pruebas,
-`MainViewModel`, el contrato `session.proto` y el mapeo de sesión. No invertir trabajo en
-refactorizarlos antes de la sustitución. Una solicitud posterior para implementar dúplex
-puede modificar ese alcance. Lobby y partidas se dejaron expresamente para esa etapa.
+La sesión y la presencia ya usan `Session.Connect` mediante un stream gRPC dúplex. El cliente
+envía un evento inicial y el servidor publica el estado y los cambios de presencia. No hay
+un heartbeat de aplicación; los pings `keep-alive` de HTTP/2 pertenecen al transporte y no
+representan eventos de presencia. En esta guía de ajustes de arquitectura no refactorices
+`MainViewModel`, `session.proto`, el mapeo de sesión, lobby ni partidas sin una solicitud
+específica. La implementación de dúplex no demuestra por sí sola que funcione entre equipos.
 
 ## Cuidado del repositorio y verificación
 

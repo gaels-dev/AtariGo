@@ -80,7 +80,7 @@ public sealed class ReportService : IReportService
         }
 
         Report report = CreateReport(identity, opponentId, command);
-        if (command.Category == DatabaseValues.ReportCategories.Chat
+        if (command.Category == ReportSubmissionCategory.Chat
             && await IsChatMutedAsync(opponentId, report.CreatedAt, cancellationToken))
         {
             return new ReportSubmissionResult(ReportSubmissionStatus.ChatMuted);
@@ -105,9 +105,9 @@ public sealed class ReportService : IReportService
 
     private static bool IsValidCommand(SubmitReportCommand command)
     {
-        bool validCategory = command.Category is DatabaseValues.ReportCategories.Chat
-            or DatabaseValues.ReportCategories.Inactivity
-            or DatabaseValues.ReportCategories.Manipulation;
+        bool validCategory = command.Category is ReportSubmissionCategory.Chat
+            or ReportSubmissionCategory.Inactivity
+            or ReportSubmissionCategory.Manipulation;
         return command.GameId > 0 && validCategory;
     }
 
@@ -157,11 +157,22 @@ public sealed class ReportService : IReportService
             ReporterId = identity.UserId,
             ReportedUserId = opponentId,
             GameId = command.GameId,
-            Category = command.Category,
+            Category = MapCategory(command.Category),
             Description = string.IsNullOrWhiteSpace(command.Description)
                 ? null : command.Description.Trim(),
             CreatedAt = DateTime.UnixEpoch.AddSeconds(
                 _timeProvider.GetUtcNow().ToUnixTimeSeconds())
+        };
+    }
+
+    private static string MapCategory(ReportSubmissionCategory category)
+    {
+        return category switch
+        {
+            ReportSubmissionCategory.Chat => DatabaseValues.ReportCategories.Chat,
+            ReportSubmissionCategory.Inactivity => DatabaseValues.ReportCategories.Inactivity,
+            ReportSubmissionCategory.Manipulation => DatabaseValues.ReportCategories.Manipulation,
+            _ => throw new ArgumentOutOfRangeException(nameof(category))
         };
     }
 

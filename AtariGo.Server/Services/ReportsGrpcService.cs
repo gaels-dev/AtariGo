@@ -9,7 +9,6 @@ using AtariGo.Contracts;
 using AtariGo.Contracts.Validation;
 using AtariGo.Server.Application.Reports;
 using AtariGo.Server.Application.Sessions;
-using AtariGo.Server.Data;
 
 namespace AtariGo.Server.Services;
 
@@ -87,14 +86,14 @@ public sealed class ReportsGrpcService : Reports.ReportsBase
             DescriptionRules.MaximumLength);
     }
 
-    private static string MapCategory(ReportCategory category)
+    private static ReportSubmissionCategory MapCategory(ReportCategory category)
     {
         return category switch
         {
-            ReportCategory.Chat => DatabaseValues.ReportCategories.Chat,
-            ReportCategory.Inactivity => DatabaseValues.ReportCategories.Inactivity,
-            ReportCategory.Manipulation => DatabaseValues.ReportCategories.Manipulation,
-            _ => string.Empty
+            ReportCategory.Chat => ReportSubmissionCategory.Chat,
+            ReportCategory.Inactivity => ReportSubmissionCategory.Inactivity,
+            ReportCategory.Manipulation => ReportSubmissionCategory.Manipulation,
+            _ => ReportSubmissionCategory.Unspecified
         };
     }
 
