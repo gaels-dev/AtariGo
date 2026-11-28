@@ -67,6 +67,9 @@
   <data name="Lang_Modal_Title" xml:space="preserve">
     <value>Seleccionar Idioma</value>
   </data>
+  <data name="Lang_Err_InvalidSelection" xml:space="preserve">
+    <value>Selecciona Español, English o Deutsch para continuar.</value>
+  </data>
   <data name="Login_Btn_Exit" xml:space="preserve">
     <value>Salir</value>
   </data>

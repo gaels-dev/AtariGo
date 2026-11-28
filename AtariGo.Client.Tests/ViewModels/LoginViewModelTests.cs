@@ -15,8 +15,138 @@ namespace AtariGo.Client.Tests.ViewModels
 {
     [TestClass]
     [TestCategory("Unit")]
+    [DoNotParallelize]
     public sealed class LoginViewModelTests
     {
+        private CultureInfo _originalCulture = null!;
+        private CultureInfo _originalUiCulture = null!;
+        private CultureInfo? _originalDefaultCulture;
+        private CultureInfo? _originalDefaultUiCulture;
+        private CultureInfo? _originalResourceCulture;
+
+        [TestInitialize]
+        public void CaptureCultures()
+        {
+            _originalCulture = CultureInfo.CurrentCulture;
+            _originalUiCulture = CultureInfo.CurrentUICulture;
+            _originalDefaultCulture = CultureInfo.DefaultThreadCurrentCulture;
+            _originalDefaultUiCulture = CultureInfo.DefaultThreadCurrentUICulture;
+            _originalResourceCulture = Resources.Culture;
+        }
+
+        [TestCleanup]
+        public void RestoreCultures()
+        {
+            CultureInfo.CurrentCulture = _originalCulture;
+            CultureInfo.CurrentUICulture = _originalUiCulture;
+            CultureInfo.DefaultThreadCurrentCulture = _originalDefaultCulture;
+            CultureInfo.DefaultThreadCurrentUICulture = _originalDefaultUiCulture;
+            Resources.Culture = _originalResourceCulture;
+        }
+
+        [TestMethod]
+        [DataRow(null)]
+        [DataRow("")]
+        [DataRow(" ")]
+        [DataRow("fr")]
+        [DataRow("en-US")]
+        [DataRow("ES")]
+        [DataRow("not_a_real_culture_!")]
+        [DataRow("es\0")]
+        [DataRow("' OR 1=1--")]
+        public void ConfirmLanguageCommand_InvalidSelection_PreservesCultureAndShowsError(
+            string? code)
+        {
+            INavigationService navigation = DispatchProxy.Create<INavigationService,
+                RecordingNavigationProxy>();
+            using LoginViewModel model = CreateLanguageModel(navigation);
+            model.ChangeLanguageCommand.Execute(null);
+            model.SelectedCultureCode = code;
+
+            model.ConfirmLanguageCommand.Execute(null);
+
+            Assert.IsTrue(model.IsLanguageOverlayVisible);
+            Assert.AreEqual(AuthenticationMessages.GetText("Lang_Err_InvalidSelection"),
+                model.LanguageErrorMessage);
+            Assert.AreEqual(0, ((RecordingNavigationProxy)navigation).Calls.Count);
+            Assert.AreSame(_originalCulture, CultureInfo.CurrentCulture);
+            Assert.AreSame(_originalUiCulture, CultureInfo.CurrentUICulture);
+            Assert.AreSame(_originalDefaultCulture, CultureInfo.DefaultThreadCurrentCulture);
+            Assert.AreSame(_originalDefaultUiCulture, CultureInfo.DefaultThreadCurrentUICulture);
+            Assert.AreSame(_originalResourceCulture, Resources.Culture);
+        }
+
+        [TestMethod]
+        [DataRow("es")]
+        [DataRow("en")]
+        [DataRow("de")]
+        public void ConfirmLanguageCommand_CorrectedSelection_AppliesSupportedCulture(string code)
+        {
+            INavigationService navigation = DispatchProxy.Create<INavigationService,
+                RecordingNavigationProxy>();
+            using LoginViewModel model = CreateLanguageModel(navigation);
+            model.ChangeLanguageCommand.Execute(null);
+            model.SelectedCultureCode = "fr";
+            model.ConfirmLanguageCommand.Execute(null);
+            Assert.IsFalse(string.IsNullOrEmpty(model.LanguageErrorMessage));
+            model.SelectedCultureCode = code;
+            Assert.AreEqual(string.Empty, model.LanguageErrorMessage);
+
+            model.ConfirmLanguageCommand.Execute(null);
+
+            Assert.AreEqual(code, CultureInfo.CurrentCulture.Name);
+            Assert.AreEqual(code, CultureInfo.CurrentUICulture.Name);
+            Assert.AreEqual(code, CultureInfo.DefaultThreadCurrentCulture?.Name);
+            Assert.AreEqual(code, CultureInfo.DefaultThreadCurrentUICulture?.Name);
+            Assert.AreEqual(code, Resources.Culture?.Name);
+            Assert.IsFalse(model.IsLanguageOverlayVisible);
+            Assert.AreEqual(string.Empty, model.LanguageErrorMessage);
+            CollectionAssert.AreEqual(new[] { nameof(INavigationService.RefreshLoginView) },
+                ((RecordingNavigationProxy)navigation).Calls.ToArray());
+        }
+
+        [TestMethod]
+        [DataRow("es-MX", "es")]
+        [DataRow("en-US", "en")]
+        [DataRow("de-DE", "de")]
+        [DataRow("fr-FR", "en")]
+        [DataRow("", "en")]
+        public void ChangeLanguageCommand_CurrentCulture_SelectsSupportedLanguage(
+            string cultureName, string expected)
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(cultureName);
+            INavigationService navigation = DispatchProxy.Create<INavigationService,
+                RecordingNavigationProxy>();
+            using LoginViewModel model = CreateLanguageModel(navigation);
+
+            model.ChangeLanguageCommand.Execute(null);
+
+            Assert.AreEqual(expected, model.SelectedCultureCode);
+            Assert.IsTrue(model.IsLanguageOverlayVisible);
+            Assert.AreEqual(string.Empty, model.LanguageErrorMessage);
+        }
+
+        [TestMethod]
+        public void ChangeLanguageCommand_ReopenedSelector_ClearsErrorAndResetsSelection()
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("es-MX");
+            INavigationService navigation = DispatchProxy.Create<INavigationService,
+                RecordingNavigationProxy>();
+            using LoginViewModel model = CreateLanguageModel(navigation);
+            model.ChangeLanguageCommand.Execute(null);
+            model.SelectedCultureCode = "fr";
+            model.ConfirmLanguageCommand.Execute(null);
+
+            model.CancelLanguageCommand.Execute(null);
+            Assert.IsFalse(model.IsLanguageOverlayVisible);
+            model.ChangeLanguageCommand.Execute(null);
+
+            Assert.AreEqual("es", model.SelectedCultureCode);
+            Assert.AreEqual(string.Empty, model.LanguageErrorMessage);
+            Assert.IsTrue(model.IsLanguageOverlayVisible);
+            Assert.AreEqual("es-MX", CultureInfo.CurrentUICulture.Name);
+        }
+
         [TestMethod]
         public async Task SubmitCommand_DirectSuccessWithoutCode_DoesNotNavigateAsync()
         {
@@ -161,6 +291,13 @@ namespace AtariGo.Client.Tests.ViewModels
             Assert.AreEqual("Player", recorder.SessionContext.PlayerName);
             Assert.AreEqual("test-session", recorder.SessionContext.SessionToken);
             Assert.IsFalse(recorder.SessionContext.IsGuest);
+        }
+
+        private static LoginViewModel CreateLanguageModel(INavigationService navigation)
+        {
+            return new LoginViewModel(navigation,
+                new StubAuthenticationClient(_ => Task.FromResult(new LoginAttemptResult())),
+                new StubRegistrationClient(_ => Task.FromResult(new RegisterAccountResponse())));
         }
     }
 }

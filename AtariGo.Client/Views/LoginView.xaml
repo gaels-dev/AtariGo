@@ -112,7 +112,7 @@
               Visibility="{Binding IsLanguageOverlayVisible, Converter={StaticResource BooleanToVisibilityConverter}}"
               Panel.ZIndex="10" d:IsHidden="True" d1:IsHidden="True">
             <Border Background="White" BorderBrush="#2C2A29" BorderThickness="1.5" CornerRadius="8"
-                    Width="340" Height="220" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="25">
+                    Width="340" MinHeight="220" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="25">
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock Text="{x:Static properties:Resources.Lang_Modal_Title}"
                                FontSize="14" FontWeight="Bold" Foreground="#2C2A29" Margin="0,0,0,15" HorizontalAlignment="Center"/>
@@ -124,6 +124,10 @@
                         <ComboBoxItem Content="English (EN)" Tag="en"/>
                         <ComboBoxItem Content="Deutsch (DE)" Tag="de"/>
                     </ComboBox>
+
+                    <TextBlock Text="{Binding LanguageErrorMessage}" TextWrapping="Wrap"
+                               Foreground="#C0392B" Margin="0,0,0,10"
+                               AutomationProperties.LiveSetting="Polite"/>
 
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                         <Button Style="{StaticResource RoundedButtonStyle}"

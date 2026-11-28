@@ -1,6 +1,7 @@
 using System.Windows.Input;
 
 using AtariGo.Client.Commands;
+using AtariGo.Client.Services;
 
 namespace AtariGo.Client.ViewModels.Dialogs
 {
@@ -8,7 +9,8 @@ namespace AtariGo.Client.ViewModels.Dialogs
     {
         private bool _isMusicEnabled;
         private bool _isSoundEffectsEnabled;
-        private string _selectedLanguage;
+        private string? _selectedLanguage;
+        private string _languageErrorMessage = string.Empty;
 
         public OptionsDialogViewModel() : base("Options")
         {
@@ -18,9 +20,9 @@ namespace AtariGo.Client.ViewModels.Dialogs
             string currentCulture = Thread.CurrentThread.CurrentUICulture.TwoLetterISOLanguageName;
             _selectedLanguage = currentCulture switch
             {
-                "en" => "English",
+                "es" => "Español",
                 "de" => "Deutsch",
-                _ => "Español"
+                _ => "English"
             };
 
             Languages = new List<string> { "Español", "English", "Deutsch" };
@@ -39,17 +41,31 @@ namespace AtariGo.Client.ViewModels.Dialogs
             set => SetProperty(ref _isSoundEffectsEnabled, value);
         }
 
-        public string SelectedLanguage
+        public string? SelectedLanguage
         {
             get => _selectedLanguage;
-            set => SetProperty(ref _selectedLanguage, value);
+            set
+            {
+                if (SetProperty(ref _selectedLanguage, value))
+                {
+                    LanguageErrorMessage = string.Empty;
+                    OnPropertyChanged(nameof(SelectedCultureCode));
+                }
+            }
+        }
+
+        public string LanguageErrorMessage
+        {
+            get => _languageErrorMessage;
+            private set => SetProperty(ref _languageErrorMessage, value);
         }
 
         public string SelectedCultureCode => SelectedLanguage switch
         {
+            "Español" => "es",
             "English" => "en",
             "Deutsch" => "de",
-            _ => "es"
+            _ => string.Empty
         };
 
         public IReadOnlyList<string> Languages
@@ -64,6 +80,12 @@ namespace AtariGo.Client.ViewModels.Dialogs
 
         private void SaveAndClose()
         {
+            if (string.IsNullOrEmpty(SelectedCultureCode))
+            {
+                LanguageErrorMessage = AuthenticationMessages.GetText("Lang_Err_InvalidSelection");
+                return;
+            }
+            LanguageErrorMessage = string.Empty;
             Close(true);
         }
     }

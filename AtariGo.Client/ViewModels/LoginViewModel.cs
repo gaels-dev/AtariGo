@@ -22,7 +22,8 @@ namespace AtariGo.Client.ViewModels
         private string _identifier = string.Empty;
         private string _loginMessage = string.Empty;
         private bool _isLanguageOverlayVisible;
-        private string _selectedCultureCode = "es";
+        private string? _selectedCultureCode = "en";
+        private string _languageErrorMessage = string.Empty;
         private ViewModelBase? _currentDialogViewModel;
 
         public LoginViewModel(
@@ -35,7 +36,7 @@ namespace AtariGo.Client.ViewModels
             _authenticationClient = authenticationClient ?? new GrpcAuthenticationClient();
             _registrationClient = registrationClient ?? new GrpcRegistrationClient();
 
-            ChangeLanguageCommand = new RelayCommand(() => IsLanguageOverlayVisible = true);
+            ChangeLanguageCommand = new RelayCommand(OpenLanguageSelector);
             CancelLanguageCommand = new RelayCommand(() => IsLanguageOverlayVisible = false);
             ConfirmLanguageCommand = new RelayCommand(ConfirmLanguage);
             SubmitCommand = new AsyncRelayCommand(
@@ -66,10 +67,22 @@ namespace AtariGo.Client.ViewModels
             set => SetProperty(ref _isLanguageOverlayVisible, value);
         }
 
-        public string SelectedCultureCode
+        public string? SelectedCultureCode
         {
             get => _selectedCultureCode;
-            set => SetProperty(ref _selectedCultureCode, value);
+            set
+            {
+                if (SetProperty(ref _selectedCultureCode, value))
+                {
+                    LanguageErrorMessage = string.Empty;
+                }
+            }
+        }
+
+        public string LanguageErrorMessage
+        {
+            get => _languageErrorMessage;
+            private set => SetProperty(ref _languageErrorMessage, value);
         }
 
         public ViewModelBase? CurrentDialogViewModel
@@ -287,19 +300,30 @@ namespace AtariGo.Client.ViewModels
                 _navigationService);
         }
 
+        private void OpenLanguageSelector()
+        {
+            string language = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
+            SelectedCultureCode = language is "es" or "de" ? language : "en";
+            LanguageErrorMessage = string.Empty;
+            IsLanguageOverlayVisible = true;
+        }
+
         private void ConfirmLanguage()
         {
-            if (string.IsNullOrEmpty(_selectedCultureCode))
+            if (_selectedCultureCode is not ("es" or "en" or "de"))
             {
+                LanguageErrorMessage = AuthenticationMessages.GetText("Lang_Err_InvalidSelection");
                 return;
             }
 
             var culture = new CultureInfo(_selectedCultureCode);
+            Properties.Resources.Culture = culture;
             Thread.CurrentThread.CurrentCulture = culture;
             Thread.CurrentThread.CurrentUICulture = culture;
             CultureInfo.DefaultThreadCurrentCulture = culture;
             CultureInfo.DefaultThreadCurrentUICulture = culture;
 
+            LanguageErrorMessage = string.Empty;
             IsLanguageOverlayVisible = false;
             _navigationService.RefreshLoginView();
         }
