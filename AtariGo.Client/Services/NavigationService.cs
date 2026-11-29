@@ -314,12 +314,9 @@ namespace AtariGo.Client.Services
                 return;
             }
 
-            var context = new FriendRequestsContext
-            {
-                SessionToken = mainViewModel.SessionToken,
-                Friends = mainViewModel.Friends
-            };
-            mainViewModel.CurrentViewModel = new FriendRequestsViewModel(this, context);
+            IFriendClient? client = string.IsNullOrWhiteSpace(mainViewModel.SessionToken)
+                ? null : new GrpcFriendClient(mainViewModel.SessionToken);
+            mainViewModel.CurrentViewModel = new FriendRequestsViewModel(this, client);
         }
 
         private void ShowGameHistory()

@@ -23,19 +23,13 @@ public sealed class FriendRequestsViewModel : ViewModelBase, IDisposable
 
     public FriendRequestsViewModel(
         INavigationService navigationService,
-        FriendRequestsContext context,
-        IFriendClient? friendClient = null)
+        IFriendClient? friendClient)
     {
         ArgumentNullException.ThrowIfNull(navigationService);
-        ArgumentNullException.ThrowIfNull(context);
-        ArgumentNullException.ThrowIfNull(context.Friends);
 
         _lifetimeToken = _lifetimeCancellation.Token;
         _navigationService = navigationService;
-        _friendClient = friendClient
-            ?? (string.IsNullOrWhiteSpace(context.SessionToken)
-                ? null
-                : new GrpcFriendClient(context.SessionToken));
+        _friendClient = friendClient;
 
         Sent = new SentFriendRequestsViewModel(_friendClient);
         Requests = new ObservableCollection<IncomingFriendRequestViewModel>();

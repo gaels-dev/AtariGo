@@ -127,6 +127,14 @@ el adaptador. Si no hay token, navegación entrega `null` explícitamente y se c
 error localizado al buscar o enviar una solicitud. También se mantienen la cancelación
 al liberar la ViewModel y el descarte de resultados y confirmaciones tardías.
 
+La pantalla de solicitudes sigue el mismo criterio: `NavigationService` construye su
+`GrpcFriendClient` y lo entrega explícitamente a `FriendRequestsViewModel`, que comparte
+el `IFriendClient` con `SentFriendRequestsViewModel`. Se elimina `FriendRequestsContext`:
+solo aportaba el token para crear el adaptador y validaba una colección de amigos que la
+pantalla no utilizaba. Se mantienen la carga inicial, la actualización de ambas listas,
+las respuestas a solicitudes, el error localizado cuando falta el cliente y la cancelación
+de operaciones pendientes al liberar la pantalla, descartando sus respuestas tardías.
+
 Los siguientes ajustes quedan pendientes:
 
 1. Al modificar la creación de otras pantallas del cliente, concentrar la construcción de sus
@@ -134,6 +142,17 @@ Los siguientes ajustes quedan pendientes:
    ViewModels. No se requiere un nuevo proyecto ni un contenedor adicional.
 2. Revisar las constantes duplicadas entre cliente y servidor al trabajar en lobby y
    partidas, para evitar que una actualización de un lado deje al otro desactualizado.
+3. **Pospuesto por decisión del responsable:** separar la construcción de
+   `GrpcFriendshipsClient` de `FriendRemovalViewModel`. La ViewModel debe recibir
+   explícitamente `IFriendshipsClient` y la colección de amigos que modifica. Evaluar la
+   retirada de `FriendListNavigationContext`, entregando esa colección directamente y
+   manteniendo el máximo de tres parámetros. Actualmente el componente se crea dentro de
+   `RegisteredPlayerLobbyViewModel`, cuyo punto de entrada está en `MainViewModel`;
+   requiere delimitar y autorizar un ajuste acotado en la composición del lobby antes de
+   implementarlo. Mover el cliente concreto a otra ViewModel solo trasladaría la mezcla.
+   Conservar la confirmación, la eliminación tras una respuesta válida del servidor, la
+   cancelación y el descarte de respuestas tardías. Este pendiente no autoriza modificar
+   ahora el lobby ni `MainViewModel`.
 
 La sesión y la presencia ya usan `Session.Connect` mediante un stream gRPC dúplex: el cliente
 envía un evento inicial y el servidor publica el estado y los cambios de presencia. No hay

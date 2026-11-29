@@ -54,6 +54,10 @@ public sealed class StubFriendClient : IFriendClient
         get; set;
     }
 
+    public long? LastRespondedRequestId { get; private set; }
+
+    public bool? LastAcceptDecision { get; private set; }
+
     public CancelFriendRequestStatus CancelStatus
     {
         get; set;
@@ -116,6 +120,8 @@ public sealed class StubFriendClient : IFriendClient
         CancellationToken cancellationToken = default)
     {
         RequestToken = cancellationToken;
+        LastRespondedRequestId = requestId;
+        LastAcceptDecision = accept;
         return Response
             ?? Task.FromResult(new RespondToFriendRequestResponse { Status = ResponseStatus });
     }
