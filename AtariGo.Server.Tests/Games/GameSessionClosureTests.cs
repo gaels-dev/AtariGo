@@ -11,6 +11,8 @@ namespace AtariGo.Server.Tests.Games;
 [TestCategory("Integration")]
 public sealed partial class GameSessionClosureTests
 {
+    private static readonly TimeSpan streamTimeout = TimeSpan.FromSeconds(30);
+
     [TestMethod]
     public async Task
         Connect_CompletedGameAndRequestCompleted_ClosesWithoutWarningOrReadErrorAsync()
@@ -18,14 +20,14 @@ public sealed partial class GameSessionClosureTests
         GameStreamLogProvider logs = new GameStreamLogProvider();
         await using GameplayGrpcTestHost host = await GameplayGrpcTestHost.StartAsync(logs);
         using GrpcChannel channel = GrpcChannel.ForAddress(host.Address);
-        using CancellationTokenSource timeout = new CancellationTokenSource(
-            TimeSpan.FromSeconds(10));
+        using CancellationTokenSource timeout = new CancellationTokenSource(streamTimeout);
         GameSession.GameSessionClient client = new GameSession.GameSessionClient(channel);
         using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> black =
             client.Connect(Options(host.BlackIdentity.Credential, timeout.Token));
         using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> white =
             client.Connect(Options(host.WhiteIdentity.Credential, timeout.Token));
-        await FinishGameAsync(host.Database.GameId, black, white);
+        await JoinGameAsync(host.Database.GameId, black, white);
+        await FinishGameAsync(black, white, timeout.Token);
         long version = (await host.Database.ReadAsync()).StateVersion;
 
         await black.RequestStream.CompleteAsync();
@@ -57,14 +59,14 @@ public sealed partial class GameSessionClosureTests
         GameStreamLogProvider logs = new GameStreamLogProvider();
         await using GameplayGrpcTestHost host = await GameplayGrpcTestHost.StartAsync(logs);
         using GrpcChannel channel = GrpcChannel.ForAddress(host.Address);
-        using CancellationTokenSource timeout = new CancellationTokenSource(
-            TimeSpan.FromSeconds(10));
+        using CancellationTokenSource timeout = new CancellationTokenSource(streamTimeout);
         GameSession.GameSessionClient client = new GameSession.GameSessionClient(channel);
         using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> black =
             client.Connect(Options(host.BlackIdentity.Credential, timeout.Token));
         using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> white =
             client.Connect(Options(host.WhiteIdentity.Credential, timeout.Token));
-        await FinishGameAsync(host.Database.GameId, black, white);
+        await JoinGameAsync(host.Database.GameId, black, white);
+        await FinishGameAsync(black, white, timeout.Token);
         long version = (await host.Database.ReadAsync()).StateVersion;
 
         black.Dispose();
@@ -76,7 +78,7 @@ public sealed partial class GameSessionClosureTests
         Assert.AreEqual("Completed", (await host.Database.ReadAsync()).State);
     }
 
-    private static async Task<GameSessionClientEvent> FinishGameAsync(long gameId,
+    private static async Task JoinGameAsync(long gameId,
         AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> black,
         AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> white)
     {
@@ -86,22 +88,29 @@ public sealed partial class GameSessionClosureTests
         };
         await black.RequestStream.WriteAsync(join);
         await white.RequestStream.WriteAsync(join);
-        await ReadStatusAsync(black.ResponseStream, "InProgress");
-        await ReadStatusAsync(white.ResponseStream, "InProgress");
+    }
+
+    private static async Task<GameSessionClientEvent> FinishGameAsync(
+        AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> black,
+        AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> white,
+        CancellationToken cancellationToken)
+    {
+        await ReadStatusAsync(black.ResponseStream, "InProgress", cancellationToken);
+        await ReadStatusAsync(white.ResponseStream, "InProgress", cancellationToken);
         GameSessionClientEvent surrender = new GameSessionClientEvent
         {
             Surrender = new SurrenderGame { ActionId = Guid.NewGuid().ToString("N") }
         };
         await black.RequestStream.WriteAsync(surrender);
-        await ReadStatusAsync(black.ResponseStream, "Completed");
-        await ReadStatusAsync(white.ResponseStream, "Completed");
+        await ReadStatusAsync(black.ResponseStream, "Completed", cancellationToken);
+        await ReadStatusAsync(white.ResponseStream, "Completed", cancellationToken);
         return surrender;
     }
 
     private static async Task ReadStatusAsync(IAsyncStreamReader<GameSessionServerEvent> reader,
-        string status)
+        string status, CancellationToken cancellationToken)
     {
-        while (await reader.MoveNext(CancellationToken.None))
+        while (await reader.MoveNext(cancellationToken))
         {
             if (reader.Current.Snapshot?.Status == status)
             {

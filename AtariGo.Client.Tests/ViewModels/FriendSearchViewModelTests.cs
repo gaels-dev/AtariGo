@@ -28,7 +28,7 @@ public sealed class FriendSearchViewModelTests
             SearchResponse = Task.FromResult(response)
         };
         using FriendSearchViewModel viewModel = new FriendSearchViewModel(navigation,
-            "token", client);
+            client);
         viewModel.SearchText = "  Player  ";
 
         // Act
@@ -58,7 +58,7 @@ public sealed class FriendSearchViewModelTests
             RecordingNavigationProxy>();
         StubFriendClient client = new StubFriendClient();
         using FriendSearchViewModel viewModel = new FriendSearchViewModel(navigation,
-            "token", client);
+            client);
         viewModel.SearchText = query;
 
         // Act
@@ -86,7 +86,7 @@ public sealed class FriendSearchViewModelTests
             SendResponse = Task.FromResult(new SendFriendRequestResponse { Status = status })
         };
         using FriendSearchViewModel viewModel = new FriendSearchViewModel(navigation,
-            "token", client);
+            client);
         viewModel.SearchText = "PlayerTwo";
         await CommandExecution.ExecuteAsync(viewModel.SearchCommand, null);
         FriendSearchResultViewModel player = viewModel.SearchResults.Single();
@@ -114,7 +114,7 @@ public sealed class FriendSearchViewModelTests
             SearchResponse = Task.FromException<SearchUsersResponse>(failure)
         };
         using FriendSearchViewModel viewModel = new FriendSearchViewModel(navigation,
-            "token", client);
+            client);
         viewModel.SearchText = "Player";
 
         // Act
@@ -127,6 +127,64 @@ public sealed class FriendSearchViewModelTests
     }
 
     [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task Commands_MissingClient_ShowLocalizedServiceErrorAsync(bool search)
+    {
+        // Arrange
+        INavigationService navigation = DispatchProxy.Create<INavigationService,
+            RecordingNavigationProxy>();
+        using FriendSearchViewModel viewModel = new FriendSearchViewModel(navigation, null);
+        viewModel.SearchText = "Player";
+        FriendSearchResultViewModel player = new FriendSearchResultViewModel(2, "PlayerTwo");
+
+        // Act
+        if (search)
+        {
+            await CommandExecution.ExecuteAsync(viewModel.SearchCommand, null);
+        }
+        else
+        {
+            await CommandExecution.ExecuteAsync(viewModel.AddFriendCommand, player);
+        }
+
+        // Assert
+        Assert.AreEqual(Localize("FriendSearch_Err_Service"), viewModel.StatusMessage);
+        Assert.HasCount(0, viewModel.SearchResults);
+        Assert.IsFalse(player.IsRequestSent);
+        Assert.AreEqual(0, ((RecordingNavigationProxy)navigation).Calls.Count);
+    }
+
+    [TestMethod]
+    public async Task Dispose_PendingFriendRequest_CancelsAndIgnoresLateConfirmationAsync()
+    {
+        // Arrange
+        INavigationService navigation = DispatchProxy.Create<INavigationService,
+            RecordingNavigationProxy>();
+        TaskCompletionSource<SendFriendRequestResponse> pending =
+            new TaskCompletionSource<SendFriendRequestResponse>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+        StubFriendClient client = new StubFriendClient { SendResponse = pending.Task };
+        using FriendSearchViewModel viewModel = new FriendSearchViewModel(navigation,
+            client);
+        FriendSearchResultViewModel player = new FriendSearchResultViewModel(2, "PlayerTwo");
+        Task command = CommandExecution.ExecuteAsync(viewModel.AddFriendCommand, player);
+        string previousStatus = viewModel.StatusMessage;
+
+        // Act
+        viewModel.Dispose();
+        pending.SetResult(new SendFriendRequestResponse { Status = FriendRequestStatus.Sent });
+        await command;
+
+        // Assert
+        Assert.AreEqual(2, client.LastRecipientUserId);
+        Assert.IsTrue(client.RequestToken.IsCancellationRequested);
+        Assert.IsFalse(player.IsRequestSent);
+        Assert.AreEqual(previousStatus, viewModel.StatusMessage);
+        Assert.AreEqual(0, ((RecordingNavigationProxy)navigation).Calls.Count);
+    }
+
+    [TestMethod]
     public async Task Dispose_PendingSearch_CancelsRequestAndIgnoresLateResultsAsync()
     {
         // Arrange
@@ -135,7 +193,7 @@ public sealed class FriendSearchViewModelTests
         var pending = new TaskCompletionSource<SearchUsersResponse>(
             TaskCreationOptions.RunContinuationsAsynchronously);
         var client = new StubFriendClient { SearchResponse = pending.Task };
-        using var viewModel = new FriendSearchViewModel(navigation, "token", client);
+        using var viewModel = new FriendSearchViewModel(navigation, client);
         viewModel.SearchText = "player";
         Task command = CommandExecution.ExecuteAsync(viewModel.SearchCommand, null);
         string previousStatus = viewModel.StatusMessage;

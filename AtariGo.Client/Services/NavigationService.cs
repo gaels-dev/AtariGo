@@ -301,8 +301,9 @@ namespace AtariGo.Client.Services
                 return;
             }
 
-            mainViewModel.CurrentViewModel = new FriendSearchViewModel(
-                this, mainViewModel.SessionToken);
+            IFriendClient? client = string.IsNullOrWhiteSpace(mainViewModel.SessionToken)
+                ? null : new GrpcFriendClient(mainViewModel.SessionToken);
+            mainViewModel.CurrentViewModel = new FriendSearchViewModel(this, client);
         }
 
         private void ShowFriendRequests()

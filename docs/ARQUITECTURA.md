@@ -120,6 +120,13 @@ la navegación existente conserva la ViewModel y sus dependencias. Al cerrar el 
 invitados se conserva la cancelación y la revocación de una credencial recibida tarde. Este
 ajuste no incluye la composición de `MainViewModel`.
 
+La búsqueda de amigos también recibe su cliente de forma explícita: `NavigationService`
+construye `GrpcFriendClient` con el token de sesión al abrir la pantalla y lo entrega como
+`IFriendClient` a `FriendSearchViewModel`. La ViewModel ya no recibe el token ni construye
+el adaptador. Si no hay token, navegación entrega `null` explícitamente y se conserva el
+error localizado al buscar o enviar una solicitud. También se mantienen la cancelación
+al liberar la ViewModel y el descarte de resultados y confirmaciones tardías.
+
 Los siguientes ajustes quedan pendientes:
 
 1. Al modificar la creación de otras pantallas del cliente, concentrar la construcción de sus

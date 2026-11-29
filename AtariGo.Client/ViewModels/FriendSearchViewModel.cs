@@ -25,17 +25,13 @@ namespace AtariGo.Client.ViewModels
 
         public FriendSearchViewModel(
             INavigationService navigationService,
-            string? sessionToken,
-            IFriendClient? friendClient = null)
+            IFriendClient? friendClient)
         {
             ArgumentNullException.ThrowIfNull(navigationService);
 
             _lifetimeToken = _lifetimeCancellation.Token;
             _navigationService = navigationService;
-            _friendClient = friendClient
-                ?? (string.IsNullOrWhiteSpace(sessionToken)
-                    ? null
-                    : new GrpcFriendClient(sessionToken));
+            _friendClient = friendClient;
             _searchText = string.Empty;
             _statusMessage = string.Empty;
 

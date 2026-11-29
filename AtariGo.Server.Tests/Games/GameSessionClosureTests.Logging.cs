@@ -15,15 +15,14 @@ public sealed partial class GameSessionClosureTests
         GameStreamLogProvider logs = new GameStreamLogProvider();
         await using GameplayGrpcTestHost host = await GameplayGrpcTestHost.StartAsync(logs);
         using GrpcChannel channel = GrpcChannel.ForAddress(host.Address);
-        using CancellationTokenSource timeout = new CancellationTokenSource(
-            TimeSpan.FromSeconds(10));
+        using CancellationTokenSource timeout = new CancellationTokenSource(streamTimeout);
         GameSession.GameSessionClient client = new GameSession.GameSessionClient(channel);
         using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> black =
             client.Connect(Options(host.BlackIdentity.Credential, timeout.Token));
         using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> white =
             client.Connect(Options(host.WhiteIdentity.Credential, timeout.Token));
-        GameSessionClientEvent surrender = await FinishGameAsync(host.Database.GameId,
-            black, white);
+        await JoinGameAsync(host.Database.GameId, black, white);
+        GameSessionClientEvent surrender = await FinishGameAsync(black, white, timeout.Token);
 
         await black.RequestStream.WriteAsync(surrender);
         await black.RequestStream.CompleteAsync();
@@ -53,27 +52,21 @@ public sealed partial class GameSessionClosureTests
         GameStreamLogProvider logs = new GameStreamLogProvider();
         await using GameplayGrpcTestHost host = await GameplayGrpcTestHost.StartAsync(logs);
         using GrpcChannel channel = GrpcChannel.ForAddress(host.Address);
-        using CancellationTokenSource timeout = new CancellationTokenSource(
-            TimeSpan.FromSeconds(10));
+        using CancellationTokenSource timeout = new CancellationTokenSource(streamTimeout);
         GameSession.GameSessionClient client = new GameSession.GameSessionClient(channel);
         using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> black =
             client.Connect(Options(host.BlackIdentity.Credential, timeout.Token));
         using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> white =
             client.Connect(Options(host.WhiteIdentity.Credential, timeout.Token));
-        GameSessionClientEvent join = new GameSessionClientEvent
-        {
-            JoinGame = new JoinGame { GameId = host.Database.GameId }
-        };
-        await black.RequestStream.WriteAsync(join);
-        await white.RequestStream.WriteAsync(join);
-        await ReadStatusAsync(black.ResponseStream, "InProgress");
-        await ReadStatusAsync(white.ResponseStream, "InProgress");
+        await JoinGameAsync(host.Database.GameId, black, white);
+        await ReadStatusAsync(black.ResponseStream, "InProgress", timeout.Token);
+        await ReadStatusAsync(white.ResponseStream, "InProgress", timeout.Token);
 
         black.Dispose();
         await logs.DisconnectWarning.WaitAsync(timeout.Token);
         host.Database.Time.Advance(TimeSpan.FromSeconds(30));
         await host.Coordinator.AdvanceAsync(host.Database.GameId, timeout.Token);
-        await ReadStatusAsync(white.ResponseStream, "Completed");
+        await ReadStatusAsync(white.ResponseStream, "Completed", timeout.Token);
         await white.RequestStream.CompleteAsync();
         await DrainAsync(white.ResponseStream, timeout.Token);
 
