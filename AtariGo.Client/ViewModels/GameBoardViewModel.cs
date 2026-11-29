@@ -36,6 +36,7 @@ namespace AtariGo.Client.ViewModels
         private string _chatStatusMessage;
         private int _maximumChatMessageLength;
         private bool _isDisposed;
+        private bool _isBoardInitialized;
 
         public GameBoardViewModel(
             INavigationService navigationService,
@@ -94,6 +95,12 @@ namespace AtariGo.Client.ViewModels
             get;
         }
 
+        public bool IsBoardInitialized
+        {
+            get => _isBoardInitialized;
+            private set => SetProperty(ref _isBoardInitialized, value);
+        }
+
         public ObservableCollection<ChatMessageViewModel> ChatMessages
         {
             get;
@@ -128,7 +135,7 @@ namespace AtariGo.Client.ViewModels
         }
 
         public bool IsMyTurn => !_isDisposed && !_isLeaving && !_isClosingApplication
-            && _isPlaying && _currentTurn == _myColor
+            && _isBoardInitialized && _isPlaying && _currentTurn == _myColor
             && _isSessionConnected && !_hasPendingAction && !_turnPaused;
 
         public string TurnStatusMessage => IsMyTurn
@@ -468,6 +475,10 @@ namespace AtariGo.Client.ViewModels
             IsChatEnabled = !_isGuest;
 
             ApplyGameplaySnapshot(snapshot);
+            if (!_isDisposed)
+            {
+                IsBoardInitialized = true;
+            }
         }
 
         private void LoadChatHistory(GameSessionSnapshot snapshot)

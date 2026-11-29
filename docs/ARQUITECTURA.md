@@ -41,9 +41,10 @@ acepta el movimiento; la validación del cliente no sustituye esa decisión.
    todavía construyen clientes gRPC concretos. La composición de autenticación, registro de
    cuentas, recuperación e ingreso como invitado ya está separada; otras pantallas requieren
    su ajuste dentro del alcance que se autorice.
-2. [GameRules del cliente](../AtariGo.Client/Models/GameRules.cs) mantiene constantes del
-   tablero y metas de captura separadas de las fuentes del servidor. Los valores actuales
-   pueden divergir si se actualiza solo un lado.
+2. El tamaño del tablero aparece en [GameRules del cliente](../AtariGo.Client/Models/GameRules.cs)
+   y en el XAML, además de la definición del motor. La decisión vigente es mantener siempre
+   un tablero de 9 × 9. Queda por revisar la repetición en la presentación; no se propone
+   admitir otros tamaños. Las opciones de captura de privadas ya utilizan una regla compartida.
 
 El uso directo de `AtariGoDbContext` en servicios de `Application`, como
 [ProfileService](../AtariGo.Server/Application/Profile/ProfileService.cs), es una decisión
@@ -135,13 +136,43 @@ pantalla no utilizaba. Se mantienen la carga inicial, la actualización de ambas
 las respuestas a solicitudes, el error localizado cuando falta el cliente y la cancelación
 de operaciones pendientes al liberar la pantalla, descartando sus respuestas tardías.
 
+Las metas de captura de partidas privadas se definen en
+`Contracts/Validation/PrivateRoomCaptureGoalRules`: ofrece un catálogo de solo lectura con
+1, 3 y 5, la selección inicial de 1 y la validación utilizada por el cliente y `RoomsService`.
+Las pantallas de creación y lobby consumen el catálogo, y `PrivateRoomSession` valida la
+selección antes de iniciar. El servidor sigue comprobando que los cambios los solicite el
+anfitrión. `Client/Models/GameRules` conserva un alias a la meta inicial para el tablero;
+ya no contiene otra definición de las opciones de privadas. Las públicas mantienen su meta
+fija de 1 en `PublicGameRules`, independiente del catálogo de privadas. `GameLogic` conserva
+su independencia y el conteo acumulado de capturas. La restricción SQL `CaptureGoal IN (1, 3, 5)`
+permanece y una prueba con SQL Server LocalDB comprueba su consistencia con la regla compartida.
+Este ajuste mantiene el tablero fijo de 9 × 9 y los contratos Protobuf existentes.
+
+La posición inicial del tablero también se define en `GameLogic/Models/GameState`: dos
+fichas negras y dos blancas forman el corte en cruz. Con filas y columnas desde cero, la
+negra central está en (4, 4), las blancas en (3, 4) y (4, 5), y la otra negra en (3, 5).
+La partida comienza con negras por jugar, turno 1, cero capturas y sin última jugada.
+Las cuatro fichas son parte de la posición inicial, no movimientos guardados. El historial
+de repetición contiene esa posición completa desde el inicio y usa la misma codificación
+que el motor para las jugadas siguientes. El servidor utiliza este estado al crear y
+reconstruir partidas; el cliente representa las fichas recibidas en el snapshot. Por decisión
+del responsable se adopta esta regla única sin compatibilidad con partidas antiguas que
+comenzaron vacías; este cambio no transforma ni elimina los registros existentes.
+
+La vista mantiene oculto el tablero y muestra el estado de conexión hasta que
+`GameBoardViewModel.IsBoardInitialized` confirma la aplicación del primer snapshot válido.
+El turno interactivo requiere esa inicialización; los comandos comprueban también que la
+casilla esté vacía. La sesión no encola jugadas antes del primer snapshot y el servidor
+rechaza intentos anticipados o sobre las casillas ocupadas, independientemente del cliente.
+
 Los siguientes ajustes quedan pendientes:
 
 1. Al modificar la creación de otras pantallas del cliente, concentrar la construcción de sus
    clientes gRPC en el punto de entrada correspondiente y entregar interfaces a las
    ViewModels. No se requiere un nuevo proyecto ni un contenedor adicional.
-2. Revisar las constantes duplicadas entre cliente y servidor al trabajar en lobby y
-   partidas, para evitar que una actualización de un lado deje al otro desactualizado.
+2. Revisar la repetición del tamaño fijo del tablero en el cliente y su XAML, conservando
+   9 × 9 y la validación de compatibilidad con el snapshot del servidor. No introducir
+   soporte para tamaños variables como parte de esa revisión.
 3. **Pospuesto por decisión del responsable:** separar la construcción de
    `GrpcFriendshipsClient` de `FriendRemovalViewModel`. La ViewModel debe recibir
    explícitamente `IFriendshipsClient` y la colección de amigos que modifica. Evaluar la

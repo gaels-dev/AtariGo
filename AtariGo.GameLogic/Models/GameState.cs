@@ -1,9 +1,19 @@
+using System.Globalization;
+
 namespace AtariGo.GameLogic.Models;
 
 public sealed record GameState
 {
     public const int BoardSize = 9;
-    public StoneColor[] Board { get; init; } = new StoneColor[BoardSize * BoardSize];
+    private const int CenterCoordinate = BoardSize / 2;
+
+    public GameState()
+    {
+        Board = CreateInitialBoard();
+        PositionHistory = [EncodeBoard(Board)];
+    }
+
+    public StoneColor[] Board { get; init; }
     public StoneColor CurrentTurn { get; init; } = StoneColor.Black;
     public int BlackCaptures
     {
@@ -23,5 +33,23 @@ public sealed record GameState
     {
         get; init;
     }
-    public string[] PositionHistory { get; init; } = [new string('0', BoardSize * BoardSize)];
+    public string[] PositionHistory { get; init; }
+
+    internal static string EncodeBoard(StoneColor[] board)
+    {
+        return string.Concat(board.Select(stone => ((int)stone).ToString(
+            CultureInfo.InvariantCulture)));
+    }
+
+    private static StoneColor[] CreateInitialBoard()
+    {
+        StoneColor[] board = new StoneColor[BoardSize * BoardSize];
+        int upperRow = CenterCoordinate - 1;
+        int rightColumn = CenterCoordinate + 1;
+        board[CenterCoordinate * BoardSize + CenterCoordinate] = StoneColor.Black;
+        board[upperRow * BoardSize + CenterCoordinate] = StoneColor.White;
+        board[CenterCoordinate * BoardSize + rightColumn] = StoneColor.White;
+        board[upperRow * BoardSize + rightColumn] = StoneColor.Black;
+        return board;
+    }
 }

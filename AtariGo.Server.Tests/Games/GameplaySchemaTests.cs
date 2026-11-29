@@ -1,5 +1,7 @@
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
+using AtariGo.Contracts.Validation;
 using AtariGo.Server.Data;
 
 namespace AtariGo.Server.Tests.Games;
@@ -9,6 +11,42 @@ namespace AtariGo.Server.Tests.Games;
 [TestCategory("SqlServer")]
 public sealed class GameplaySchemaTests
 {
+    [TestMethod]
+    public async Task Insert_CaptureGoals_EnforcesAllowedValuesAsync()
+    {
+        // Arrange
+        await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
+        byte[] goals = { 0, 1, 2, 3, 4, 5, 6, byte.MaxValue };
+        foreach (byte goal in goals)
+        {
+            await using AtariGoDbContext context = database.CreateContext();
+            FormattableString insert = $"""
+                INSERT INTO dbo.GameConfigurations
+                    (CaptureGoal, GameTimeSeconds, TurnTimeSeconds)
+                VALUES ({goal}, 0, 30)
+                """;
+
+            // Act
+            if (PrivateRoomCaptureGoalRules.IsValid(goal))
+            {
+                await context.Database.ExecuteSqlInterpolatedAsync(insert);
+
+                // Assert
+                Assert.AreEqual(1, await context.GameConfigurations.AsNoTracking()
+                    .CountAsync(configuration => configuration.CaptureGoal == goal));
+            }
+            else
+            {
+                SqlException failure = await Assert.ThrowsAsync<SqlException>(
+                    () => context.Database.ExecuteSqlInterpolatedAsync(insert));
+
+                // Assert
+                Assert.AreEqual(547, failure.Number);
+                StringAssert.Contains(failure.Message, "CK_GameConfigurations_CaptureGoal");
+            }
+        }
+    }
+
     [TestMethod]
     public async Task Create_TextColumns_MatchAgreedStorageLimitsAsync()
     {

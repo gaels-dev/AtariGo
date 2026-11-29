@@ -13,6 +13,62 @@ namespace AtariGo.Server.Tests.Games;
 public sealed class GameCoordinatorTests
 {
     [TestMethod]
+    public async Task ProcessAsync_RepeatedInitialCellAttempts_KeepsSetupAndAllowsLegalMoveAsync()
+    {
+        // Arrange
+        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
+        GameSessionConnection black = await database.ConnectAsync("Black");
+        GameActionCommand early = await database.CreateMoveAsync(new BoardPosition(4, 4));
+
+        // Act
+        await database.Coordinator.ProcessAsync(black, early, CancellationToken.None);
+        GameActionResult earlyResult = await ReadResultAsync(black);
+        await database.ConnectAsync("White");
+        Game before = await database.ReadAsync();
+        StoneColor[] previousBoard = (StoneColor[])(await database.ReadProgressAsync())
+            .Board.Board.Clone();
+        (int Row, int Column)[] positions = { (3, 4), (3, 5), (4, 4), (4, 5) };
+        Task<GameActionResult[]> responses = ReadActionResultsAsync(black, 100);
+        List<Task> attempts = new List<Task>();
+        for (int attempt = 0; attempt < 100; attempt++)
+        {
+            (int row, int column) = positions[attempt % positions.Length];
+            GameActionCommand command = new GameActionCommand
+            {
+                ActionId = Guid.NewGuid().ToString("N"),
+                ExpectedVersion = before.StateVersion,
+                Row = row,
+                Column = column
+            };
+            attempts.Add(Task.Run(() => database.Coordinator.ProcessAsync(
+                black, command, CancellationToken.None)));
+        }
+        await Task.WhenAll(attempts);
+        GameActionResult[] results = await responses;
+
+        // Assert
+        Assert.IsFalse(earlyResult.IsAccepted);
+        Assert.AreEqual("Waiting", earlyResult.Rejection);
+        foreach (GameActionResult result in results)
+        {
+            Assert.IsFalse(result.IsAccepted);
+            Assert.AreEqual("Occupied", result.Rejection);
+        }
+        GameRuntimeState after = await database.ReadProgressAsync();
+        CollectionAssert.AreEqual(previousBoard, after.Board.Board);
+        Assert.AreEqual(1, after.Board.TurnNumber);
+        Assert.AreEqual(0, after.Board.BlackCaptures);
+        Assert.AreEqual(0, after.Board.WhiteCaptures);
+        using AtariGoDbContext context = database.CreateContext();
+        Assert.AreEqual(0, await context.Moves.CountAsync());
+        GameActionCommand legal = await database.CreateMoveAsync(new BoardPosition(0, 0));
+        await database.Coordinator.ProcessAsync(black, legal, CancellationToken.None);
+        GameActionResult accepted = await ReadResultAsync(black);
+        Assert.IsTrue(accepted.IsAccepted);
+        Assert.AreEqual(1, await context.Moves.CountAsync());
+    }
+
+    [TestMethod]
     public async Task ProcessAsync_NewTurn_WaitsForOpponentAcknowledgementBeforeClockStartsAsync()
     {
         // Arrange
@@ -194,6 +250,8 @@ public sealed class GameCoordinatorTests
         GameSessionConnection black = await database.ConnectAsync("Black");
         await database.ConnectAsync("White");
         GameActionCommand move = await database.CreateMoveAsync(new BoardPosition(0, 0));
+        StoneColor[] previousBoard = (StoneColor[])(await database.ReadProgressAsync())
+            .Board.Board.Clone();
         database.Time.Advance(TimeSpan.FromSeconds(30));
         // Act
         await database.Coordinator.ProcessAsync(black, move, CancellationToken.None);
@@ -202,7 +260,7 @@ public sealed class GameCoordinatorTests
         Assert.IsFalse(result.IsAccepted);
         Assert.AreEqual("StaleVersion", result.Rejection);
         GameRuntimeState state = await database.ReadProgressAsync();
-        Assert.IsTrue(state.Board.Board.All(stone => stone == StoneColor.Empty));
+        CollectionAssert.AreEqual(previousBoard, state.Board.Board);
         Assert.AreEqual(StoneColor.White, state.Board.CurrentTurn);
     }
 
@@ -355,6 +413,8 @@ public sealed class GameCoordinatorTests
         await database.ConnectAsync("White");
         GameActionCommand move = await database.CreateMoveAsync(new BoardPosition(0, 1));
         DateTime startedAt = database.Time.GetUtcNow().UtcDateTime;
+        StoneColor[] previousBoard = (StoneColor[])(await database.ReadProgressAsync())
+            .Board.Board.Clone();
         interceptor.LookupCallback = () => database.Time.Advance(
             TimeSpan.FromSeconds(elapsedSeconds));
         // Act
@@ -371,7 +431,7 @@ public sealed class GameCoordinatorTests
         Assert.AreEqual(startedAt.AddSeconds(expectedTurnNumber * 30), state.DeadlineUtc);
         Assert.AreEqual(move.ExpectedVersion + 1, progress.StateVersion);
         Assert.AreEqual(progress.StateVersion, result.Version);
-        Assert.IsTrue(state.Board.Board.All(stone => stone == StoneColor.Empty));
+        CollectionAssert.AreEqual(previousBoard, state.Board.Board);
         Assert.AreEqual(0, await context.Moves.CountAsync());
         Assert.AreEqual(1, await context.GameEvents.CountAsync(
             entry => entry.EventType == "Timeout"));
@@ -445,6 +505,17 @@ public sealed class GameCoordinatorTests
         await database.AcknowledgeTurnAsync(connection);
         GameActionCommand command = await database.CreateMoveAsync(position);
         await database.Coordinator.ProcessAsync(connection, command, CancellationToken.None);
+    }
+
+    private static async Task<GameActionResult[]> ReadActionResultsAsync(
+        GameSessionConnection connection, int count)
+    {
+        List<GameActionResult> results = new List<GameActionResult>();
+        for (int index = 0; index < count; index++)
+        {
+            results.Add(await ReadResultAsync(connection));
+        }
+        return results.ToArray();
     }
 
     private static async Task<GameActionResult> ReadResultAsync(GameSessionConnection connection)

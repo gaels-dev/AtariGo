@@ -12,6 +12,22 @@ namespace AtariGo.Client.Tests.ViewModels;
 public sealed class CreatePrivateRoomViewModelTests
 {
     [TestMethod]
+    public void CaptureGoals_NewRoom_OffersPrivateOptionsAndSelectsOneCapture()
+    {
+        // Arrange
+        INavigationService navigation =
+            DispatchProxy.Create<INavigationService, RecordingNavigationProxy>();
+
+        // Act
+        using CreatePrivateRoomViewModel model = new CreatePrivateRoomViewModel(
+            navigation, new StubRoomsClient());
+
+        // Assert
+        CollectionAssert.AreEqual(new[] { 1, 3, 5 }, model.CaptureGoals.ToArray());
+        Assert.AreEqual(1, model.SelectedCaptureGoal);
+    }
+
+    [TestMethod]
     public async Task CreateRoomCommand_ConfirmedByServer_OpensPrivateLobbyAsync()
     {
         // Arrange

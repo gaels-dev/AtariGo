@@ -22,7 +22,7 @@ public sealed class GameRulesEngine
         {
             return new MoveResult(state, MoveRejectionReason.Suicide);
         }
-        string position = EncodeBoard(board);
+        string position = GameState.EncodeBoard(board);
         if (state.PositionHistory.Contains(position, StringComparer.Ordinal))
         {
             return new MoveResult(state, MoveRejectionReason.Repetition);
@@ -102,10 +102,5 @@ public sealed class GameRulesEngine
             WhiteCaptures = white,
             Winner = winner
         };
-    }
-
-    private static string EncodeBoard(StoneColor[] board)
-    {
-        return string.Concat(board.Select(stone => ((int)stone).ToString()));
     }
 }

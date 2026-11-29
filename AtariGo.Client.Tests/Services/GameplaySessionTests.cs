@@ -13,6 +13,59 @@ namespace AtariGo.Client.Tests.Services;
 public sealed class GameplaySessionTests
 {
     [TestMethod]
+    public async Task SubmitMoveAsync_BeforeInitialSnapshot_DoesNotQueueOrReplayAttemptsAsync()
+    {
+        // Arrange
+        StubGameSessionStream stream = new StubGameSessionStream();
+        StubGameSessionClient client = new StubGameSessionClient();
+        client.Streams.Enqueue(stream);
+        using GameplaySession session = new GameplaySession(client);
+        TaskCompletionSource<GameplaySessionUpdate> ready =
+            new TaskCompletionSource<GameplaySessionUpdate>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+        void ObserveSnapshot(GameplaySessionUpdate update)
+        {
+            if (update.ServerEvent?.Snapshot is not null)
+            {
+                ready.TrySetResult(update);
+            }
+        }
+        session.Updated += ObserveSnapshot;
+        Task running = session.RunAsync(1, CancellationToken.None);
+        try
+        {
+            // Act
+            for (int attempt = 0; attempt < 100; attempt++)
+            {
+                await session.SubmitMoveAsync(4, 4, CancellationToken.None);
+            }
+            int sentBeforeSnapshot = stream.Sent.Count;
+            stream.Publish(new GameSessionServerEvent
+            {
+                Snapshot = GameSessionTestData.Snapshot(1)
+            });
+            GameplaySessionUpdate connected = await ready.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            int sentAfterSnapshot = stream.Sent.Count;
+            await session.SubmitMoveAsync(0, 0, CancellationToken.None);
+
+            // Assert
+            Assert.AreEqual(0, sentBeforeSnapshot);
+            Assert.AreEqual(0, sentAfterSnapshot);
+            Assert.AreEqual(GameplayConnectionState.Connected, connected.State);
+            Assert.IsFalse(connected.HasPendingAction);
+            GameSessionClientEvent sent = stream.Sent.Single();
+            Assert.AreEqual(0, sent.SubmitMove.Row);
+            Assert.AreEqual(0, sent.SubmitMove.Column);
+        }
+        finally
+        {
+            session.Updated -= ObserveSnapshot;
+            session.Dispose();
+            await running.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    [TestMethod]
     public async Task RunAsync_PendingOwnTurn_SendsAcknowledgementAsync()
     {
         // Arrange

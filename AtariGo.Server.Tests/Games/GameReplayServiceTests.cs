@@ -10,6 +10,30 @@ namespace AtariGo.Server.Tests.Games;
 public sealed class GameReplayServiceTests
 {
     [TestMethod]
+    public void Reconstruct_NoMoves_RestoresCentralCrossWithoutCountingSetupAsMoves()
+    {
+        // Arrange
+        Game game = CreateGame();
+        GameReplayService service = new GameReplayService(new GameRulesEngine());
+
+        // Act
+        GameState state = service.Reconstruct(game, Array.Empty<Move>());
+
+        // Assert
+        Assert.AreEqual(StoneColor.Black, state.Board[4 * 9 + 4]);
+        Assert.AreEqual(StoneColor.White, state.Board[3 * 9 + 4]);
+        Assert.AreEqual(StoneColor.White, state.Board[4 * 9 + 5]);
+        Assert.AreEqual(StoneColor.Black, state.Board[3 * 9 + 5]);
+        Assert.AreEqual(2, state.Board.Count(stone => stone == StoneColor.Black));
+        Assert.AreEqual(2, state.Board.Count(stone => stone == StoneColor.White));
+        Assert.AreEqual(0, state.BlackCaptures);
+        Assert.AreEqual(0, state.WhiteCaptures);
+        Assert.AreEqual(1, state.TurnNumber);
+        Assert.HasCount(1, state.PositionHistory);
+        Assert.IsNull(state.LastMove);
+    }
+
+    [TestMethod]
     public void Reconstruct_SkippedTurns_RemovesCapturedStoneAndPreservesRepetitionHistory()
     {
         Game game = CreateGame();

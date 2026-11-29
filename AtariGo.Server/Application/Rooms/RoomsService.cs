@@ -8,9 +8,6 @@ namespace AtariGo.Server.Application.Rooms;
 
 public sealed class RoomsService : IRoomsService
 {
-    private const int DefaultCaptureGoal = 1;
-    private const int IntermediateCaptureGoal = 3;
-    private const int ExtendedCaptureGoal = 5;
     private const string InvitationCodeAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
     private const int InvitationLifetimeMinutes = 2;
     private const int RoomLifetimeHours = 1;
@@ -648,8 +645,7 @@ public sealed class RoomsService : IRoomsService
 
     private static bool IsValidConfiguration(LobbyConfiguration configuration)
     {
-        return configuration.CaptureGoal is
-            (DefaultCaptureGoal or IntermediateCaptureGoal or ExtendedCaptureGoal)
+        return PrivateRoomCaptureGoalRules.IsValid(configuration.CaptureGoal)
             && configuration.TurnTimeSeconds > 0
             && configuration.GameTimeSeconds >= 0;
     }

@@ -36,6 +36,10 @@ internal static class GameSessionTestData
                 });
             }
         }
+        snapshot.Cells[3 * 9 + 4].Stone = GameStoneState.White;
+        snapshot.Cells[3 * 9 + 5].Stone = GameStoneState.Black;
+        snapshot.Cells[4 * 9 + 4].Stone = GameStoneState.Black;
+        snapshot.Cells[4 * 9 + 5].Stone = GameStoneState.White;
         return snapshot;
     }
 }

@@ -36,7 +36,8 @@ public sealed class GameSessionGrpcServiceTests
         await white.RequestStream.WriteAsync(Join(host.Database.GameId));
         GameSessionSnapshot start = await ReadSnapshotAsync(black.ResponseStream, "InProgress",
             timeout.Token);
-        await ReadSnapshotAsync(white.ResponseStream, "InProgress", timeout.Token);
+        GameSessionSnapshot whiteStart = await ReadSnapshotAsync(white.ResponseStream,
+            "InProgress", timeout.Token);
         // Act
         await SendMoveAsync(black, start.Version, (0, 1));
         GameSessionSnapshot first = await ReadBoardAsync(white.ResponseStream, 2, timeout.Token);
@@ -50,6 +51,17 @@ public sealed class GameSessionGrpcServiceTests
         GameSessionSnapshot whiteEnd = await ReadSnapshotAsync(white.ResponseStream,
             "Completed", timeout.Token);
         // Assert
+        Assert.AreEqual(2, start.Cells.Count(cell => cell.Stone == GameStoneState.Black));
+        Assert.AreEqual(2, start.Cells.Count(cell => cell.Stone == GameStoneState.White));
+        Assert.AreEqual(GameStoneState.Black,
+            start.Cells.Single(cell => cell.Row == 4 && cell.Column == 4).Stone);
+        Assert.AreEqual(GameStoneState.White,
+            start.Cells.Single(cell => cell.Row == 3 && cell.Column == 4).Stone);
+        Assert.AreEqual(GameStoneState.White,
+            start.Cells.Single(cell => cell.Row == 4 && cell.Column == 5).Stone);
+        Assert.AreEqual(GameStoneState.Black,
+            start.Cells.Single(cell => cell.Row == 3 && cell.Column == 5).Stone);
+        CollectionAssert.AreEqual(start.Cells.ToArray(), whiteStart.Cells.ToArray());
         Assert.AreEqual(GameStoneState.Black, blackEnd.Winner);
         Assert.AreEqual("CaptureGoal", blackEnd.EndReason);
         Assert.AreEqual(1, blackEnd.BlackCaptures);

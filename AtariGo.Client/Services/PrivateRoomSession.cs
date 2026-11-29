@@ -3,6 +3,7 @@ using System.IO;
 
 using AtariGo.Client.Models;
 using AtariGo.Contracts;
+using AtariGo.Contracts.Validation;
 
 namespace AtariGo.Client.Services;
 
@@ -63,8 +64,7 @@ public sealed class PrivateRoomSession : IPrivateRoomSession
 
     public async Task StartGameAsync(int captureGoal, CancellationToken cancellationToken)
     {
-        if (captureGoal is not (GameRules.DefaultCaptureGoal
-            or GameRules.IntermediateCaptureGoal or GameRules.ExtendedCaptureGoal))
+        if (!PrivateRoomCaptureGoalRules.IsValid(captureGoal))
         {
             throw new ArgumentOutOfRangeException(nameof(captureGoal));
         }

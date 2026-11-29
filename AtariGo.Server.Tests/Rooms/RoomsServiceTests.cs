@@ -13,6 +13,60 @@ public sealed class RoomsServiceTests
     private const long SavedGameId = 42;
 
     [TestMethod]
+    [DataRow(1, RoomOperationStatus.Success)]
+    [DataRow(3, RoomOperationStatus.Success)]
+    [DataRow(5, RoomOperationStatus.Success)]
+    [DataRow(-1, RoomOperationStatus.InvalidConfiguration)]
+    [DataRow(0, RoomOperationStatus.InvalidConfiguration)]
+    [DataRow(2, RoomOperationStatus.InvalidConfiguration)]
+    [DataRow(4, RoomOperationStatus.InvalidConfiguration)]
+    [DataRow(6, RoomOperationStatus.InvalidConfiguration)]
+    [DataRow(int.MaxValue, RoomOperationStatus.InvalidConfiguration)]
+    public void CreatePrivateRoom_CaptureGoal_EnforcesAllowedOptions(int goal,
+        RoomOperationStatus expectedStatus)
+    {
+        // Arrange
+        RoomsService service = new RoomsService(TimeProvider.System,
+            new SessionConnectionRegistry(), NullLogger<RoomsService>.Instance);
+
+        // Act
+        RoomOperationResult result = service.CreatePrivateRoom(new LobbyParticipant(1, "Host"),
+            new LobbyConfiguration(goal, 0, 30));
+
+        // Assert
+        Assert.AreEqual(expectedStatus, result.Status);
+        if (expectedStatus == RoomOperationStatus.Success)
+        {
+            Assert.AreEqual(goal, result.Room?.Configuration.CaptureGoal);
+        }
+        else
+        {
+            Assert.IsNull(result.Room);
+        }
+    }
+
+    [TestMethod]
+    [DataRow(1)]
+    [DataRow(3)]
+    [DataRow(5)]
+    public void UpdateRoomConfiguration_HostCaptureGoal_ConfirmsAllowedSelection(int goal)
+    {
+        // Arrange
+        RoomsService service = new RoomsService(TimeProvider.System,
+            new SessionConnectionRegistry(), NullLogger<RoomsService>.Instance);
+        PrivateRoom room = CreateRoomWithOpponent(service);
+        UpdateRoomConfigurationCommand command = new UpdateRoomConfigurationCommand(room.RoomId,
+            new LobbyConfiguration(goal, 0, 30), room.Version);
+
+        // Act
+        RoomOperationResult result = service.UpdateRoomConfiguration(command, room.Host.UserId);
+
+        // Assert
+        Assert.AreEqual(RoomOperationStatus.Success, result.Status);
+        Assert.AreEqual(goal, result.Room?.Configuration.CaptureGoal);
+    }
+
+    [TestMethod]
     public void CreatePrivateRoom_NewRooms_GeneratesUniqueSixCharacterCodesThatAllowJoining()
     {
         RoomsService service = new RoomsService(TimeProvider.System,

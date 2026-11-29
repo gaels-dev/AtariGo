@@ -158,6 +158,8 @@ public sealed class GameCommandServiceTests
         GameSessionConnection white = await database.ConnectAsync("White");
         GameActionCommand move = await database.CreateMoveAsync(new BoardPosition(0, 1));
         Game before = await database.ReadAsync();
+        StoneColor[] previousBoard = (StoneColor[])(await database.ReadProgressAsync())
+            .Board.Board.Clone();
         DrainEvents(black);
         DrainEvents(white);
         interceptor.FailMoveWrite = true;
@@ -167,7 +169,7 @@ public sealed class GameCommandServiceTests
         Game after = await database.ReadAsync();
         // Assert
         Assert.AreEqual(before.StateVersion, after.StateVersion);
-        Assert.IsTrue((await database.ReadProgressAsync()).Board.Board.All(IsEmpty));
+        CollectionAssert.AreEqual(previousBoard, (await database.ReadProgressAsync()).Board.Board);
         Assert.IsFalse(black.Events.TryRead(out _));
         Assert.IsFalse(white.Events.TryRead(out _));
         using AtariGoDbContext context = database.CreateContext();
@@ -176,11 +178,6 @@ public sealed class GameCommandServiceTests
         await database.Coordinator.ProcessAsync(black, move, CancellationToken.None);
         Assert.AreEqual(1, await context.Moves.CountAsync());
         Assert.AreEqual(StoneColor.Black, (await database.ReadProgressAsync()).Board.Board[1]);
-    }
-
-    private static bool IsEmpty(StoneColor stone)
-    {
-        return stone == StoneColor.Empty;
     }
 
     private static void DrainEvents(GameSessionConnection connection)

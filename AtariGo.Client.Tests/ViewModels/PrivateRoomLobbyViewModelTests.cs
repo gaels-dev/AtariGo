@@ -16,6 +16,27 @@ namespace AtariGo.Client.Tests.ViewModels;
 public sealed class PrivateRoomLobbyViewModelTests
 {
     [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void CaptureGoals_PrivateRoom_OnlyHostCanStartWithAllowedSelection(bool host)
+    {
+        // Arrange
+        StubRoomsClient client = CreateWaitingClient();
+        using PrivateRoomLobbyViewModel model = CreateLobby(client, host);
+
+        // Act
+        model.SelectedCaptureGoal = 5;
+        bool canStartAllowed = model.CanStartGame;
+        model.SelectedCaptureGoal = 2;
+
+        // Assert
+        CollectionAssert.AreEqual(new[] { 1, 3, 5 }, model.CaptureGoals.ToArray());
+        Assert.AreEqual(host, model.CanEditConfiguration);
+        Assert.AreEqual(host, canStartAllowed);
+        Assert.IsFalse(model.CanStartGame);
+    }
+
+    [TestMethod]
     public async Task WatchRoomAsync_BackgroundUpdate_UsesCapturedUiContextAsync()
     {
         // Arrange

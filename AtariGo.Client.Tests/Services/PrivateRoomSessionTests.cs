@@ -16,6 +16,47 @@ public sealed class PrivateRoomSessionTests
     private static readonly TimeSpan completionTimeout = TimeSpan.FromSeconds(5);
 
     [TestMethod]
+    [DataRow(1)]
+    [DataRow(3)]
+    [DataRow(5)]
+    public async Task StartGameAsync_AllowedCaptureGoal_ConfirmsSelectionAndStartsAsync(int goal)
+    {
+        // Arrange
+        StubRoomsClient client = CreateClient();
+        using PrivateRoomSession session = new PrivateRoomSession(client, client.Room);
+
+        // Act
+        await session.StartGameAsync(goal, CancellationToken.None);
+
+        // Assert
+        Assert.AreEqual(goal, session.Room.Configuration.CaptureGoal);
+        Assert.IsNotNull(client.StartRequest);
+        Assert.AreEqual(client.Room.RoomId, client.StartRequest.RoomId);
+    }
+
+    [TestMethod]
+    [DataRow(-1)]
+    [DataRow(0)]
+    [DataRow(2)]
+    [DataRow(4)]
+    [DataRow(6)]
+    [DataRow(int.MaxValue)]
+    public async Task StartGameAsync_InvalidCaptureGoal_RejectsWithoutCallingServerAsync(int goal)
+    {
+        // Arrange
+        StubRoomsClient client = CreateClient();
+        using PrivateRoomSession session = new PrivateRoomSession(client, client.Room);
+
+        // Act
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
+            () => session.StartGameAsync(goal, CancellationToken.None));
+
+        // Assert
+        Assert.HasCount(0, client.Operations);
+        Assert.IsNull(client.StartRequest);
+    }
+
+    [TestMethod]
     public async Task WatchAsync_ConcurrentCalls_SharesOneObservationAsync()
     {
         // Arrange

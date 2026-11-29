@@ -6,6 +6,7 @@ using AtariGo.Client.Commands;
 using AtariGo.Client.Models;
 using AtariGo.Client.Services;
 using AtariGo.Contracts;
+using AtariGo.Contracts.Validation;
 
 namespace AtariGo.Client.ViewModels;
 
@@ -73,12 +74,7 @@ public sealed class PrivateRoomLobbyViewModel : ViewModelBase, IDisposable
     public IReadOnlyList<int> CaptureGoals
     {
         get;
-    } = new[]
-    {
-        GameRules.DefaultCaptureGoal,
-        GameRules.IntermediateCaptureGoal,
-        GameRules.ExtendedCaptureGoal
-    };
+    } = PrivateRoomCaptureGoalRules.AllowedValues;
 
     public int SelectedCaptureGoal
     {
@@ -95,7 +91,8 @@ public sealed class PrivateRoomLobbyViewModel : ViewModelBase, IDisposable
     public bool CanEditConfiguration => IsHost && CanLeaveRoom && _isSynchronized
         && _room.State == RoomState.Waiting;
 
-    public bool CanStartGame => CanEditConfiguration && CaptureGoals.Contains(SelectedCaptureGoal)
+    public bool CanStartGame => CanEditConfiguration
+        && PrivateRoomCaptureGoalRules.IsValid(SelectedCaptureGoal)
         && _room.Participants.Any(participant => !participant.IsHost);
 
     public bool CanLeaveRoom => !_isBusy && !_isDisposed;

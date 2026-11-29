@@ -75,7 +75,7 @@ public sealed class PublicMatchmakingServiceTests
         Assert.AreEqual(42, ((PublicGameStartedNotification)white.Current).GameId);
         Assert.AreEqual("Black", ((PublicGameStartedNotification)black.Current).StoneColor);
         Assert.AreEqual("White", ((PublicGameStartedNotification)white.Current).StoneColor);
-        Assert.AreEqual(PublicGameRules.CaptureGoal, _lifecycle.Request!.Configuration.CaptureGoal);
+        Assert.AreEqual(1, _lifecycle.Request!.Configuration.CaptureGoal);
         Assert.AreEqual(PublicGameRules.GameTimeSeconds,
             _lifecycle.Request.Configuration.GameTimeSeconds);
         Assert.AreEqual(PublicGameRules.TurnTimeSeconds,

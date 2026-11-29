@@ -4,6 +4,7 @@ using AtariGo.Client.Commands;
 using AtariGo.Client.Models;
 using AtariGo.Client.Services;
 using AtariGo.Contracts;
+using AtariGo.Contracts.Validation;
 
 namespace AtariGo.Client.ViewModels
 {
@@ -28,14 +29,9 @@ namespace AtariGo.Client.ViewModels
             ArgumentNullException.ThrowIfNull(roomsClient);
             _navigationService = navigationService;
             _roomsClient = roomsClient;
-            _selectedCaptureGoal = GameRules.DefaultCaptureGoal;
+            _selectedCaptureGoal = PrivateRoomCaptureGoalRules.DefaultCaptureGoal;
 
-            CaptureGoals = new List<int>
-            {
-                GameRules.DefaultCaptureGoal,
-                GameRules.IntermediateCaptureGoal,
-                GameRules.ExtendedCaptureGoal
-            };
+            CaptureGoals = PrivateRoomCaptureGoalRules.AllowedValues;
 
             CreateRoomCommand = new AsyncRelayCommand(
                 CreateRoomAsync, ShowFailure, _lifetimeCancellation.Token);
