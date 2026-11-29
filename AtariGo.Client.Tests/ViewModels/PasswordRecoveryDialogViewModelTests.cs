@@ -1,9 +1,12 @@
 using System.Reflection;
 
+using Grpc.Core;
+
 using AtariGo.Client.Models;
 using AtariGo.Client.Services;
 using AtariGo.Client.Tests.Services;
 using AtariGo.Client.ViewModels.Dialogs;
+using AtariGo.Contracts;
 
 namespace AtariGo.Client.Tests.ViewModels;
 
@@ -63,6 +66,36 @@ public sealed class PasswordRecoveryDialogViewModelTests
         Assert.AreEqual(string.Empty, input.NewPassword);
         CollectionAssert.AreEqual(new[] { "CloseLoginDialog" },
             ((RecordingNavigationProxy)navigation).Calls.ToArray());
+    }
+
+    [TestMethod]
+    [DataRow(GrpcFailureCodes.DatabaseSchemaMissing)]
+    [DataRow(GrpcFailureCodes.DatabaseUnavailable)]
+    public async Task ResetCommand_DatabaseFailure_ShowsDiagnosticAndClearsSecretsAsync(string code)
+    {
+        var failure = new RpcException(new Status(StatusCode.FailedPrecondition, "Private detail"),
+            new Metadata { { GrpcFailureCodes.TrailerKey, code } });
+        var client = new StubPasswordRecoveryClient
+        {
+            Response = Task.FromException<PasswordRecoveryResult>(failure)
+        };
+        INavigationService navigation = DispatchProxy.Create<INavigationService,
+            RecordingNavigationProxy>();
+        using var model = new PasswordRecoveryDialogViewModel(client, navigation)
+        {
+            Identifier = "Owner"
+        };
+        await CommandExecution.ExecuteAsync(model.RequestCommand, null);
+        model.Code = "123456";
+        PasswordRecoveryInput input = CreateInput();
+
+        await CommandExecution.ExecuteAsync(model.ResetCommand, input);
+
+        Assert.AreEqual(ClientFailureMessages.GetMessage(failure), model.StatusMessage);
+        Assert.AreEqual(string.Empty, input.NewPassword);
+        Assert.AreEqual(string.Empty, input.Confirmation);
+        Assert.AreEqual(string.Empty, model.Code);
+        Assert.AreEqual(1, client.ResetCalls);
     }
 
     public static PasswordRecoveryInput CreateInput()

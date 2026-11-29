@@ -1,8 +1,13 @@
+using System.Globalization;
 using System.Security.Cryptography.X509Certificates;
 
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
+using Grpc.AspNetCore.Server;
+using Grpc.Core;
+
+using AtariGo.Contracts;
 using AtariGo.GameLogic.Rules;
 using AtariGo.Server.Application.Authentication;
 using AtariGo.Server.Application.Credentials;
@@ -42,6 +47,7 @@ X509Certificate2? lanCertificate = LanEndpointSettings.Configure(builder);
 
 string? connectionString = builder.Configuration.GetConnectionString(
     DatabaseConnectionSettings.ConnectionName);
+string? databaseFailure = GrpcFailureCodes.DatabaseUnavailable;
 
 builder.Services.AddDbContext<AtariGoDbContext>(options =>
     options.UseSqlServer(connectionString));
@@ -78,7 +84,15 @@ builder.Services.AddScoped<GameActionProcessor>();
 builder.Services.AddSingleton<GameOperationGate>();
 builder.Services.AddSingleton<GameCoordinator>();
 builder.Services.AddScoped<GameCommandService>();
-builder.Services.AddHostedService<GameClockService>();
+builder.Services.AddHostedService(provider => new GameClockService(
+    provider.GetRequiredService<IServiceScopeFactory>(),
+    provider.GetRequiredService<GameCoordinator>(),
+    provider.GetRequiredService<IGameSessionRegistry>(),
+    provider.GetRequiredService<TimeProvider>(),
+    provider.GetRequiredService<ILogger<GameClockService>>())
+{
+    IsDatabaseReady = databaseFailure is null
+});
 builder.Services.AddScoped<IGameSessionCatalog, GameSessionCatalog>();
 builder.Services.AddSingleton<IGameSessionRegistry, GameSessionRegistry>();
 builder.Services.AddSingleton<IGuestIdentityRegistry, GuestIdentityRegistry>();
@@ -110,6 +124,35 @@ if (!DatabaseConnectionSettings.Validate(app.Configuration, app.Logger))
     Environment.ExitCode = ConfigurationFailureExitCode;
     return;
 }
+
+using (IServiceScope scope = app.Services.CreateScope())
+{
+    databaseFailure = await DatabaseConnectionSettings.CheckDatabaseAsync(
+        scope.ServiceProvider.GetRequiredService<AtariGoDbContext>(), CancellationToken.None);
+}
+if (databaseFailure is not null)
+{
+    app.Logger.LogError("Database readiness failed: {FailureCode}. "
+        + "Correct the database and restart the server. Database operations are disabled.",
+        databaseFailure);
+}
+
+app.UseRouting();
+app.Use(async (HttpContext context, RequestDelegate next) =>
+{
+    if (databaseFailure is not null
+        && context.GetEndpoint()?.Metadata.GetMetadata<GrpcMethodMetadata>() is not null)
+    {
+        context.Response.ContentType = "application/grpc";
+        context.Response.Headers["grpc-status"] = ((int)StatusCode.FailedPrecondition)
+            .ToString(CultureInfo.InvariantCulture);
+        context.Response.Headers["grpc-message"] = Uri.EscapeDataString(
+            "The server database is not ready.");
+        context.Response.Headers[GrpcFailureCodes.TrailerKey] = databaseFailure;
+        return;
+    }
+    await next(context);
+});
 
 app.MapGrpcService<AuthenticationGrpcService>();
 app.MapGrpcService<CredentialsGrpcService>();

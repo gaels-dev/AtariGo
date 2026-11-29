@@ -1,6 +1,10 @@
+using Grpc.Core;
+
 using AtariGo.Client.Models;
+using AtariGo.Client.Services;
 using AtariGo.Client.Tests.Services;
 using AtariGo.Client.ViewModels.Dialogs;
+using AtariGo.Contracts;
 
 namespace AtariGo.Client.Tests.ViewModels;
 
@@ -97,6 +101,25 @@ public sealed class LoginVerificationDialogViewModelTests
         Assert.IsTrue(model.CanEdit);
         Assert.AreEqual(string.Empty, model.Code);
         Assert.AreEqual(0, client.VerificationCalls);
+    }
+
+    [TestMethod]
+    [DataRow(GrpcFailureCodes.DatabaseSchemaMissing)]
+    [DataRow(GrpcFailureCodes.DatabaseUnavailable)]
+    public async Task ConfirmCommand_DatabaseFailure_ShowsDiagnosticAndClearsCodeAsync(string code)
+    {
+        var failure = new RpcException(new Status(StatusCode.FailedPrecondition, "Private detail"),
+            new Metadata { { GrpcFailureCodes.TrailerKey, code } });
+        StubAuthenticationClient client = CreateClient();
+        client.Verify = _ => Task.FromException<LoginAttemptResult>(failure);
+        using var model = new LoginVerificationDialogViewModel(client, Pending(), _ => { });
+        model.Code = "012345";
+
+        await CommandExecution.ExecuteAsync(model.ConfirmCommand, null);
+
+        Assert.AreEqual(ClientFailureMessages.GetMessage(failure), model.Message);
+        Assert.AreEqual(string.Empty, model.Code);
+        Assert.AreEqual(1, client.VerificationCalls);
     }
 
     private static StubAuthenticationClient CreateClient()

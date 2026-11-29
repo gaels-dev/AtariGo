@@ -298,6 +298,30 @@ namespace AtariGo.Client.Tests.ViewModels
             Assert.IsFalse(recorder.SessionContext.IsGuest);
         }
 
+        [TestMethod]
+        [DataRow(GrpcFailureCodes.DatabaseSchemaMissing)]
+        [DataRow(GrpcFailureCodes.DatabaseUnavailable)]
+        public async Task SubmitCommand_DatabaseFailure_ShowsServerDiagnosticAsync(string code)
+        {
+            var failure = new RpcException(new Status(StatusCode.FailedPrecondition,
+                "Private detail"),
+                new Metadata { { GrpcFailureCodes.TrailerKey, code } });
+            var authentication = new StubAuthenticationClient(_ =>
+                Task.FromException<LoginAttemptResult>(failure));
+            INavigationService navigation = DispatchProxy.Create<INavigationService,
+                RecordingNavigationProxy>();
+            var registration = new StubRegistrationClient(_ =>
+                Task.FromResult(new RegisterAccountResponse()));
+            using var model = new LoginViewModel(navigation, authentication,
+                CreateDialogFactory(registration)) { Identifier = "Player" };
+
+            await CommandExecution.ExecuteAsync(model.SubmitCommand, "ValidPassword9");
+
+            Assert.AreEqual(ClientFailureMessages.GetMessage(failure), model.LoginMessage);
+            Assert.IsTrue(model.CanEditCredentials);
+            Assert.AreEqual(0, ((RecordingNavigationProxy)navigation).Calls.Count);
+        }
+
         private static ILoginDialogFactory CreateDialogFactory(IRegistrationClient registration)
         {
             return new LoginDialogFactory(registration,

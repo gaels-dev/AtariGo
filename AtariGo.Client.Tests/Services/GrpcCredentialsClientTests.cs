@@ -13,6 +13,29 @@ namespace AtariGo.Client.Tests.Services;
 public sealed class GrpcCredentialsClientTests
 {
     [TestMethod]
+    [DataRow(GrpcFailureCodes.DatabaseSchemaMissing)]
+    [DataRow(GrpcFailureCodes.DatabaseUnavailable)]
+    public async Task ChangePasswordAsync_DatabaseFailure_PreservesDiagnosticAsync(string code)
+    {
+        using var connection = new GrpcClientConnection(new Uri("https://localhost:7061"));
+        var interceptor = new CredentialsResponseInterceptor
+        {
+            Response = Task.FromException<ChangePasswordResponse>(new RpcException(
+                new Status(StatusCode.FailedPrecondition, "Private detail"),
+                new Metadata { { GrpcFailureCodes.TrailerKey, code } }))
+        };
+        var client = new GrpcCredentialsClient("owner",
+            connection.CallInvoker.Intercept(interceptor));
+
+        RpcException failure = await Assert.ThrowsAsync<RpcException>(() =>
+            client.ChangePasswordAsync(ChangePasswordDialogViewModelTests.CreateInput(),
+                CancellationToken.None));
+
+        Assert.AreEqual(code, failure.Trailers.GetValue(GrpcFailureCodes.TrailerKey));
+        Assert.AreEqual(1, interceptor.Calls);
+    }
+
+    [TestMethod]
     public async Task ChangePassword_TransportFailures_PreservesOptionsAndNeverRetriesAsync()
     {
         // Arrange

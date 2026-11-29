@@ -1,7 +1,14 @@
+using System.Diagnostics;
+
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
+using Grpc.Core;
+using Grpc.Net.Client;
+
+using AtariGo.Contracts;
 using AtariGo.Contracts.Validation;
+using AtariGo.Server.Configuration;
 using AtariGo.Server.Data;
 
 namespace AtariGo.Server.Tests.Games;
@@ -11,6 +18,120 @@ namespace AtariGo.Server.Tests.Games;
 [TestCategory("SqlServer")]
 public sealed class GameplaySchemaTests
 {
+    [TestMethod]
+    [DataRow("healthy")]
+    [DataRow("blank")]
+    [DataRow("missing")]
+    public async Task ServerStartup_EmptyDatabase_HandlesReadinessOverGrpcAsync(string scenario)
+    {
+        // Arrange
+        await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync(
+            scenario == "healthy");
+        string connection = scenario == "missing"
+            ? new SqlConnectionStringBuilder(database.ConnectionString)
+            {
+                InitialCatalog = "AtariGoMissing_" + Guid.NewGuid().ToString("N")
+            }.ConnectionString : database.ConnectionString;
+        (Process server, Uri address) = await StartDatabaseServerAsync(connection);
+        using (server)
+        using (GrpcChannel channel = GrpcChannel.ForAddress(address))
+        {
+            try
+            {
+                var registration = new Registration.RegistrationClient(channel);
+                var request = new RegisterAccountRequest
+                {
+                    UserName = "FirstPlayer", Email = "first@example.test",
+                    Password = "ValidPassword9", PasswordConfirmation = "ValidPassword9"
+                };
+                DateTime deadline = DateTime.UtcNow.AddSeconds(15);
+
+                // Act
+                if (scenario == "healthy")
+                {
+                    var leaderboard = new Leaderboard.LeaderboardClient(channel);
+                    GetTopPlayersResponse empty = await leaderboard.GetTopPlayersAsync(
+                        new GetTopPlayersRequest(), deadline: deadline);
+                    var authentication = new AtariGo.Contracts.Authentication.AuthenticationClient(
+                        channel);
+                    LoginResponse unknown = await authentication.LoginAsync(new LoginRequest
+                    {
+                        Identifier = "Missing", Password = "ValidPassword9"
+                    }, deadline: deadline);
+                    RegisterAccountResponse created = await registration.RegisterAccountAsync(
+                        request, deadline: deadline);
+
+                    // Assert
+                    Assert.AreEqual(0, empty.Entries.Count);
+                    Assert.AreEqual(LoginResult.InvalidCredentials, unknown.Result);
+                    Assert.AreEqual(RegistrationResult.Success, created.Result);
+                    await using AtariGoDbContext context = database.CreateContext();
+                    Assert.AreEqual(1, await context.Users.CountAsync());
+                    Assert.AreEqual(1, await context.Credentials.CountAsync());
+                    Assert.AreEqual(1, await context.Profiles.CountAsync());
+                }
+                else
+                {
+                    string code = scenario == "blank" ? GrpcFailureCodes.DatabaseSchemaMissing
+                        : GrpcFailureCodes.DatabaseUnavailable;
+                    RpcException unary = await Assert.ThrowsAsync<RpcException>(() => registration
+                        .RegisterAccountAsync(request, deadline: deadline).ResponseAsync);
+                    var matchmaking = new AtariGo.Contracts.Matchmaking.MatchmakingClient(channel);
+                    using AsyncServerStreamingCall<MatchmakingEvent> stream = matchmaking
+                        .SearchPublicMatch(new SearchPublicMatchRequest(), deadline: deadline);
+                    RpcException streaming = await Assert.ThrowsAsync<RpcException>(() =>
+                        stream.ResponseStream.MoveNext(CancellationToken.None));
+                    var games = new GameSession.GameSessionClient(channel);
+                    using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent>
+                        duplex = games.Connect(deadline: deadline);
+                    await duplex.RequestStream.CompleteAsync();
+                    RpcException bidirectional = await Assert.ThrowsAsync<RpcException>(() =>
+                        duplex.ResponseStream.MoveNext(CancellationToken.None));
+
+                    // Assert
+                    foreach (RpcException failure in new[] { unary, streaming, bidirectional })
+                    {
+                        Assert.AreEqual(StatusCode.FailedPrecondition, failure.StatusCode);
+                        Assert.AreEqual(code,
+                            failure.Trailers.GetValue(GrpcFailureCodes.TrailerKey));
+                    }
+                    await using AtariGoDbContext context = database.CreateContext();
+                    Assert.AreEqual(0, await context.Database.SqlQueryRaw<int>(
+                        "SELECT COUNT(*) AS [Value] FROM sys.tables").SingleAsync());
+                }
+                Assert.IsFalse(server.HasExited);
+            }
+            finally
+            {
+                if (!server.HasExited)
+                {
+                    server.Kill();
+                }
+                await server.WaitForExitAsync();
+            }
+        }
+    }
+
+    [TestMethod]
+    [DataRow("DROP TABLE dbo.UserPreferences")]
+    [DataRow("ALTER TABLE dbo.Profiles DROP COLUMN Description")]
+    public async Task CheckDatabaseAsync_IncompleteStructure_RejectsWithoutChangingRowsAsync(
+        string sql)
+    {
+        // Arrange
+        await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
+        await using AtariGoDbContext context = database.CreateContext();
+        await context.Database.ExecuteSqlRawAsync(sql);
+
+        // Act
+        string? code = await DatabaseConnectionSettings.CheckDatabaseAsync(context,
+            CancellationToken.None);
+
+        // Assert
+        Assert.AreEqual(GrpcFailureCodes.DatabaseSchemaMissing, code);
+        Assert.AreEqual(0, await context.Users.CountAsync());
+    }
+
     [TestMethod]
     public async Task Insert_CaptureGoals_EnforcesAllowedValuesAsync()
     {
@@ -94,5 +215,50 @@ public sealed class GameplaySchemaTests
         Assert.AreEqual(0, await context.Moves.CountAsync());
         Assert.AreEqual(0, await context.GamePlayers.CountAsync());
         Assert.AreEqual(0, await context.GameEvents.CountAsync());
+    }
+    private static async Task<(Process Server, Uri Address)> StartDatabaseServerAsync(
+        string connectionString)
+    {
+        var start = new ProcessStartInfo("dotnet")
+        {
+            WorkingDirectory = AppContext.BaseDirectory,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true
+        };
+        start.ArgumentList.Add(typeof(AtariGoDbContext).Assembly.Location);
+        start.Environment["ASPNETCORE_ENVIRONMENT"] = "Production";
+        start.Environment["ConnectionStrings__AtariGoConnection"] = connectionString;
+        start.Environment["AtariGo__Lan__Enabled"] = "false";
+        start.Environment["Kestrel__Endpoints__Grpc__Url"] = "http://127.0.0.1:0";
+        start.Environment["Kestrel__Endpoints__Grpc__Protocols"] = "Http2";
+        start.Environment["PasswordRecovery__HmacKey"] = new string('K', 64);
+        start.Environment["Logging__LogLevel__Default"] = "Warning";
+        start.Environment["Logging__LogLevel__Microsoft.Hosting.Lifetime"] = "Information";
+        var process = new Process { StartInfo = start };
+        try
+        {
+            process.Start();
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(40));
+            while (await process.StandardOutput.ReadLineAsync(timeout.Token) is string line)
+            {
+                const string marker = "Now listening on: ";
+                int position = line.IndexOf(marker, StringComparison.Ordinal);
+                if (position >= 0)
+                {
+                    return (process, new Uri(line[(position + marker.Length)..].Trim()));
+                }
+            }
+            throw new AssertFailedException("The server exited before it could accept requests.");
+        }
+        catch
+        {
+            if (!process.HasExited)
+            {
+                process.Kill();
+            }
+            process.Dispose();
+            throw;
+        }
     }
 }

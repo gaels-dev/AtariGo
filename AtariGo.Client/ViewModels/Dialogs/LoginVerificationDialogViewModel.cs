@@ -196,7 +196,9 @@ public sealed class LoginVerificationDialogViewModel : ViewModelBase, IDisposabl
         {
             _isFinished = true;
             Code = string.Empty;
-            Message = AuthenticationMessages.GetText("LoginVerification_Result_Unconfirmed");
+            Message = GrpcClientFailures.IsDatabaseFailure(exception)
+                ? ClientFailureMessages.GetMessage(exception)
+                : AuthenticationMessages.GetText("LoginVerification_Result_Unconfirmed");
             SetBusy(false);
         }
     }

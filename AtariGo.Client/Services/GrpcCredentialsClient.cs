@@ -48,7 +48,7 @@ public sealed class GrpcCredentialsClient : ICredentialsClient
                 GrpcCallPolicy.CreateOptions(cancellationToken, headers)).ResponseAsync;
             result = MapStatus(response.Status);
         }
-        catch (RpcException exception)
+        catch (RpcException exception) when (!GrpcClientFailures.IsDatabaseFailure(exception))
         {
             result = exception.StatusCode == StatusCode.Unauthenticated
                 ? PasswordChangeResult.SessionExpired : PasswordChangeResult.Unconfirmed;

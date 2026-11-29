@@ -13,12 +13,26 @@ public static class GrpcClientFailures
         return exception switch
         {
             ClientRequestException request => request.Reason,
+            RpcException { StatusCode: StatusCode.FailedPrecondition } rpc
+                when rpc.Trailers.GetValue(GrpcFailureCodes.TrailerKey)
+                    == GrpcFailureCodes.DatabaseSchemaMissing =>
+                ClientFailureReason.DatabaseSchemaMissing,
+            RpcException { StatusCode: StatusCode.FailedPrecondition } rpc
+                when rpc.Trailers.GetValue(GrpcFailureCodes.TrailerKey)
+                    == GrpcFailureCodes.DatabaseUnavailable =>
+                ClientFailureReason.DatabaseUnavailable,
             RpcException { StatusCode: StatusCode.ResourceExhausted } =>
                 ClientFailureReason.CapacityExceeded,
             RpcException rpcException => MapStatus(rpcException.StatusCode),
             OperationCanceledException => ClientFailureReason.Timeout,
             _ => ClientFailureReason.RequestFailed
         };
+    }
+
+    public static bool IsDatabaseFailure(Exception exception)
+    {
+        return GetReason(exception) is ClientFailureReason.DatabaseUnavailable
+            or ClientFailureReason.DatabaseSchemaMissing;
     }
 
     public static bool IsTransportFailure(Exception exception)

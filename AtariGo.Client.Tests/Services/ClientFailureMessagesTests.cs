@@ -3,6 +3,7 @@ using System.Globalization;
 using Grpc.Core;
 
 using AtariGo.Client.Services;
+using AtariGo.Client.Models;
 using AtariGo.Client.Properties;
 using AtariGo.Contracts;
 
@@ -12,6 +13,72 @@ namespace AtariGo.Client.Tests.Services;
 [TestCategory("Unit")]
 public sealed class ClientFailureMessagesTests
 {
+    [TestMethod]
+    [DataRow(GrpcFailureCodes.DatabaseSchemaMissing, "Database_Err_SchemaMissing", "es")]
+    [DataRow(GrpcFailureCodes.DatabaseSchemaMissing, "Database_Err_SchemaMissing", "en")]
+    [DataRow(GrpcFailureCodes.DatabaseSchemaMissing, "Database_Err_SchemaMissing", "de")]
+    [DataRow(GrpcFailureCodes.DatabaseUnavailable, "Database_Err_Unavailable", "es")]
+    [DataRow(GrpcFailureCodes.DatabaseUnavailable, "Database_Err_Unavailable", "en")]
+    [DataRow(GrpcFailureCodes.DatabaseUnavailable, "Database_Err_Unavailable", "de")]
+    public void GetMessage_ConfirmedDatabaseFailure_UsesLocalizedSafeMessage(
+        string code, string key, string cultureName)
+    {
+        // Arrange
+        CultureInfo previous = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(cultureName);
+            var failure = new RpcException(new Status(StatusCode.FailedPrecondition,
+                "PRIVATE_SQL_DETAIL"), new Metadata { { GrpcFailureCodes.TrailerKey, code } });
+            string? expected = Resources.ResourceManager.GetString(key,
+                CultureInfo.CurrentUICulture);
+
+            // Act
+            string message = ClientFailureMessages.GetMessage(failure);
+            string registrationMessage = ClientFailureMessages.GetRegistrationMessage(failure);
+
+            // Assert
+            Assert.IsNotNull(expected);
+            Assert.AreEqual(expected, message);
+            Assert.AreEqual(expected, registrationMessage);
+            Assert.IsFalse(message.Contains("PRIVATE_SQL_DETAIL", StringComparison.Ordinal));
+            if (cultureName == "es" && code == GrpcFailureCodes.DatabaseSchemaMissing)
+            {
+                Assert.AreEqual("La base de datos del servidor no tiene la estructura necesaria. "
+                    + "No se puede realizar la operación.", message);
+            }
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previous;
+        }
+    }
+
+    [TestMethod]
+    [DataRow(StatusCode.Unavailable, false)]
+    [DataRow(StatusCode.Unavailable, true)]
+    [DataRow(StatusCode.FailedPrecondition, false)]
+    public void GetReason_UnconfirmedDatabaseCause_DoesNotLabelTransportAsDatabaseFailure(
+        StatusCode status, bool metadata)
+    {
+        // Arrange
+        var trailers = new Metadata();
+        if (metadata)
+        {
+            trailers.Add(GrpcFailureCodes.TrailerKey, GrpcFailureCodes.DatabaseSchemaMissing);
+        }
+        var failure = new RpcException(new Status(status, GrpcFailureCodes.DatabaseSchemaMissing),
+            trailers);
+
+        // Act
+        bool databaseFailure = GrpcClientFailures.IsDatabaseFailure(failure);
+
+        // Assert
+        Assert.IsFalse(databaseFailure);
+        Assert.AreNotEqual(ClientFailureReason.DatabaseSchemaMissing,
+            GrpcClientFailures.GetReason(failure));
+    }
+
     [TestMethod]
     [DataRow(GrpcFailureCodes.AccountSuspended, "GameAccess_Err_Suspended")]
     [DataRow(GrpcFailureCodes.ParticipantSuspended,

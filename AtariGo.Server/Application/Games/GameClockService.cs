@@ -26,6 +26,8 @@ public sealed class GameClockService : BackgroundService
         _logger = logger;
     }
 
+    public bool IsDatabaseReady { private get; init; } = true;
+
     private async Task AdvanceDueGamesAsync(CancellationToken cancellationToken)
     {
         DateTime now = _timeProvider.GetUtcNow().UtcDateTime;
@@ -59,6 +61,10 @@ public sealed class GameClockService : BackgroundService
 
     public override async Task StartAsync(CancellationToken cancellationToken)
     {
+        if (!IsDatabaseReady)
+        {
+            return;
+        }
         using IServiceScope scope = _scopeFactory.CreateScope();
         GamePersistenceService store = scope.ServiceProvider
             .GetRequiredService<GamePersistenceService>();

@@ -12,6 +12,29 @@ namespace AtariGo.Client.Tests.Services;
 public sealed class GrpcAuthenticationClientTests
 {
     [TestMethod]
+    [DataRow(GrpcFailureCodes.DatabaseSchemaMissing)]
+    [DataRow(GrpcFailureCodes.DatabaseUnavailable)]
+    public async Task LoginAsync_DatabaseFailure_PreservesDiagnosticAndClearsPasswordAsync(
+        string code)
+    {
+        using var connection = new GrpcClientConnection(new Uri("https://localhost:7061"));
+        var failure = new RpcException(new Status(StatusCode.FailedPrecondition, "Private detail"),
+            new Metadata { { GrpcFailureCodes.TrailerKey, code } });
+        var interceptor = new LoginResponseInterceptor
+        {
+            Response = Task.FromException<LoginResponse>(failure)
+        };
+        var client = new GrpcAuthenticationClient(connection.CallInvoker.Intercept(interceptor));
+
+        RpcException actual = await Assert.ThrowsAsync<RpcException>(() =>
+            client.LoginAsync("Player", "Secret8"));
+
+        Assert.AreEqual(code, actual.Trailers.GetValue(GrpcFailureCodes.TrailerKey));
+        Assert.AreEqual(1, interceptor.Calls);
+        Assert.AreEqual(string.Empty, ((LoginRequest)interceptor.Request!).Password);
+    }
+
+    [TestMethod]
     public async Task LoginAsync_AlreadySignedIn_ReportsRejectionWithoutSessionTokenAsync()
     {
         using var connection = new GrpcClientConnection(new Uri("https://localhost:7061"));

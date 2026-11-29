@@ -13,6 +13,32 @@ namespace AtariGo.Client.Tests.Services;
 public sealed class GrpcPasswordRecoveryClientTests
 {
     [TestMethod]
+    [DataRow(GrpcFailureCodes.DatabaseSchemaMissing)]
+    [DataRow(GrpcFailureCodes.DatabaseUnavailable)]
+    public async Task ResetAsync_DatabaseFailure_PreservesDiagnosticAndClearsSecretsAsync(
+        string code)
+    {
+        using var connection = new GrpcClientConnection(new Uri("https://localhost:7061"));
+        var interceptor = new RecoveryResponseInterceptor
+        {
+            Response = Task.FromException<PasswordRecoveryResponse>(new RpcException(
+                new Status(StatusCode.FailedPrecondition, "Private detail"),
+                new Metadata { { GrpcFailureCodes.TrailerKey, code } }))
+        };
+        var client = new GrpcPasswordRecoveryClient(connection.CallInvoker.Intercept(interceptor));
+        PasswordRecoveryInput input = PasswordRecoveryDialogViewModelTests.CreateInput();
+
+        RpcException failure = await Assert.ThrowsAsync<RpcException>(() =>
+            client.ResetAsync(input, CancellationToken.None));
+
+        Assert.AreEqual(code, failure.Trailers.GetValue(GrpcFailureCodes.TrailerKey));
+        Assert.AreEqual(1, interceptor.Calls);
+        Assert.AreEqual(string.Empty, interceptor.Request!.NewPassword);
+        Assert.AreEqual(string.Empty, interceptor.Request.Code);
+        Assert.AreEqual(string.Empty, interceptor.Request.Confirmation);
+    }
+
+    [TestMethod]
     public async Task ResetAsync_LostResponse_UsesDeadlineClearsRequestAndNeverRetriesAsync()
     {
         // Arrange

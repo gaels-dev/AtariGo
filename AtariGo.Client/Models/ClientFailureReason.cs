@@ -14,5 +14,7 @@ public enum ClientFailureReason
     InvalidRequest,
     ConnectionReplaced,
     CapacityExceeded,
-    ReconnectionExpired
+    ReconnectionExpired,
+    DatabaseUnavailable,
+    DatabaseSchemaMissing
 }

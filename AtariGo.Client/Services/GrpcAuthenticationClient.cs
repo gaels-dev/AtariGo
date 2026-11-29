@@ -123,7 +123,8 @@ public sealed class GrpcAuthenticationClient : IAuthenticationClient
                 RetryAtUnixSeconds = response.RetryAtUnixSeconds
             };
         }
-        catch (Exception exception) when (exception is RpcException or OperationCanceledException)
+        catch (Exception exception) when ((exception is RpcException or OperationCanceledException)
+            && !GrpcClientFailures.IsDatabaseFailure(exception))
         {
             Trace.TraceWarning("Login was not confirmed. Error type: {0}.",
                 exception.GetType().Name);

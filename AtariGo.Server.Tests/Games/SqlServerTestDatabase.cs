@@ -19,13 +19,20 @@ internal sealed class SqlServerTestDatabase : IAsyncDisposable
         InitialCatalog = _databaseName
     }.ConnectionString;
 
-    public static async Task<SqlServerTestDatabase> CreateAsync()
+    public static async Task<SqlServerTestDatabase> CreateAsync(bool withSchema = true)
     {
         SqlServerTestDatabase database = new SqlServerTestDatabase();
         try
         {
-            string create = await File.ReadAllTextAsync(ScriptPath("Create-AtariGo.sql"));
-            await ExecuteAsync(create.Replace("AtariGoDB", database._databaseName));
+            if (withSchema)
+            {
+                string create = await File.ReadAllTextAsync(ScriptPath("Create-AtariGo.sql"));
+                await ExecuteAsync(create.Replace("AtariGoDB", database._databaseName));
+            }
+            else
+            {
+                await ExecuteAsync($"CREATE DATABASE [{database._databaseName}]");
+            }
             return database;
         }
         catch

@@ -1,7 +1,10 @@
+using Grpc.Core;
+
 using AtariGo.Client.Models;
 using AtariGo.Client.Services;
 using AtariGo.Client.Tests.Services;
 using AtariGo.Client.ViewModels.Dialogs;
+using AtariGo.Contracts;
 
 namespace AtariGo.Client.Tests.ViewModels;
 
@@ -136,6 +139,30 @@ public sealed class ChangePasswordDialogViewModelTests
         Assert.AreEqual(string.Empty, input.CurrentPassword);
         Assert.AreEqual(string.Empty, input.NewPassword);
         Assert.AreEqual(string.Empty, input.Confirmation);
+    }
+
+    [TestMethod]
+    [DataRow(GrpcFailureCodes.DatabaseSchemaMissing)]
+    [DataRow(GrpcFailureCodes.DatabaseUnavailable)]
+    public async Task SaveCommand_DatabaseFailure_ShowsDiagnosticAndClearsSecretsAsync(string code)
+    {
+        var failure = new RpcException(new Status(StatusCode.FailedPrecondition, "Private detail"),
+            new Metadata { { GrpcFailureCodes.TrailerKey, code } });
+        var client = new StubCredentialsClient
+        {
+            Response = Task.FromException<PasswordChangeResult>(failure)
+        };
+        using var model = new ChangePasswordDialogViewModel(client);
+        PasswordChangeInput input = CreateInput();
+
+        await CommandExecution.ExecuteAsync(model.SaveCommand, input);
+
+        Assert.AreEqual(ClientFailureMessages.GetMessage(failure), model.StatusMessage);
+        Assert.IsFalse(model.HasSucceeded);
+        Assert.AreEqual(string.Empty, input.CurrentPassword);
+        Assert.AreEqual(string.Empty, input.NewPassword);
+        Assert.AreEqual(string.Empty, input.Confirmation);
+        Assert.AreEqual(1, client.Calls);
     }
 
     public static PasswordChangeInput CreateInput()
