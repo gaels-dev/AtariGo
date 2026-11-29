@@ -4,28 +4,38 @@ namespace AtariGo.Client.Services;
 
 public sealed class LoginDialogFactory : ILoginDialogFactory
 {
-    private readonly INavigationService _navigationService;
     private readonly IRegistrationClient _registrationClient;
     private readonly IPasswordRecoveryClient _passwordRecoveryClient;
+    private readonly IGuestIdentityClient _guestIdentityClient;
 
-    public LoginDialogFactory(INavigationService navigationService,
-        IRegistrationClient registrationClient, IPasswordRecoveryClient passwordRecoveryClient)
+    public LoginDialogFactory(IRegistrationClient registrationClient,
+        IPasswordRecoveryClient passwordRecoveryClient, IGuestIdentityClient guestIdentityClient)
     {
-        ArgumentNullException.ThrowIfNull(navigationService);
         ArgumentNullException.ThrowIfNull(registrationClient);
         ArgumentNullException.ThrowIfNull(passwordRecoveryClient);
-        _navigationService = navigationService;
+        ArgumentNullException.ThrowIfNull(guestIdentityClient);
         _registrationClient = registrationClient;
         _passwordRecoveryClient = passwordRecoveryClient;
+        _guestIdentityClient = guestIdentityClient;
     }
 
-    public RegisterDialogViewModel CreateRegistrationDialog()
+    public RegisterDialogViewModel CreateRegistrationDialog(INavigationService navigationService)
     {
-        return new RegisterDialogViewModel(_navigationService, _registrationClient);
+        ArgumentNullException.ThrowIfNull(navigationService);
+        return new RegisterDialogViewModel(navigationService, _registrationClient);
     }
 
-    public PasswordRecoveryDialogViewModel CreatePasswordRecoveryDialog()
+    public PasswordRecoveryDialogViewModel CreatePasswordRecoveryDialog(
+        INavigationService navigationService)
     {
-        return new PasswordRecoveryDialogViewModel(_passwordRecoveryClient, _navigationService);
+        ArgumentNullException.ThrowIfNull(navigationService);
+        return new PasswordRecoveryDialogViewModel(_passwordRecoveryClient, navigationService);
+    }
+
+    public GuestRegistrationDialogViewModel CreateGuestRegistrationDialog(
+        INavigationService navigationService)
+    {
+        ArgumentNullException.ThrowIfNull(navigationService);
+        return new GuestRegistrationDialogViewModel(navigationService, _guestIdentityClient);
     }
 }

@@ -4,7 +4,11 @@ namespace AtariGo.Client.Services;
 
 public interface ILoginDialogFactory
 {
-    RegisterDialogViewModel CreateRegistrationDialog();
+    RegisterDialogViewModel CreateRegistrationDialog(INavigationService navigationService);
 
-    PasswordRecoveryDialogViewModel CreatePasswordRecoveryDialog();
+    PasswordRecoveryDialogViewModel CreatePasswordRecoveryDialog(
+        INavigationService navigationService);
+
+    GuestRegistrationDialogViewModel CreateGuestRegistrationDialog(
+        INavigationService navigationService);
 }

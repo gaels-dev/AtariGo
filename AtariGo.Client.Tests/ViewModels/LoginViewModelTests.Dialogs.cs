@@ -18,8 +18,8 @@ public sealed partial class LoginViewModelTests
             RecordingNavigationProxy>();
         StubRegistrationClient registration = new StubRegistrationClient(_ => Task.FromResult(
             new RegisterAccountResponse { Result = RegistrationResult.Success }));
-        LoginDialogFactory dialogs = new LoginDialogFactory(navigation, registration,
-            new StubPasswordRecoveryClient());
+        LoginDialogFactory dialogs = new LoginDialogFactory(registration,
+            new StubPasswordRecoveryClient(), new StubGuestIdentityClient());
         using LoginViewModel model = CreateDialogModel(navigation, dialogs);
         model.OpenRegisterDialog();
         Assert.IsInstanceOfType<RegisterDialogViewModel>(model.CurrentDialogViewModel);
@@ -43,9 +43,9 @@ public sealed partial class LoginViewModelTests
         INavigationService navigation = DispatchProxy.Create<INavigationService,
             RecordingNavigationProxy>();
         StubPasswordRecoveryClient recovery = new StubPasswordRecoveryClient();
-        LoginDialogFactory dialogs = new LoginDialogFactory(navigation,
+        LoginDialogFactory dialogs = new LoginDialogFactory(
             new StubRegistrationClient(_ => Task.FromResult(new RegisterAccountResponse())),
-            recovery);
+            recovery, new StubGuestIdentityClient());
         using LoginViewModel model = CreateDialogModel(navigation, dialogs);
         model.OpenForgotPasswordDialog();
         Assert.IsInstanceOfType<PasswordRecoveryDialogViewModel>(model.CurrentDialogViewModel);
@@ -76,9 +76,9 @@ public sealed partial class LoginViewModelTests
         {
             Response = pending.Task
         };
-        LoginDialogFactory dialogs = new LoginDialogFactory(navigation,
+        LoginDialogFactory dialogs = new LoginDialogFactory(
             new StubRegistrationClient(_ => Task.FromResult(new RegisterAccountResponse())),
-            recovery);
+            recovery, new StubGuestIdentityClient());
         using LoginViewModel model = CreateDialogModel(navigation, dialogs);
         model.OpenForgotPasswordDialog();
         Assert.IsInstanceOfType<PasswordRecoveryDialogViewModel>(model.CurrentDialogViewModel);

@@ -23,8 +23,8 @@ namespace AtariGo.Client.Views
         private static LoginViewModel CreateViewModel()
         {
             INavigationService navigation = new NavigationService();
-            ILoginDialogFactory dialogs = new LoginDialogFactory(navigation,
-                new GrpcRegistrationClient(), new GrpcPasswordRecoveryClient());
+            ILoginDialogFactory dialogs = new LoginDialogFactory(new GrpcRegistrationClient(),
+                new GrpcPasswordRecoveryClient(), new GrpcMatchmakingClient());
             return new LoginViewModel(navigation, new GrpcAuthenticationClient(), dialogs);
         }
 

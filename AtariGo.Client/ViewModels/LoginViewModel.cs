@@ -169,7 +169,7 @@ namespace AtariGo.Client.ViewModels
             {
                 return;
             }
-            CurrentDialogViewModel = _dialogFactory.CreateRegistrationDialog();
+            CurrentDialogViewModel = _dialogFactory.CreateRegistrationDialog(_navigationService);
         }
 
         public void ShowRegistrationSuccess()
@@ -189,7 +189,8 @@ namespace AtariGo.Client.ViewModels
             {
                 return;
             }
-            CurrentDialogViewModel = _dialogFactory.CreatePasswordRecoveryDialog();
+            CurrentDialogViewModel = _dialogFactory.CreatePasswordRecoveryDialog(
+                _navigationService);
         }
 
         public void CloseDialog()
@@ -296,7 +297,7 @@ namespace AtariGo.Client.ViewModels
             {
                 return;
             }
-            CurrentDialogViewModel = new GuestRegistrationDialogViewModel(
+            CurrentDialogViewModel = _dialogFactory.CreateGuestRegistrationDialog(
                 _navigationService);
         }
 

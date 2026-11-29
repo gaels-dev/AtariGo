@@ -36,11 +36,11 @@ acepta el movimiento; la validación del cliente no sustituye esa decisión.
 
 ## Mezclas identificadas
 
-1. Algunas ViewModels, como
-   [GuestRegistrationDialogViewModel](../AtariGo.Client/ViewModels/Dialogs/GuestRegistrationDialogViewModel.cs),
-   todavía construyen clientes gRPC concretos. La composición del flujo de autenticación,
-   registro de cuentas y recuperación ya está separada; otras pantallas requieren su ajuste
-   dentro del alcance que se autorice.
+1. Algunas ViewModels fuera del acceso, como
+   [RegisteredPlayerLobbyViewModel](../AtariGo.Client/ViewModels/RegisteredPlayerLobbyViewModel.cs),
+   todavía construyen clientes gRPC concretos. La composición de autenticación, registro de
+   cuentas, recuperación e ingreso como invitado ya está separada; otras pantallas requieren
+   su ajuste dentro del alcance que se autorice.
 2. [GameRules del cliente](../AtariGo.Client/Models/GameRules.cs) mantiene constantes del
    tablero y metas de captura separadas de las fuentes del servidor. Los valores actuales
    pueden divergir si se actualiza solo un lado.
@@ -108,15 +108,17 @@ existentes al escribir el stream. El instante de fin de cuenta regresiva se cons
 `DateTimeOffset` hasta ese límite, donde se convierte a milisegundos Unix. Se mantienen el
 orden de entrega, las reglas de emparejamiento y la sincronización de la creación de partida.
 
-El ajuste del acceso con cuenta también está aplicado: el constructor predeterminado de
-`LoginView` compone los clientes gRPC de autenticación, registro y recuperación. Entrega a
+El ajuste del acceso también está aplicado: el constructor predeterminado de `LoginView`
+compone los clientes gRPC de autenticación, registro, recuperación e identidad invitada. Entrega a
 `LoginViewModel` navegación, autenticación y `ILoginDialogFactory`, respetando el máximo de
-tres parámetros. `LoginDialogFactory` crea cada diálogo de registro o recuperación con sus
-interfaces de cliente; no expone una colección genérica de servicios. El diálogo de registro
-también requiere su cliente y deja de construirlo por omisión. Cada diálogo nuevo conserva
+tres parámetros. `LoginDialogFactory` recibe las interfaces de registro, recuperación e
+identidad invitada; cada método de creación recibe la navegación de la pantalla. Crea los
+tres tipos de diálogo sin exponer una colección genérica de servicios. Los diálogos de registro
+e invitados requieren su cliente y dejan de construirlo por omisión. Cada diálogo nuevo conserva
 estado propio, y `LoginViewModel` sigue liberando el diálogo sustituido. Al cambiar de idioma,
-la navegación existente conserva la ViewModel y sus dependencias. Este ajuste no incluye el
-flujo de invitados ni la composición de `MainViewModel`.
+la navegación existente conserva la ViewModel y sus dependencias. Al cerrar el diálogo de
+invitados se conserva la cancelación y la revocación de una credencial recibida tarde. Este
+ajuste no incluye la composición de `MainViewModel`.
 
 Los siguientes ajustes quedan pendientes:
 

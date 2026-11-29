@@ -22,11 +22,12 @@ public sealed class GuestRegistrationDialogViewModel : ViewModelBase, IDisposabl
 
     public GuestRegistrationDialogViewModel(
         INavigationService navigationService,
-        IGuestIdentityClient? guestIdentityClient = null)
+        IGuestIdentityClient guestIdentityClient)
     {
         ArgumentNullException.ThrowIfNull(navigationService);
+        ArgumentNullException.ThrowIfNull(guestIdentityClient);
         _navigationService = navigationService;
-        _guestIdentityClient = guestIdentityClient ?? new GrpcMatchmakingClient();
+        _guestIdentityClient = guestIdentityClient;
         _lifetimeToken = _lifetimeCancellation.Token;
 
         EnterCommand = new AsyncRelayCommand(
