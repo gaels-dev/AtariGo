@@ -1,4 +1,3 @@
-using AtariGo.Contracts;
 using AtariGo.Server.Application.Matchmaking;
 
 namespace AtariGo.Server.Tests.Matchmaking;
@@ -19,24 +18,15 @@ public sealed class InMemoryPublicMatchmakingQueueTests
         MatchmakingTicket secondTicket = JoinPlayer(queue, "second", "Second");
 
         // Assert
-        MatchmakingEvent firstQueuedEvent = ReadEvent(firstTicket);
-        Assert.AreEqual(
-            MatchmakingEvent.EventOneofCase.SearchQueued,
-            firstQueuedEvent.EventCase);
-        MatchmakingEvent firstCountdownEvent = ReadEvent(firstTicket);
-        Assert.AreEqual(
-            MatchmakingEvent.EventOneofCase.MatchCountdownStarted,
-            firstCountdownEvent.EventCase);
-        Assert.AreEqual("Second", firstCountdownEvent.MatchCountdownStarted.OpponentName);
-        MatchmakingEvent secondQueuedEvent = ReadEvent(secondTicket);
-        Assert.AreEqual(
-            MatchmakingEvent.EventOneofCase.SearchQueued,
-            secondQueuedEvent.EventCase);
-        MatchmakingEvent secondCountdownEvent = ReadEvent(secondTicket);
-        Assert.AreEqual("First", secondCountdownEvent.MatchCountdownStarted.OpponentName);
-        Assert.AreEqual(
-            firstCountdownEvent.MatchCountdownStarted.CountdownEndsAtUnixMilliseconds,
-            secondCountdownEvent.MatchCountdownStarted.CountdownEndsAtUnixMilliseconds);
+        ReadEvent<SearchQueuedNotification>(firstTicket);
+        MatchCountdownStartedNotification firstCountdownEvent =
+            ReadEvent<MatchCountdownStartedNotification>(firstTicket);
+        Assert.AreEqual("Second", firstCountdownEvent.OpponentName);
+        ReadEvent<SearchQueuedNotification>(secondTicket);
+        MatchCountdownStartedNotification secondCountdownEvent =
+            ReadEvent<MatchCountdownStartedNotification>(secondTicket);
+        Assert.AreEqual("First", secondCountdownEvent.OpponentName);
+        Assert.AreEqual(firstCountdownEvent.CountdownEndsAt, secondCountdownEvent.CountdownEndsAt);
     }
 
     [TestMethod]
@@ -53,33 +43,17 @@ public sealed class InMemoryPublicMatchmakingQueueTests
         queue.Disconnect(leavingTicket);
 
         // Assert
-        MatchmakingEvent queuedEvent = ReadEvent(remainingTicket);
-        Assert.AreEqual(MatchmakingEvent.EventOneofCase.SearchQueued, queuedEvent.EventCase);
-        MatchmakingEvent countdownEvent = ReadEvent(remainingTicket);
-        Assert.AreEqual(
-            MatchmakingEvent.EventOneofCase.MatchCountdownStarted,
-            countdownEvent.EventCase);
-        MatchmakingEvent cancelledEvent = ReadEvent(remainingTicket);
-        Assert.AreEqual(
-            MatchmakingEvent.EventOneofCase.MatchCountdownCancelled,
-            cancelledEvent.EventCase);
-        MatchmakingEvent requeuedEvent = ReadEvent(remainingTicket);
-        Assert.AreEqual(
-            MatchmakingEvent.EventOneofCase.SearchQueued,
-            requeuedEvent.EventCase);
+        ReadEvent<SearchQueuedNotification>(remainingTicket);
+        ReadEvent<MatchCountdownStartedNotification>(remainingTicket);
+        ReadEvent<MatchCountdownCancelledNotification>(remainingTicket);
+        ReadEvent<SearchQueuedNotification>(remainingTicket);
 
         MatchmakingTicket nextTicket = JoinPlayer(queue, "next", "Next");
-        MatchmakingEvent nextCountdownEvent = ReadEvent(remainingTicket);
-        Assert.AreEqual(
-            MatchmakingEvent.EventOneofCase.MatchCountdownStarted,
-            nextCountdownEvent.EventCase);
-        Assert.AreEqual("Next", nextCountdownEvent.MatchCountdownStarted.OpponentName);
-        MatchmakingEvent joinedEvent = ReadEvent(nextTicket);
-        Assert.AreEqual(MatchmakingEvent.EventOneofCase.SearchQueued, joinedEvent.EventCase);
-        MatchmakingEvent pairedEvent = ReadEvent(nextTicket);
-        Assert.AreEqual(
-            MatchmakingEvent.EventOneofCase.MatchCountdownStarted,
-            pairedEvent.EventCase);
+        MatchCountdownStartedNotification nextCountdownEvent =
+            ReadEvent<MatchCountdownStartedNotification>(remainingTicket);
+        Assert.AreEqual("Next", nextCountdownEvent.OpponentName);
+        ReadEvent<SearchQueuedNotification>(nextTicket);
+        ReadEvent<MatchCountdownStartedNotification>(nextTicket);
     }
 
     [TestMethod]
@@ -122,14 +96,15 @@ public sealed class InMemoryPublicMatchmakingQueueTests
         return ticket;
     }
 
-    private static MatchmakingEvent ReadEvent(MatchmakingTicket ticket)
+    private static TNotification ReadEvent<TNotification>(MatchmakingTicket ticket)
+        where TNotification : MatchmakingNotification
     {
-        if (!ticket.Events.TryRead(out MatchmakingEvent? matchmakingEvent)
-            || matchmakingEvent is null)
+        if (!ticket.Events.TryRead(out MatchmakingNotification? notification))
         {
             throw new InvalidOperationException("The expected event was not queued.");
         }
 
-        return matchmakingEvent;
+        Assert.IsInstanceOfType<TNotification>(notification);
+        return (TNotification)notification;
     }
 }

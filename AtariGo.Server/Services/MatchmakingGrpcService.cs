@@ -101,6 +101,45 @@ public sealed class MatchmakingGrpcService : Matchmaking.MatchmakingBase
         return credential;
     }
 
+    private static MatchmakingEvent MapEvent(MatchmakingNotification notification)
+    {
+        return notification switch
+        {
+            SearchQueuedNotification => new MatchmakingEvent { SearchQueued = new SearchQueued() },
+            MatchCountdownStartedNotification countdown => new MatchmakingEvent
+            {
+                MatchCountdownStarted = new MatchCountdownStarted
+                {
+                    OpponentName = countdown.OpponentName,
+                    CountdownEndsAtUnixMilliseconds = countdown.CountdownEndsAt
+                        .ToUnixTimeMilliseconds()
+                }
+            },
+            MatchCountdownCancelledNotification => new MatchmakingEvent
+            {
+                MatchCountdownCancelled = new MatchCountdownCancelled()
+            },
+            PublicGameStartedNotification started => new MatchmakingEvent
+            {
+                PublicGameStarted = MapGameStarted(started)
+            },
+            _ => throw new InvalidOperationException("The matchmaking notification is unsupported.")
+        };
+    }
+
+    private static PublicGameStarted MapGameStarted(PublicGameStartedNotification notification)
+    {
+        return new PublicGameStarted
+        {
+            GameId = notification.GameId,
+            OpponentName = notification.OpponentName,
+            StoneColor = notification.StoneColor,
+            CaptureGoal = notification.Configuration.CaptureGoal,
+            GameTimeSeconds = notification.Configuration.GameTimeSeconds,
+            TurnTimeSeconds = notification.Configuration.TurnTimeSeconds
+        };
+    }
+
     public override Task<CreateGuestIdentityResponse> CreateGuestIdentity(
         CreateGuestIdentityRequest request,
         ServerCallContext context)
@@ -151,10 +190,10 @@ public sealed class MatchmakingGrpcService : Matchmaking.MatchmakingBase
 
         try
         {
-            await foreach (MatchmakingEvent matchmakingEvent in
+            await foreach (MatchmakingNotification notification in
                 _matchmaking.ReadEventsAsync(ticket, context.CancellationToken))
             {
-                await responseStream.WriteAsync(matchmakingEvent, context.CancellationToken);
+                await responseStream.WriteAsync(MapEvent(notification), context.CancellationToken);
             }
         }
         catch (OperationCanceledException)

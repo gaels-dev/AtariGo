@@ -90,8 +90,11 @@ public sealed class MatchmakingGrpcServiceTests
         // Arrange
         ControlledPublicGameLifecycleService lifecycle = new ControlledPublicGameLifecycleService();
         lifecycle.Completion.SetResult(42);
+        AdvancingMatchmakingTimeProvider time = new AdvancingMatchmakingTimeProvider();
+        long expectedCountdownEnd = time.GetUtcNow().AddSeconds(PublicGameRules.CountdownSeconds)
+            .ToUnixTimeMilliseconds();
         await using WebApplication app = await StartServerAsync(lifecycle,
-            new AdvancingMatchmakingTimeProvider());
+            time);
         using GrpcChannel channel = GrpcChannel.ForAddress(app.Urls.Single());
         AtariGo.Contracts.Matchmaking.MatchmakingClient client =
             new AtariGo.Contracts.Matchmaking.MatchmakingClient(channel);
@@ -103,22 +106,28 @@ public sealed class MatchmakingGrpcServiceTests
             timeout.Token);
         using AsyncServerStreamingCall<MatchmakingEvent> black = StartSearch(client,
             blackCredential, timeout.Token);
-        await ReadNextEventAsync(black, timeout.Token);
+        MatchmakingEvent blackQueued = await ReadNextEventAsync(black, timeout.Token);
         using AsyncServerStreamingCall<MatchmakingEvent> white = StartSearch(client,
             whiteCredential, timeout.Token);
-        await ReadNextEventAsync(black, timeout.Token);
-        await ReadNextEventAsync(white, timeout.Token);
-        await ReadNextEventAsync(white, timeout.Token);
+        MatchmakingEvent blackCountdown = await ReadNextEventAsync(black, timeout.Token);
+        MatchmakingEvent whiteQueued = await ReadNextEventAsync(white, timeout.Token);
+        MatchmakingEvent whiteCountdown = await ReadNextEventAsync(white, timeout.Token);
         // Act
         MatchmakingEvent blackStarted = await ReadNextEventAsync(black, timeout.Token);
         MatchmakingEvent whiteStarted = await ReadNextEventAsync(white, timeout.Token);
         // Assert
+        Assert.AreEqual(MatchmakingEvent.EventOneofCase.SearchQueued, blackQueued.EventCase);
+        Assert.AreEqual(MatchmakingEvent.EventOneofCase.SearchQueued, whiteQueued.EventCase);
+        AssertCountdown(blackCountdown, "Guest-White", expectedCountdownEnd);
+        AssertCountdown(whiteCountdown, "Guest-Black", expectedCountdownEnd);
         Assert.AreEqual(MatchmakingEvent.EventOneofCase.PublicGameStarted, blackStarted.EventCase);
         Assert.AreEqual(MatchmakingEvent.EventOneofCase.PublicGameStarted, whiteStarted.EventCase);
         Assert.AreEqual(42, blackStarted.PublicGameStarted.GameId);
         Assert.AreEqual(blackStarted.PublicGameStarted.GameId,
             whiteStarted.PublicGameStarted.GameId);
         Assert.AreEqual(1, lifecycle.CreationCount);
+        AssertGameStarted(blackStarted.PublicGameStarted, "Guest-White", "Black");
+        AssertGameStarted(whiteStarted.PublicGameStarted, "Guest-Black", "White");
         Assert.IsFalse(await black.ResponseStream.MoveNext(timeout.Token));
         Assert.IsFalse(await white.ResponseStream.MoveNext(timeout.Token));
     }
@@ -144,6 +153,26 @@ public sealed class MatchmakingGrpcServiceTests
             second.ResponseStream.MoveNext(timeout.Token));
         // Assert
         Assert.AreEqual(StatusCode.FailedPrecondition, failure.StatusCode);
+    }
+
+    private static void AssertCountdown(MatchmakingEvent notification,
+        string opponentName, long expectedEnd)
+    {
+        Assert.AreEqual(MatchmakingEvent.EventOneofCase.MatchCountdownStarted,
+            notification.EventCase);
+        Assert.AreEqual(opponentName, notification.MatchCountdownStarted.OpponentName);
+        Assert.AreEqual(expectedEnd,
+            notification.MatchCountdownStarted.CountdownEndsAtUnixMilliseconds);
+    }
+
+    private static void AssertGameStarted(PublicGameStarted notification,
+        string opponentName, string stoneColor)
+    {
+        Assert.AreEqual(opponentName, notification.OpponentName);
+        Assert.AreEqual(stoneColor, notification.StoneColor);
+        Assert.AreEqual(PublicGameRules.CaptureGoal, notification.CaptureGoal);
+        Assert.AreEqual(PublicGameRules.GameTimeSeconds, notification.GameTimeSeconds);
+        Assert.AreEqual(PublicGameRules.TurnTimeSeconds, notification.TurnTimeSeconds);
     }
 
     private static async Task AssertRemainingPlayerPairsAgainAsync(

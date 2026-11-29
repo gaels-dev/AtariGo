@@ -1,7 +1,5 @@
 using System.Threading.Channels;
 
-using AtariGo.Contracts;
-
 namespace AtariGo.Server.Application.Matchmaking;
 
 public sealed class MatchmakingTicket
@@ -9,7 +7,7 @@ public sealed class MatchmakingTicket
     internal MatchmakingTicket(MatchmakingPlayer player)
     {
         Player = player;
-        Notifications = Channel.CreateUnbounded<MatchmakingEvent>();
+        Notifications = Channel.CreateUnbounded<MatchmakingNotification>();
     }
 
     public MatchmakingPlayer Player
@@ -17,9 +15,9 @@ public sealed class MatchmakingTicket
         get;
     }
 
-    public ChannelReader<MatchmakingEvent> Events => Notifications.Reader;
+    public ChannelReader<MatchmakingNotification> Events => Notifications.Reader;
 
-    internal Channel<MatchmakingEvent> Notifications
+    internal Channel<MatchmakingNotification> Notifications
     {
         get;
     }

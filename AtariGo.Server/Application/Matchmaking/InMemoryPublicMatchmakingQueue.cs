@@ -1,5 +1,5 @@
 using AtariGo.Server.Application.Games;
-using AtariGo.Contracts;
+using AtariGo.Server.Application.Rooms;
 using AtariGo.Server.Data;
 
 namespace AtariGo.Server.Application.Matchmaking;
@@ -34,10 +34,7 @@ public sealed class InMemoryPublicMatchmakingQueue
             MatchmakingTicket ticket = new MatchmakingTicket(player);
             ticket.QueueNode = _waiting.AddLast(ticket);
             _activeTickets.Add(player.PlayerKey, ticket);
-            ticket.Notifications.Writer.TryWrite(new MatchmakingEvent
-            {
-                SearchQueued = new SearchQueued()
-            });
+            ticket.Notifications.Writer.TryWrite(new SearchQueuedNotification());
             PairWaitingPlayers();
             return ticket;
         }
@@ -138,11 +135,10 @@ public sealed class InMemoryPublicMatchmakingQueue
 
     private static void PublishCountdown(PublicMatchState match)
     {
-        long endTime = match.CountdownEndsAt.ToUnixTimeMilliseconds();
-        MatchmakingEvent blackEvent = CreateCountdownEvent(
-            match.WhiteTicket.Player.DisplayName, endTime);
-        MatchmakingEvent whiteEvent = CreateCountdownEvent(
-            match.BlackTicket.Player.DisplayName, endTime);
+        MatchCountdownStartedNotification blackEvent = new MatchCountdownStartedNotification(
+            match.WhiteTicket.Player.DisplayName, match.CountdownEndsAt);
+        MatchCountdownStartedNotification whiteEvent = new MatchCountdownStartedNotification(
+            match.BlackTicket.Player.DisplayName, match.CountdownEndsAt);
         match.BlackTicket.Notifications.Writer.TryWrite(blackEvent);
         match.WhiteTicket.Notifications.Writer.TryWrite(whiteEvent);
     }
@@ -160,12 +156,9 @@ public sealed class InMemoryPublicMatchmakingQueue
         remainingTicket.Match = null;
         match.GameCompletion.TrySetResult(0);
         remainingTicket.Notifications.Writer.TryWrite(
-            new MatchmakingEvent
-            {
-                MatchCountdownCancelled = new MatchCountdownCancelled()
-            });
+            new MatchCountdownCancelledNotification());
         remainingTicket.Notifications.Writer.TryWrite(
-            new MatchmakingEvent { SearchQueued = new SearchQueued() });
+            new SearchQueuedNotification());
         remainingTicket.QueueNode = _waiting.AddFirst(remainingTicket);
         PairWaitingPlayers();
     }
@@ -182,27 +175,13 @@ public sealed class InMemoryPublicMatchmakingQueue
         return match.BlackTicket;
     }
 
-    private static MatchmakingEvent CreateCountdownEvent(
-        string opponentName,
-        long endTime)
-    {
-        return new MatchmakingEvent
-        {
-            MatchCountdownStarted = new MatchCountdownStarted
-            {
-                OpponentName = opponentName,
-                CountdownEndsAtUnixMilliseconds = endTime
-            }
-        };
-    }
-
     private static void PublishGameStarted(PublicMatchState match, long gameId)
     {
-        MatchmakingEvent blackEvent = CreateGameStartedEvent(
+        PublicGameStartedNotification blackEvent = CreateGameStartedEvent(
             gameId,
             match.WhiteTicket.Player.DisplayName,
             DatabaseValues.StoneColors.Black);
-        MatchmakingEvent whiteEvent = CreateGameStartedEvent(
+        PublicGameStartedNotification whiteEvent = CreateGameStartedEvent(
             gameId,
             match.BlackTicket.Player.DisplayName,
             DatabaseValues.StoneColors.White);
@@ -210,22 +189,15 @@ public sealed class InMemoryPublicMatchmakingQueue
         match.WhiteTicket.Notifications.Writer.TryWrite(whiteEvent);
     }
 
-    private static MatchmakingEvent CreateGameStartedEvent(
+    private static PublicGameStartedNotification CreateGameStartedEvent(
         long gameId,
         string opponentName,
         string stoneColor)
     {
-        return new MatchmakingEvent
+        return new PublicGameStartedNotification(gameId, opponentName, stoneColor)
         {
-            PublicGameStarted = new PublicGameStarted
-            {
-                GameId = gameId,
-                OpponentName = opponentName,
-                StoneColor = stoneColor,
-                CaptureGoal = PublicGameRules.CaptureGoal,
-                GameTimeSeconds = PublicGameRules.GameTimeSeconds,
-                TurnTimeSeconds = PublicGameRules.TurnTimeSeconds
-            }
+            Configuration = new LobbyConfiguration(PublicGameRules.CaptureGoal,
+                PublicGameRules.GameTimeSeconds, PublicGameRules.TurnTimeSeconds)
         };
     }
 

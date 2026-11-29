@@ -36,13 +36,10 @@ acepta el movimiento; la validación del cliente no sustituye esa decisión.
 
 ## Mezclas identificadas
 
-1. [PublicMatchmakingService](../AtariGo.Server/Application/Matchmaking/PublicMatchmakingService.cs)
-   y otros tipos de `Application/Matchmaking` usan `MatchmakingEvent` de Protobuf. Esto
-   vincula el caso de uso al formato de transporte.
-2. [LoginViewModel](../AtariGo.Client/ViewModels/LoginViewModel.cs) acepta interfaces de
+1. [LoginViewModel](../AtariGo.Client/ViewModels/LoginViewModel.cs) acepta interfaces de
    clientes, pero también construye implementaciones gRPC concretas. La composición de
    dependencias queda repartida entre presentación y puntos de entrada.
-3. [GameRules del cliente](../AtariGo.Client/Models/GameRules.cs) mantiene constantes del
+2. [GameRules del cliente](../AtariGo.Client/Models/GameRules.cs) mantiene constantes del
    tablero y metas de captura separadas de las fuentes del servidor. Los valores actuales
    pueden divergir si se actualiza solo un lado.
 
@@ -102,15 +99,19 @@ ese tipo y `ReportService` lo valida y convierte a `DatabaseValues` al crear la 
 Las categorías no especificadas o desconocidas conservan el resultado `InvalidRequest`.
 El contrato Protobuf y los valores persistidos se mantienen.
 
+El ajuste de emparejamiento también está aplicado: la cola, los tickets y
+`PublicMatchmakingService` utilizan `MatchmakingNotification` y sus cuatro variantes
+inmutables de aplicación. `MatchmakingGrpcService` las convierte a los mensajes Protobuf
+existentes al escribir el stream. El instante de fin de cuenta regresiva se conserva como
+`DateTimeOffset` hasta ese límite, donde se convierte a milisegundos Unix. Se mantienen el
+orden de entrega, las reglas de emparejamiento y la sincronización de la creación de partida.
+
 Los siguientes ajustes quedan pendientes:
 
-1. Representar los eventos de emparejamiento con un tipo interno de
-   `Server/Application/Matchmaking` y traducirlos a Protobuf en
-   `Server/Services/MatchmakingGrpcService`.
-2. Al modificar la creación de pantallas del cliente, concentrar la construcción de sus
+1. Al modificar la creación de pantallas del cliente, concentrar la construcción de sus
    clientes gRPC en el punto de entrada correspondiente y entregar interfaces a las
    ViewModels. No se requiere un nuevo proyecto ni un contenedor adicional.
-3. Revisar las constantes duplicadas entre cliente y servidor al trabajar en lobby y
+2. Revisar las constantes duplicadas entre cliente y servidor al trabajar en lobby y
    partidas, para evitar que una actualización de un lado deje al otro desactualizado.
 
 La sesión y la presencia ya usan `Session.Connect` mediante un stream gRPC dúplex: el cliente

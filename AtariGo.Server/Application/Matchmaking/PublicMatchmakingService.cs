@@ -1,6 +1,5 @@
 using System.Runtime.CompilerServices;
 
-using AtariGo.Contracts;
 using AtariGo.Server.Application.Games;
 using AtariGo.Server.Application.Rooms;
 
@@ -31,19 +30,18 @@ public sealed class PublicMatchmakingService
         return _queue.Join(player);
     }
 
-    public async IAsyncEnumerable<MatchmakingEvent> ReadEventsAsync(MatchmakingTicket ticket,
+    public async IAsyncEnumerable<MatchmakingNotification> ReadEventsAsync(MatchmakingTicket ticket,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(ticket);
         try
         {
-            await foreach (MatchmakingEvent matchmakingEvent in
+            await foreach (MatchmakingNotification notification in
                 ticket.Events.ReadAllAsync(cancellationToken))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                yield return matchmakingEvent;
-                if (matchmakingEvent.EventCase
-                    == MatchmakingEvent.EventOneofCase.MatchCountdownStarted)
+                yield return notification;
+                if (notification is MatchCountdownStartedNotification)
                 {
                     PublicMatchState? match = ticket.Match;
                     if (match is not null)
@@ -51,8 +49,7 @@ public sealed class PublicMatchmakingService
                         await CompleteCountdownAsync(match, cancellationToken);
                     }
                 }
-                if (matchmakingEvent.EventCase
-                    == MatchmakingEvent.EventOneofCase.PublicGameStarted)
+                if (notification is PublicGameStartedNotification)
                 {
                     yield break;
                 }
