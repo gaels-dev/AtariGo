@@ -14,7 +14,7 @@ namespace AtariGo.Client.ViewModels
     {
         private readonly INavigationService _navigationService;
         private readonly IAuthenticationClient _authenticationClient;
-        private readonly IRegistrationClient _registrationClient;
+        private readonly ILoginDialogFactory _dialogFactory;
         private readonly CancellationTokenSource _lifetimeCancellation =
             new CancellationTokenSource();
         private bool _isDisposed;
@@ -28,13 +28,15 @@ namespace AtariGo.Client.ViewModels
 
         public LoginViewModel(
             INavigationService navigationService,
-            IAuthenticationClient? authenticationClient = null,
-            IRegistrationClient? registrationClient = null)
+            IAuthenticationClient authenticationClient,
+            ILoginDialogFactory dialogFactory)
         {
             ArgumentNullException.ThrowIfNull(navigationService);
+            ArgumentNullException.ThrowIfNull(authenticationClient);
+            ArgumentNullException.ThrowIfNull(dialogFactory);
             _navigationService = navigationService;
-            _authenticationClient = authenticationClient ?? new GrpcAuthenticationClient();
-            _registrationClient = registrationClient ?? new GrpcRegistrationClient();
+            _authenticationClient = authenticationClient;
+            _dialogFactory = dialogFactory;
 
             ChangeLanguageCommand = new RelayCommand(OpenLanguageSelector);
             CancelLanguageCommand = new RelayCommand(() => IsLanguageOverlayVisible = false);
@@ -167,8 +169,7 @@ namespace AtariGo.Client.ViewModels
             {
                 return;
             }
-            CurrentDialogViewModel = new RegisterDialogViewModel(
-                _navigationService, _registrationClient);
+            CurrentDialogViewModel = _dialogFactory.CreateRegistrationDialog();
         }
 
         public void ShowRegistrationSuccess()
@@ -188,8 +189,7 @@ namespace AtariGo.Client.ViewModels
             {
                 return;
             }
-            CurrentDialogViewModel = new PasswordRecoveryDialogViewModel(
-                new GrpcPasswordRecoveryClient(), _navigationService);
+            CurrentDialogViewModel = _dialogFactory.CreatePasswordRecoveryDialog();
         }
 
         public void CloseDialog()

@@ -8,15 +8,24 @@ namespace AtariGo.Client.Views
     public partial class LoginView : Window
     {
         public LoginView()
-            : this(new LoginViewModel(new NavigationService()))
+            : this(CreateViewModel())
         {
         }
 
         public LoginView(LoginViewModel viewModel)
         {
+            ArgumentNullException.ThrowIfNull(viewModel);
             InitializeComponent();
             DataContext = viewModel;
             Closed += OnClosed;
+        }
+
+        private static LoginViewModel CreateViewModel()
+        {
+            INavigationService navigation = new NavigationService();
+            ILoginDialogFactory dialogs = new LoginDialogFactory(navigation,
+                new GrpcRegistrationClient(), new GrpcPasswordRecoveryClient());
+            return new LoginViewModel(navigation, new GrpcAuthenticationClient(), dialogs);
         }
 
         private void OnClosed(object? sender, EventArgs e)

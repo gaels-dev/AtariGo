@@ -36,9 +36,11 @@ acepta el movimiento; la validación del cliente no sustituye esa decisión.
 
 ## Mezclas identificadas
 
-1. [LoginViewModel](../AtariGo.Client/ViewModels/LoginViewModel.cs) acepta interfaces de
-   clientes, pero también construye implementaciones gRPC concretas. La composición de
-   dependencias queda repartida entre presentación y puntos de entrada.
+1. Algunas ViewModels, como
+   [GuestRegistrationDialogViewModel](../AtariGo.Client/ViewModels/Dialogs/GuestRegistrationDialogViewModel.cs),
+   todavía construyen clientes gRPC concretos. La composición del flujo de autenticación,
+   registro de cuentas y recuperación ya está separada; otras pantallas requieren su ajuste
+   dentro del alcance que se autorice.
 2. [GameRules del cliente](../AtariGo.Client/Models/GameRules.cs) mantiene constantes del
    tablero y metas de captura separadas de las fuentes del servidor. Los valores actuales
    pueden divergir si se actualiza solo un lado.
@@ -106,9 +108,19 @@ existentes al escribir el stream. El instante de fin de cuenta regresiva se cons
 `DateTimeOffset` hasta ese límite, donde se convierte a milisegundos Unix. Se mantienen el
 orden de entrega, las reglas de emparejamiento y la sincronización de la creación de partida.
 
+El ajuste del acceso con cuenta también está aplicado: el constructor predeterminado de
+`LoginView` compone los clientes gRPC de autenticación, registro y recuperación. Entrega a
+`LoginViewModel` navegación, autenticación y `ILoginDialogFactory`, respetando el máximo de
+tres parámetros. `LoginDialogFactory` crea cada diálogo de registro o recuperación con sus
+interfaces de cliente; no expone una colección genérica de servicios. El diálogo de registro
+también requiere su cliente y deja de construirlo por omisión. Cada diálogo nuevo conserva
+estado propio, y `LoginViewModel` sigue liberando el diálogo sustituido. Al cambiar de idioma,
+la navegación existente conserva la ViewModel y sus dependencias. Este ajuste no incluye el
+flujo de invitados ni la composición de `MainViewModel`.
+
 Los siguientes ajustes quedan pendientes:
 
-1. Al modificar la creación de pantallas del cliente, concentrar la construcción de sus
+1. Al modificar la creación de otras pantallas del cliente, concentrar la construcción de sus
    clientes gRPC en el punto de entrada correspondiente y entregar interfaces a las
    ViewModels. No se requiere un nuevo proyecto ni un contenedor adicional.
 2. Revisar las constantes duplicadas entre cliente y servidor al trabajar en lobby y

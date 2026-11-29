@@ -25,11 +25,12 @@ public sealed class RegisterDialogViewModel : ViewModelBase, IDisposable
     private bool _isBusy;
 
     public RegisterDialogViewModel(INavigationService navigationService,
-        IRegistrationClient? registrationClient = null)
+        IRegistrationClient registrationClient)
     {
         ArgumentNullException.ThrowIfNull(navigationService);
+        ArgumentNullException.ThrowIfNull(registrationClient);
         _navigationService = navigationService;
-        _registrationClient = registrationClient ?? new GrpcRegistrationClient();
+        _registrationClient = registrationClient;
         _lifetimeToken = _lifetimeCancellation.Token;
         RegisterCommand = new AsyncRelayCommand(RegisterAsync, HandleFailure, _lifetimeToken);
         CancelCommand = new RelayCommand(Cancel);

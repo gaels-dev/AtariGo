@@ -16,7 +16,7 @@ namespace AtariGo.Client.Tests.ViewModels
     [TestClass]
     [TestCategory("Unit")]
     [DoNotParallelize]
-    public sealed class LoginViewModelTests
+    public sealed partial class LoginViewModelTests
     {
         private CultureInfo _originalCulture = null!;
         private CultureInfo _originalUiCulture = null!;
@@ -160,7 +160,8 @@ namespace AtariGo.Client.Tests.ViewModels
                 }));
             var registration = new StubRegistrationClient(_ =>
                 Task.FromResult(new RegisterAccountResponse()));
-            using var model = new LoginViewModel(navigation, authentication, registration)
+            using var model = new LoginViewModel(navigation, authentication,
+                CreateDialogFactory(navigation, registration))
             {
                 Identifier = "Player"
             };
@@ -183,7 +184,8 @@ namespace AtariGo.Client.Tests.ViewModels
                     new RpcException(new Status(statusCode, "Test"))));
             var registration = new StubRegistrationClient(_ =>
                 Task.FromResult(new RegisterAccountResponse()));
-            using var viewModel = new LoginViewModel(navigation, authentication, registration);
+            using var viewModel = new LoginViewModel(navigation, authentication,
+                CreateDialogFactory(navigation, registration));
             viewModel.Identifier = "player";
 
             await CommandExecution.ExecuteAsync(viewModel.SubmitCommand, "password");
@@ -209,7 +211,8 @@ namespace AtariGo.Client.Tests.ViewModels
             });
             var registration = new StubRegistrationClient(_ =>
                 Task.FromResult(new RegisterAccountResponse()));
-            using var model = new LoginViewModel(navigation, authentication, registration)
+            using var model = new LoginViewModel(navigation, authentication,
+                CreateDialogFactory(navigation, registration))
             {
                 Identifier = "Player"
             };
@@ -238,7 +241,8 @@ namespace AtariGo.Client.Tests.ViewModels
             });
             var registration = new StubRegistrationClient(_ =>
                 Task.FromResult(new RegisterAccountResponse()));
-            using var viewModel = new LoginViewModel(navigation, authentication, registration);
+            using var viewModel = new LoginViewModel(navigation, authentication,
+                CreateDialogFactory(navigation, registration));
             viewModel.Identifier = "player";
             Task command = CommandExecution.ExecuteAsync(viewModel.SubmitCommand, "password");
 
@@ -273,7 +277,8 @@ namespace AtariGo.Client.Tests.ViewModels
             });
             var registration = new StubRegistrationClient(_ =>
                 Task.FromResult(new RegisterAccountResponse()));
-            using var model = new LoginViewModel(navigation, authentication, registration)
+            using var model = new LoginViewModel(navigation, authentication,
+                CreateDialogFactory(navigation, registration))
             {
                 Identifier = "Player"
             };
@@ -293,11 +298,21 @@ namespace AtariGo.Client.Tests.ViewModels
             Assert.IsFalse(recorder.SessionContext.IsGuest);
         }
 
+        private static ILoginDialogFactory CreateDialogFactory(INavigationService navigation,
+            IRegistrationClient registration)
+        {
+            return new LoginDialogFactory(navigation, registration,
+                new StubPasswordRecoveryClient());
+        }
+
         private static LoginViewModel CreateLanguageModel(INavigationService navigation)
         {
-            return new LoginViewModel(navigation,
-                new StubAuthenticationClient(_ => Task.FromResult(new LoginAttemptResult())),
-                new StubRegistrationClient(_ => Task.FromResult(new RegisterAccountResponse())));
+            IAuthenticationClient authentication = new StubAuthenticationClient(_ =>
+                Task.FromResult(new LoginAttemptResult()));
+            IRegistrationClient registration = new StubRegistrationClient(_ =>
+                Task.FromResult(new RegisterAccountResponse()));
+            return new LoginViewModel(navigation, authentication,
+                CreateDialogFactory(navigation, registration));
         }
     }
 }
