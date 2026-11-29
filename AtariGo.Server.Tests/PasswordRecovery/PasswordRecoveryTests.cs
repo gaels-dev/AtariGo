@@ -38,10 +38,13 @@ public sealed class PasswordRecoveryTests
         using GameSessionConnection game = games.Connect(CreateGame());
         PasswordRecoveryResponse result = await host.ResetAsync(host.CreateReset());
         PasswordRecoveryResponse reused = await host.ResetAsync(host.CreateReset());
-        bool ended = !await stream.ResponseStream.MoveNext(CancellationToken.None);
+        RpcException ended = await Assert.ThrowsAsync<RpcException>(() =>
+            stream.ResponseStream.MoveNext(CancellationToken.None));
         Assert.AreEqual(RecoveryStatus.Reset, result.Status);
         Assert.AreEqual(RecoveryStatus.InvalidCode, reused.Status);
-        Assert.IsTrue(ended);
+        Assert.AreEqual(StatusCode.Unauthenticated, ended.StatusCode);
+        Assert.AreEqual(GrpcFailureCodes.CredentialRevoked,
+            ended.Trailers.GetValue(GrpcFailureCodes.TrailerKey));
         Assert.IsTrue(game.RevocationToken.IsCancellationRequested);
         Assert.IsFalse(games.IsCurrent(game));
         Assert.IsNotNull(host.Email.LastMessage);
@@ -155,6 +158,8 @@ public sealed class PasswordRecoveryTests
     {
         await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
         await host.RequestAsync();
+        IGameSessionRegistry games = host.Services.GetRequiredService<IGameSessionRegistry>();
+        using GameSessionConnection game = games.Connect(CreateGame());
         await using AtariGoDbContext context = host.Database.CreateContext();
         await context.Database.ExecuteSqlRawAsync("""
             CREATE TRIGGER dbo.FailPasswordReset ON dbo.Credentials AFTER UPDATE AS
@@ -162,6 +167,8 @@ public sealed class PasswordRecoveryTests
             """);
         PasswordRecoveryResponse failure = await host.ResetAsync(host.CreateReset());
         Assert.AreEqual(RecoveryStatus.NotSaved, failure.Status);
+        Assert.IsFalse(game.IsRevoked);
+        Assert.IsTrue(games.IsCurrent(game));
         Assert.IsNull((await context.AuthenticationCodes.AsNoTracking().SingleAsync()).UsedAt);
         Assert.IsNull((await context.Credentials.AsNoTracking().FirstAsync()).PasswordChangedAt);
         Assert.IsTrue(await context.Sessions.AllAsync(row => row.State == "Active"));

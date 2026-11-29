@@ -44,7 +44,8 @@ namespace AtariGo.Client.Services
 
         void SignOut();
 
-        void SignOutAfterSessionExpired();
+        void SignOutAfterSessionExpired(
+            ClientFailureReason reason = ClientFailureReason.SessionExpired);
 
         void OpenRegisterDialog();
 

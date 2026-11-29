@@ -14,6 +14,40 @@ namespace AtariGo.Client.Tests.Services;
 public sealed class ClientFailureMessagesTests
 {
     [TestMethod]
+    [DataRow("es")]
+    [DataRow("en")]
+    [DataRow("de")]
+    public void GetMessage_RevokedCredential_UsesSpecificLocalizedReason(string cultureName)
+    {
+        // Arrange
+        CultureInfo previous = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(cultureName);
+            var failure = new RpcException(new Status(StatusCode.Unauthenticated,
+                "PRIVATE_AUTH_DETAIL"), new Metadata
+                {
+                    { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.CredentialRevoked }
+                });
+            string expected = Resources.ResourceManager.GetString(
+                "Connection_Err_CredentialRevoked", CultureInfo.CurrentUICulture)!;
+
+            // Act
+            string message = ClientFailureMessages.GetMessage(failure);
+
+            // Assert
+            Assert.AreEqual(ClientFailureReason.CredentialRevoked,
+                GrpcClientFailures.GetReason(failure));
+            Assert.AreEqual(expected, message);
+            Assert.IsFalse(message.Contains("PRIVATE_AUTH_DETAIL", StringComparison.Ordinal));
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previous;
+        }
+    }
+
+    [TestMethod]
     [DataRow(GrpcFailureCodes.DatabaseSchemaMissing, "Database_Err_SchemaMissing", "es")]
     [DataRow(GrpcFailureCodes.DatabaseSchemaMissing, "Database_Err_SchemaMissing", "en")]
     [DataRow(GrpcFailureCodes.DatabaseSchemaMissing, "Database_Err_SchemaMissing", "de")]

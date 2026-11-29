@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 using AtariGo.Contracts;
 using AtariGo.Server.Application.Authentication;
+using AtariGo.Server.Application.PasswordRecovery;
 using AtariGo.Server.Application.Credentials;
 using AtariGo.Server.Data;
 using AtariGo.Server.Data.Entities;
@@ -456,7 +457,8 @@ public sealed partial class AuthenticationGrpcServiceTests
         using IServiceScope scope = host.Services.CreateScope();
         AtariGoDbContext context = scope.ServiceProvider.GetRequiredService<AtariGoDbContext>();
         var credentials = new CredentialsService(context,
-            new Microsoft.AspNetCore.Identity.PasswordHasher<User>(), host.Clock);
+            new Microsoft.AspNetCore.Identity.PasswordHasher<User>(), host.Clock,
+            host.Services.GetRequiredService<RecoverySessionRevoker>());
         ChangePasswordResult changed = await credentials.ChangePasswordAsync(
             new AtariGo.Server.Application.Sessions.SessionIdentity(1, "Owner"),
             new ChangePasswordCommand

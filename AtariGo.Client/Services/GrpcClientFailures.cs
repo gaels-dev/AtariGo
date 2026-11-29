@@ -13,6 +13,9 @@ public static class GrpcClientFailures
         return exception switch
         {
             ClientRequestException request => request.Reason,
+            RpcException { StatusCode: StatusCode.Unauthenticated } rpc
+                when rpc.Trailers.GetValue(GrpcFailureCodes.TrailerKey)
+                    == GrpcFailureCodes.CredentialRevoked => ClientFailureReason.CredentialRevoked,
             RpcException { StatusCode: StatusCode.FailedPrecondition } rpc
                 when rpc.Trailers.GetValue(GrpcFailureCodes.TrailerKey)
                     == GrpcFailureCodes.DatabaseSchemaMissing =>

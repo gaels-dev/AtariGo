@@ -2,6 +2,8 @@ using Grpc.Core;
 using Grpc.Core.Interceptors;
 
 using AtariGo.Client.Services;
+using AtariGo.Client.Models;
+using AtariGo.Contracts;
 
 namespace AtariGo.Client.Tests.Services
 {
@@ -10,6 +12,34 @@ namespace AtariGo.Client.Tests.Services
     public sealed class GrpcSessionClientTests
     {
         private const int TestCompletionSeconds = 5;
+
+        [TestMethod]
+        public async Task RunRealtimeAsync_RevokedCredential_ReportsReasonAndDoesNotRetryAsync()
+        {
+            // Arrange
+            using var connection = new GrpcClientConnection(new Uri("https://localhost:7061"));
+            var recorder = new RecordingInterceptor
+            {
+                StreamFailure = new RpcException(new Status(StatusCode.Unauthenticated,
+                    "Revoked."), new Metadata
+                    {
+                        { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.CredentialRevoked }
+                    })
+            };
+            var session = new GrpcSessionClient("revoked-token",
+                connection.CallInvoker.Intercept(recorder));
+            ClientFailureReason? reported = null;
+            var callbacks = new SessionRealtimeCallbacks(_ => { }, _ => { },
+                reason => reported = reason);
+
+            // Act
+            await session.RunRealtimeAsync(callbacks, CancellationToken.None)
+                .WaitAsync(TimeSpan.FromSeconds(TestCompletionSeconds));
+
+            // Assert
+            Assert.AreEqual(ClientFailureReason.CredentialRevoked, reported);
+            Assert.AreEqual(1, recorder.Calls.Count);
+        }
 
         [TestMethod]
         public async Task RunRealtimeAsync_AuthenticatedSession_UsesTokenOnStreamAsync()
@@ -24,7 +54,7 @@ namespace AtariGo.Client.Tests.Services
             var callbacks = new SessionRealtimeCallbacks(
                 _ => { },
                 _ => cancellation.Cancel(),
-                () => cancellation.Cancel());
+                _ => cancellation.Cancel());
 
             // Act
             await session.RunRealtimeAsync(callbacks, cancellation.Token)

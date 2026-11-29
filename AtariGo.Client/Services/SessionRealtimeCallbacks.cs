@@ -6,4 +6,4 @@ namespace AtariGo.Client.Services;
 public sealed record SessionRealtimeCallbacks(
     Action<SessionServerEvent> EventReceived,
     Action<ClientFailureReason> ConnectionFailed,
-    Action SessionExpired);
+    Action<ClientFailureReason> SessionExpired);

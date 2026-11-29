@@ -499,8 +499,7 @@ public partial class GameBoardViewModel
         }
         else
         {
-            string key = failure == ClientFailureReason.SessionExpired
-                ? "Connection_Err_SessionExpired" : "Connection_Err_RequestFailed";
+            string key = ClientFailureMessages.GetResourceKey(failure);
             SessionStatusMessage = GetLocalizedMessage(key) + " "
                 + GetLocalizedMessage("GameBoard_Connection_Closed");
         }

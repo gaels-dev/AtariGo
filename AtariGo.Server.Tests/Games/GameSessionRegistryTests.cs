@@ -9,11 +9,49 @@ public sealed class GameSessionRegistryTests
     private const long SharedGameId = 42;
 
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task DisconnectPlayerAsync_InProgressOperation_WaitsAndPreservesOpponentAsync(
+        bool guest)
+    {
+        // Arrange
+        using var operations = new GameOperationGate();
+        var registry = new GameSessionRegistry(TimeProvider.System, operations);
+        Guid guestId = Guid.NewGuid();
+        string key = guest ? GameSessionRules.CreateGuestKey(guestId)
+            : GameSessionRules.CreateUserKey(1);
+        using GameSessionConnection player = registry.Connect(
+            CreateDefinition((key, "Black"), ("user:2", "White")));
+        using GameSessionConnection opponent = registry.Connect(
+            CreateDefinition(("user:2", "White"), (key, "Black")));
+        Task revoked;
+
+        // Act
+        using (await operations.EnterAsync(SharedGameId, CancellationToken.None))
+        {
+            revoked = guest ? registry.DisconnectGuestAsync(guestId)
+                : registry.DisconnectUserAsync(1);
+            Assert.IsFalse(revoked.IsCompleted);
+        }
+        await revoked.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // Assert
+        Assert.IsTrue(player.IsRevoked);
+        Assert.IsTrue(player.RevocationToken.IsCancellationRequested);
+        Assert.IsFalse(registry.IsCurrent(player));
+        Assert.IsTrue(registry.IsCurrent(opponent));
+        Assert.IsFalse(opponent.IsRevoked);
+        Assert.AreEqual(ChatMessageSubmissionResult.NotConnected,
+            registry.PublishChatMessage(player, "Rejected message"));
+    }
+
+    [TestMethod]
     public async Task Connect_TwoPlayers_PublishesSharedConnectedStateAsync()
     {
         // Arrange
 
-        GameSessionRegistry registry = new GameSessionRegistry(TimeProvider.System);
+        using var operations = new GameOperationGate();
+        GameSessionRegistry registry = new GameSessionRegistry(TimeProvider.System, operations);
         GameSessionDefinition blackPlayerDefinition =
             CreateDefinition(("user:1", "Black"), ("user:2", "White"));
 
@@ -52,7 +90,8 @@ public sealed class GameSessionRegistryTests
     {
         // Arrange
 
-        GameSessionRegistry registry = new GameSessionRegistry(TimeProvider.System);
+        using var operations = new GameOperationGate();
+        GameSessionRegistry registry = new GameSessionRegistry(TimeProvider.System, operations);
         GameSessionConnection hostConnection = registry.Connect(
             CreateDefinition(("user:1", "Black"), ("user:2", "White")));
         GameSessionConnection opponentConnection = registry.Connect(
@@ -78,7 +117,8 @@ public sealed class GameSessionRegistryTests
     {
         // Arrange
 
-        GameSessionRegistry registry = new GameSessionRegistry(TimeProvider.System);
+        using var operations = new GameOperationGate();
+        GameSessionRegistry registry = new GameSessionRegistry(TimeProvider.System, operations);
         GameSessionDefinition definition =
             CreateDefinition(("user:1", "Black"), ("user:2", "White"));
         GameSessionConnection originalConnection = registry.Connect(definition);
@@ -107,7 +147,8 @@ public sealed class GameSessionRegistryTests
     {
         // Arrange
 
-        GameSessionRegistry registry = new GameSessionRegistry(TimeProvider.System);
+        using var operations = new GameOperationGate();
+        GameSessionRegistry registry = new GameSessionRegistry(TimeProvider.System, operations);
 
         GameSessionConnection blackConnection = registry.Connect(
             CreateDefinition(("user:1", "Black"), ("user:2", "White")));
@@ -154,7 +195,8 @@ public sealed class GameSessionRegistryTests
     {
         // Arrange
 
-        GameSessionRegistry registry = new GameSessionRegistry(TimeProvider.System);
+        using var operations = new GameOperationGate();
+        GameSessionRegistry registry = new GameSessionRegistry(TimeProvider.System, operations);
         GameSessionConnection connection = registry.Connect(
             CreateDefinition(("user:1", "Black"), ("user:2", "White")));
         await ReadSnapshotAsync(connection);

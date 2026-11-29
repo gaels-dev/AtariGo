@@ -376,7 +376,7 @@ namespace AtariGo.Client.ViewModels
                     () => ApplySessionEvent(serverEvent)),
                 exception => DispatchRealtimeUpdate(
                     () => HandleRealtimeFailure(exception)),
-                () => DispatchRealtimeUpdate(HandleExpiredSession));
+                reason => DispatchRealtimeUpdate(() => HandleExpiredSession(reason)));
 
             try
             {
@@ -513,10 +513,10 @@ namespace AtariGo.Client.ViewModels
             }
         }
 
-        private void HandleExpiredSession()
+        private void HandleExpiredSession(ClientFailureReason reason)
         {
             StopRealtimeConnection();
-            _navigationService.SignOutAfterSessionExpired();
+            _navigationService.SignOutAfterSessionExpired(reason);
         }
 
         private async Task SignOutAsync()

@@ -34,6 +34,14 @@ public sealed class SessionConnectionLease : IDisposable
     public CancellationToken CancellationToken =>
         _connectionCancellation.Token;
 
+    public bool IsRevoked { get; private set; }
+
+    internal void Revoke()
+    {
+        IsRevoked = true;
+        Stop();
+    }
+
     public void Dispose()
     {
         _connectionCancellation.Dispose();

@@ -108,12 +108,13 @@ namespace AtariGo.Client.Services
 
         public void SignOut()
         {
-            ShowLoginAfterSignOut(false);
+            ShowLoginAfterSignOut(ClientFailureReason.None);
         }
 
-        public void SignOutAfterSessionExpired()
+        public void SignOutAfterSessionExpired(
+            ClientFailureReason reason = ClientFailureReason.SessionExpired)
         {
-            ShowLoginAfterSignOut(true);
+            ShowLoginAfterSignOut(reason);
         }
 
         public void OpenRegisterDialog()
@@ -141,9 +142,9 @@ namespace AtariGo.Client.Services
             Dispatch(() => GetLoginViewModel()?.CloseDialog());
         }
 
-        private void ShowLoginAfterSignOut(bool sessionExpired)
+        private void ShowLoginAfterSignOut(ClientFailureReason reason)
         {
-            Dispatch(() => ReplaceMainWindowWithLogin(sessionExpired));
+            Dispatch(() => ReplaceMainWindowWithLogin(reason));
         }
 
         private static MainViewModel? GetMainViewModel()
@@ -333,12 +334,13 @@ namespace AtariGo.Client.Services
             history.RefreshCommand.Execute(null);
         }
 
-        private void ReplaceMainWindowWithLogin(bool sessionExpired)
+        private void ReplaceMainWindowWithLogin(ClientFailureReason reason)
         {
             LoginView loginView = new LoginView();
-            if (sessionExpired && loginView.DataContext is LoginViewModel loginViewModel)
+            if (reason != ClientFailureReason.None
+                && loginView.DataContext is LoginViewModel loginViewModel)
             {
-                loginViewModel.ShowSessionExpiredMessage();
+                loginViewModel.ShowSessionExpiredMessage(reason);
             }
 
             Application.Current.MainWindow = loginView;

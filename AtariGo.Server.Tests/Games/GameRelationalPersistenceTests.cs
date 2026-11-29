@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 
 using AtariGo.GameLogic.Models;
@@ -86,7 +87,9 @@ public sealed class GameRelationalPersistenceTests
         AtariGoDbContext context)
     {
         return new GamePersistenceService(context, database.Time,
-            new GameSessionRegistry(database.Time), new GameReplayService(new GameRulesEngine()),
+            new GameSessionRegistry(database.Time,
+                database.Services.GetRequiredService<GameOperationGate>()),
+            new GameReplayService(new GameRulesEngine()),
             NullLogger<GamePersistenceService>.Instance);
     }
 

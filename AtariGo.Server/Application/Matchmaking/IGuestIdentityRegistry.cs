@@ -6,5 +6,5 @@ public interface IGuestIdentityRegistry
 
     GuestIdentity? Find(string credential);
 
-    bool Revoke(string credential);
+    Task<bool> RevokeAsync(string credential);
 }

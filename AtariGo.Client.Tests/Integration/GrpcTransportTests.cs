@@ -30,7 +30,7 @@ namespace AtariGo.Client.Tests.Integration
                 var callbacks = new SessionRealtimeCallbacks(
                     _ => { },
                     _ => { },
-                    () => { });
+                    _ => { });
                 Task streamTask = session.RunRealtimeAsync(
                     callbacks,
                     cancellation.Token);

@@ -243,17 +243,23 @@ public sealed class GameplaySessionTests
     }
 
     [TestMethod]
-    [DataRow(StatusCode.Unauthenticated, ClientFailureReason.SessionExpired)]
-    [DataRow(StatusCode.PermissionDenied, ClientFailureReason.PermissionDenied)]
-    [DataRow(StatusCode.InvalidArgument, ClientFailureReason.InvalidRequest)]
-    [DataRow(StatusCode.AlreadyExists, ClientFailureReason.ConnectionReplaced)]
+    [DataRow(StatusCode.Unauthenticated, ClientFailureReason.SessionExpired, false)]
+    [DataRow(StatusCode.PermissionDenied, ClientFailureReason.PermissionDenied, false)]
+    [DataRow(StatusCode.InvalidArgument, ClientFailureReason.InvalidRequest, false)]
+    [DataRow(StatusCode.AlreadyExists, ClientFailureReason.ConnectionReplaced, false)]
+    [DataRow(StatusCode.Unauthenticated, ClientFailureReason.CredentialRevoked, true)]
     public async Task RunAsync_PermanentFailure_ReportsApplicationReasonAndStopsRetryingAsync(
-        StatusCode statusCode, ClientFailureReason expected)
+        StatusCode statusCode, ClientFailureReason expected, bool revoked)
     {
         // Arrange
+        var trailers = new Metadata();
+        if (revoked)
+        {
+            trailers.Add(GrpcFailureCodes.TrailerKey, GrpcFailureCodes.CredentialRevoked);
+        }
         StubGameSessionClient client = new StubGameSessionClient
         {
-            ConnectFailure = new RpcException(new Status(statusCode, "Rejected."))
+            ConnectFailure = new RpcException(new Status(statusCode, "Rejected."), trailers)
         };
         using GameplaySession session = new GameplaySession(client);
         GameplaySessionUpdate? last = null;

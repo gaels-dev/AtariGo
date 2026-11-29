@@ -409,7 +409,12 @@ public sealed class GameClockServiceTests
             throw new NotSupportedException();
         }
 
-        public void DisconnectUser(int userId)
+        public Task DisconnectGuestAsync(Guid guestId)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task DisconnectUserAsync(int userId)
         {
             throw new NotSupportedException();
         }

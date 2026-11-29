@@ -1,5 +1,7 @@
 using Grpc.Core;
 
+using AtariGo.Contracts;
+
 namespace AtariGo.Server.Services;
 
 internal static class SessionRequestAuthentication
@@ -34,5 +36,14 @@ internal static class SessionRequestAuthentication
         return new RpcException(new Status(
             StatusCode.Unauthenticated,
             "The session is invalid or expired."));
+    }
+
+    public static RpcException CreateRevokedException()
+    {
+        return new RpcException(new Status(StatusCode.Unauthenticated,
+            "The access credential was revoked."), new Metadata
+            {
+                { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.CredentialRevoked }
+            });
     }
 }

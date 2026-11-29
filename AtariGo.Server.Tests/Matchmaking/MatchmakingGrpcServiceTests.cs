@@ -30,6 +30,44 @@ public sealed class MatchmakingGrpcServiceTests
     private const string GuestCredentialHeader = "x-guest-credential";
 
     [TestMethod]
+    public async Task RevokeGuestIdentity_ConnectedGuest_RevokesConnectionAndRejectsSearchAsync()
+    {
+        // Arrange
+        await using WebApplication app = await StartServerAsync();
+        using GrpcChannel channel = GrpcChannel.ForAddress(app.Urls.Single());
+        var client = new AtariGo.Contracts.Matchmaking.MatchmakingClient(channel);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(TestTimeoutSeconds));
+        string credential = await CreateGuestCredentialAsync(client, "Guest-Revoked",
+            timeout.Token);
+        IGuestIdentityRegistry guests = app.Services.GetRequiredService<IGuestIdentityRegistry>();
+        Guid guestId = guests.Find(credential)!.GuestId;
+        IGameSessionRegistry games = app.Services.GetRequiredService<IGameSessionRegistry>();
+        using GameSessionConnection game = games.Connect(new GameSessionDefinition
+        {
+            GameId = 1, CaptureGoal = 1, TurnTimeSeconds = 30,
+            Player = new GameSessionParticipant(GameSessionRules.CreateGuestKey(guestId),
+                "Guest-Revoked", "Black"),
+            Opponent = new GameSessionParticipant("user:2", "Other", "White")
+        });
+
+        // Act
+        await client.RevokeGuestIdentityAsync(new RevokeGuestIdentityRequest(),
+            new Metadata { { GuestCredentialHeader, credential } },
+            cancellationToken: timeout.Token);
+        using AsyncServerStreamingCall<MatchmakingEvent> search = StartSearch(client,
+            credential, timeout.Token);
+        RpcException failure = await Assert.ThrowsAsync<RpcException>(() =>
+            search.ResponseStream.MoveNext(timeout.Token));
+
+        // Assert
+        Assert.IsTrue(game.IsRevoked);
+        Assert.IsTrue(game.RevocationToken.IsCancellationRequested);
+        Assert.IsFalse(games.IsCurrent(game));
+        Assert.IsNull(guests.Find(credential));
+        Assert.AreEqual(StatusCode.Unauthenticated, failure.StatusCode);
+    }
+
+    [TestMethod]
     public async Task SearchPublicMatch_PlayerLeavesCountdown_RequeuesRemainingPlayerAsync()
     {
         // Arrange
@@ -212,6 +250,8 @@ public sealed class MatchmakingGrpcServiceTests
         builder.WebHost.ConfigureKestrel(ConfigureListener);
         builder.Services.AddGrpc();
         builder.Services.AddSingleton(timeProvider ?? TimeProvider.System);
+        builder.Services.AddSingleton<GameOperationGate>();
+        builder.Services.AddSingleton<IGameSessionRegistry, GameSessionRegistry>();
         builder.Services.AddSingleton<IGuestIdentityRegistry, GuestIdentityRegistry>();
         builder.Services.AddSingleton<InMemoryPublicMatchmakingQueue>();
         builder.Services.AddScoped<PublicMatchmakingService>();

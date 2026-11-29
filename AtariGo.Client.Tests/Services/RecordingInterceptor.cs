@@ -5,6 +5,7 @@ namespace AtariGo.Client.Tests.Services
 {
     public sealed class RecordingInterceptor : Interceptor
     {
+        public RpcException? StreamFailure { get; set; }
         private readonly List<RecordedGrpcCall> _calls = new List<RecordedGrpcCall>();
 
         public IReadOnlyList<RecordedGrpcCall> Calls
@@ -41,7 +42,7 @@ namespace AtariGo.Client.Tests.Services
             AsyncDuplexStreamingCallContinuation<TRequest, TResponse> continuation)
         {
             _calls.Add(new RecordedGrpcCall(context.Method.Name, context.Options, null));
-            throw new RpcException(new Status(
+            throw StreamFailure ?? new RpcException(new Status(
                 StatusCode.Unauthenticated,
                 "The test recorded the stream options."));
         }

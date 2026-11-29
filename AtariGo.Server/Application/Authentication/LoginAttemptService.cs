@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 
+using AtariGo.Server.Application.PasswordRecovery;
 using AtariGo.Server.Application.Sessions;
 using AtariGo.Server.Concurrency;
 using AtariGo.Server.Data;
@@ -12,16 +13,24 @@ public sealed class LoginAttemptService
     private readonly AtariGoDbContext _dbContext;
     private readonly TimeProvider _timeProvider;
     private readonly ISessionConnectionRegistry _connections;
+    private readonly RecoverySessionRevoker _revoker;
 
     public LoginAttemptService(AtariGoDbContext dbContext, TimeProvider timeProvider,
-        ISessionConnectionRegistry connections)
+        ISessionConnectionRegistry connections, RecoverySessionRevoker revoker)
     {
         ArgumentNullException.ThrowIfNull(dbContext);
         ArgumentNullException.ThrowIfNull(timeProvider);
         ArgumentNullException.ThrowIfNull(connections);
+        ArgumentNullException.ThrowIfNull(revoker);
         _dbContext = dbContext;
         _timeProvider = timeProvider;
         _connections = connections;
+        _revoker = revoker;
+    }
+
+    public Task DisconnectPreviousConnectionsAsync(int userId)
+    {
+        return _revoker.DisconnectAsync(userId, Array.Empty<long>());
     }
 
     public DateTime UtcNow =>

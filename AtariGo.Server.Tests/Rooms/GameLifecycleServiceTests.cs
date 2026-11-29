@@ -25,6 +25,7 @@ public sealed class GameLifecycleServiceTests
         await using AtariGoDbContext context = database.CreateContext();
         RoomsService rooms = new RoomsService(database.Time,
             new SessionConnectionRegistry(), NullLogger<RoomsService>.Instance);
+        using var operations = new GameOperationGate();
         GameLifecycleService service = new GameLifecycleService(rooms, context,
             database.Time, new AllowAllAccountSanctionService(), database.Registry);
         Guid blackId = Guid.NewGuid();
@@ -73,9 +74,10 @@ public sealed class GameLifecycleServiceTests
         await using FailingAtariGoDbContext context = new FailingAtariGoDbContext(options);
         RoomsService rooms = new RoomsService(TimeProvider.System,
             new SessionConnectionRegistry(), NullLogger<RoomsService>.Instance);
+        using var operations = new GameOperationGate();
         GameLifecycleService service = new GameLifecycleService(rooms, context,
             TimeProvider.System, new AllowAllAccountSanctionService { IsSuspended = true },
-            new GameSessionRegistry(TimeProvider.System));
+            new GameSessionRegistry(TimeProvider.System, operations));
         PublicMatchStartRequest request = new PublicMatchStartRequest(
             new MatchmakingPlayer { PlayerKey = "1", UserId = 1 },
             new MatchmakingPlayer { PlayerKey = "guest", GuestName = "Guest",
@@ -101,8 +103,10 @@ public sealed class GameLifecycleServiceTests
             new SessionConnectionRegistry(), NullLogger<RoomsService>.Instance);
         PrivateRoom room = CreateRoomWithOpponent(roomsService);
         var sanctions = new AllowAllAccountSanctionService { IsSuspended = true };
+        using var operations = new GameOperationGate();
         var service = new GameLifecycleService(roomsService, dbContext,
-            TimeProvider.System, sanctions, new GameSessionRegistry(TimeProvider.System));
+            TimeProvider.System, sanctions,
+            new GameSessionRegistry(TimeProvider.System, operations));
         var request = new RoomStartRequest(room.RoomId, room.Version, room.Host.UserId);
 
         // Act
@@ -130,9 +134,10 @@ public sealed class GameLifecycleServiceTests
             new SessionConnectionRegistry(),
             NullLogger<RoomsService>.Instance);
         PrivateRoom room = CreateRoomWithOpponent(roomsService);
+        using var operations = new GameOperationGate();
         var service = new GameLifecycleService(roomsService, dbContext,
             TimeProvider.System, new AllowAllAccountSanctionService(),
-            new GameSessionRegistry(TimeProvider.System));
+            new GameSessionRegistry(TimeProvider.System, operations));
         var request = new RoomStartRequest(room.RoomId, room.Version, room.Host.UserId);
 
         // Act

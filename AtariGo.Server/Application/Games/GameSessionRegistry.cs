@@ -1,16 +1,21 @@
 using System.Collections.Concurrent;
 
+using AtariGo.Server.Concurrency;
+
 namespace AtariGo.Server.Application.Games;
 
 public sealed partial class GameSessionRegistry : IGameSessionRegistry
 {
     private readonly ConcurrentDictionary<long, GameSessionState> _sessions = new();
     private readonly TimeProvider _timeProvider;
+    private readonly GameOperationGate _operations;
 
-    public GameSessionRegistry(TimeProvider timeProvider)
+    public GameSessionRegistry(TimeProvider timeProvider, GameOperationGate operations)
     {
         ArgumentNullException.ThrowIfNull(timeProvider);
+        ArgumentNullException.ThrowIfNull(operations);
         _timeProvider = timeProvider;
+        _operations = operations;
     }
 
     public GameSessionConnection Connect(GameSessionDefinition definition)
@@ -235,11 +240,30 @@ public sealed partial class GameSessionRegistry : IGameSessionRegistry
         }
     }
 
-    public void DisconnectUser(int userId)
+    public Task DisconnectUserAsync(int userId)
     {
-        string playerKey = GameSessionRules.CreateUserKey(userId);
-        foreach (GameSessionState state in _sessions.Values)
+        return DisconnectPlayerAsync(GameSessionRules.CreateUserKey(userId));
+    }
+
+    public Task DisconnectGuestAsync(Guid guestId)
+    {
+        return DisconnectPlayerAsync(GameSessionRules.CreateGuestKey(guestId));
+    }
+
+    private async Task DisconnectPlayerAsync(string playerKey)
+    {
+        foreach (KeyValuePair<long, GameSessionState> entry in _sessions)
         {
+            GameSessionState state = entry.Value;
+            lock (state.SyncRoot)
+            {
+                if (!state.Connections.ContainsKey(playerKey))
+                {
+                    continue;
+                }
+            }
+            using AsyncOperationLease lease = await _operations.EnterAsync(
+                entry.Key, CancellationToken.None);
             lock (state.SyncRoot)
             {
                 if (state.Connections.TryGetValue(playerKey, out GameSessionConnection? connection))

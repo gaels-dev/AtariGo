@@ -35,6 +35,9 @@ internal sealed class GameplayGrpcTestHost : IAsyncDisposable
 
     public GameCoordinator Coordinator => _app.Services.GetRequiredService<GameCoordinator>();
 
+    public IGuestIdentityRegistry Guests =>
+        _app.Services.GetRequiredService<IGuestIdentityRegistry>();
+
     public IssuedGuestIdentity BlackIdentity { get; private set; } = null!;
 
     public IssuedGuestIdentity WhiteIdentity { get; private set; } = null!;
@@ -54,7 +57,8 @@ internal sealed class GameplayGrpcTestHost : IAsyncDisposable
         builder.Services.AddSingleton<IGameSessionRegistry>(database.Registry);
         builder.Services.AddSingleton<GameRulesEngine>();
         builder.Services.AddSingleton<GameReplayService>();
-        builder.Services.AddSingleton<GameOperationGate>();
+        builder.Services.AddSingleton(
+            database.Services.GetRequiredService<GameOperationGate>());
         builder.Services.AddSingleton<GameCoordinator>();
         builder.Services.AddScoped<GameCommandService>();
         builder.Services.AddSingleton<IGuestIdentityRegistry, GuestIdentityRegistry>();

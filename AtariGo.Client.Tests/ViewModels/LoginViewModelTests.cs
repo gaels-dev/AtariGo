@@ -301,6 +301,7 @@ namespace AtariGo.Client.Tests.ViewModels
         [TestMethod]
         [DataRow(GrpcFailureCodes.DatabaseSchemaMissing)]
         [DataRow(GrpcFailureCodes.DatabaseUnavailable)]
+        [DataRow(GrpcFailureCodes.DatabasePermissionDenied)]
         public async Task SubmitCommand_DatabaseFailure_ShowsServerDiagnosticAsync(string code)
         {
             var failure = new RpcException(new Status(StatusCode.FailedPrecondition,
@@ -320,6 +321,22 @@ namespace AtariGo.Client.Tests.ViewModels
             Assert.AreEqual(ClientFailureMessages.GetMessage(failure), model.LoginMessage);
             Assert.IsTrue(model.CanEditCredentials);
             Assert.AreEqual(0, ((RecordingNavigationProxy)navigation).Calls.Count);
+        }
+
+        [TestMethod]
+        [DataRow(ClientFailureReason.SessionExpired, "Connection_Err_SessionExpired")]
+        [DataRow(ClientFailureReason.CredentialRevoked, "Connection_Err_CredentialRevoked")]
+        public void ShowSessionExpiredMessage_ConfirmedReason_PreservesSpecificMessage(
+            ClientFailureReason reason, string resourceKey)
+        {
+            INavigationService navigation = DispatchProxy.Create<INavigationService,
+                RecordingNavigationProxy>();
+            using LoginViewModel model = CreateLanguageModel(navigation);
+
+            model.ShowSessionExpiredMessage(reason);
+
+            Assert.AreEqual(Resources.ResourceManager.GetString(resourceKey,
+                CultureInfo.CurrentUICulture), model.LoginMessage);
         }
 
         private static ILoginDialogFactory CreateDialogFactory(IRegistrationClient registration)

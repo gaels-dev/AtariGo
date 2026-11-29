@@ -1063,4 +1063,7 @@
   <data name="GameBoard_Exit_Confirm" xml:space="preserve">
     <value>Abandon</value>
   </data>
+  <data name="Connection_Err_CredentialRevoked" xml:space="preserve">
+    <value>Your access credential was revoked. Sign in again.</value>
+  </data>
 </root>

@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 
 using AtariGo.Server.Application.Authentication;
 using AtariGo.Server.Application.Email;
+using AtariGo.Server.Application.Games;
 using AtariGo.Server.Application.PasswordRecovery;
 using AtariGo.Server.Application.Sessions;
 using AtariGo.Server.Data;
@@ -19,6 +20,13 @@ namespace AtariGo.Server.Tests.Authentication;
 public sealed class AuthenticationServiceTests
 {
     private const string Password = "OriginalSecret8";
+    private readonly GameOperationGate _operations = new GameOperationGate();
+
+    [TestCleanup]
+    public void Cleanup()
+    {
+        _operations.Dispose();
+    }
 
     [TestMethod]
     [DataRow(false)]
@@ -137,11 +145,13 @@ public sealed class AuthenticationServiceTests
         };
     }
 
-    private static AuthenticationService CreateService(AtariGoDbContext context,
+    private AuthenticationService CreateService(AtariGoDbContext context,
         PendingLoginStore pending, SessionConnectionRegistry connections)
     {
         TimeProvider time = TimeProvider.System;
-        var attempts = new LoginAttemptService(context, time, connections);
+        var games = new GameSessionRegistry(time, _operations);
+        var revoker = new RecoverySessionRevoker(connections, games, time);
+        var attempts = new LoginAttemptService(context, time, connections, revoker);
         IOptions<PasswordRecoveryOptions> recovery = Options.Create(new PasswordRecoveryOptions
         {
             HmacKey = new string('K', 64)

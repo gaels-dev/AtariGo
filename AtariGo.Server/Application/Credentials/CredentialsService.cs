@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 
 using AtariGo.Contracts.Validation;
 using AtariGo.Server.Application.Authentication;
+using AtariGo.Server.Application.PasswordRecovery;
 using AtariGo.Server.Application.Sessions;
 using AtariGo.Server.Data;
 using AtariGo.Server.Data.Entities;
@@ -17,16 +18,19 @@ public sealed class CredentialsService : ICredentialsService
     private readonly AtariGoDbContext _dbContext;
     private readonly IPasswordHasher<User> _passwordHasher;
     private readonly TimeProvider _timeProvider;
+    private readonly RecoverySessionRevoker _revoker;
 
     public CredentialsService(AtariGoDbContext dbContext, IPasswordHasher<User> passwordHasher,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider, RecoverySessionRevoker revoker)
     {
         ArgumentNullException.ThrowIfNull(dbContext);
         ArgumentNullException.ThrowIfNull(passwordHasher);
         ArgumentNullException.ThrowIfNull(timeProvider);
+        ArgumentNullException.ThrowIfNull(revoker);
         _dbContext = dbContext;
         _passwordHasher = passwordHasher;
         _timeProvider = timeProvider;
+        _revoker = revoker;
     }
 
     public async Task<ChangePasswordResult> ChangePasswordAsync(SessionIdentity identity,
@@ -60,7 +64,14 @@ public sealed class CredentialsService : ICredentialsService
         }
         ChangePasswordResult result = await UpdateCredentialAsync(user, command.NewPassword,
             cancellationToken);
+        if (result != ChangePasswordResult.Changed)
+        {
+            return result;
+        }
+        List<long> sessionIds = await _revoker.RevokeSessionsAsync(_dbContext, identity.UserId,
+            cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        await _revoker.DisconnectAsync(identity.UserId, sessionIds);
         return result;
     }
 

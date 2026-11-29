@@ -20,6 +20,55 @@ namespace AtariGo.Server.Tests.Games;
 public sealed class GameSessionGrpcServiceTests
 {
     [TestMethod]
+    public async Task Connect_RevokedGuest_ClosesStreamAndRejectsFurtherMovesAsync()
+    {
+        // Arrange
+        await using GameplayGrpcTestHost host = await GameplayGrpcTestHost.StartAsync();
+        using GrpcChannel channel = GrpcChannel.ForAddress(host.Address);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var client = new GameSession.GameSessionClient(channel);
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> black =
+            client.Connect(Options(host.BlackIdentity.Credential, timeout.Token));
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> white =
+            client.Connect(Options(host.WhiteIdentity.Credential, timeout.Token));
+        await black.RequestStream.WriteAsync(Join(host.Database.GameId));
+        await white.RequestStream.WriteAsync(Join(host.Database.GameId));
+        GameSessionSnapshot start = await ReadSnapshotAsync(black.ResponseStream, "InProgress",
+            timeout.Token);
+        await ReadSnapshotAsync(white.ResponseStream, "InProgress", timeout.Token);
+
+        // Act
+        bool revoked = await host.Guests.RevokeAsync(host.BlackIdentity.Credential);
+        try
+        {
+            await SendMoveAsync(black, start.Version, (0, 1));
+        }
+        catch (RpcException failure)
+        {
+            Assert.IsTrue(failure.StatusCode is StatusCode.Unauthenticated or StatusCode.Cancelled);
+        }
+        RpcException rejected = await Assert.ThrowsAsync<RpcException>(
+            () => ReadToEndAsync(black.ResponseStream, timeout.Token));
+        Game stored = await host.Database.ReadAsync();
+        using AtariGoDbContext context = host.Database.CreateContext();
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> retry =
+            client.Connect(Options(host.BlackIdentity.Credential, timeout.Token));
+        await retry.RequestStream.WriteAsync(Join(host.Database.GameId));
+        RpcException reconnect = await Assert.ThrowsAsync<RpcException>(
+            () => retry.ResponseStream.MoveNext(timeout.Token));
+
+        // Assert
+        Assert.IsTrue(revoked);
+        Assert.AreEqual(StatusCode.Unauthenticated, rejected.StatusCode);
+        Assert.AreEqual(GrpcFailureCodes.CredentialRevoked,
+            rejected.Trailers.GetValue(GrpcFailureCodes.TrailerKey));
+        Assert.AreEqual(StatusCode.Unauthenticated, reconnect.StatusCode);
+        Assert.AreEqual(start.Version, stored.StateVersion);
+        Assert.AreEqual(0, context.Moves.Count());
+        Assert.IsFalse(await host.Guests.RevokeAsync(host.BlackIdentity.Credential));
+    }
+
+    [TestMethod]
     public async Task Connect_TwoAuthenticatedClients_ShareMovesCapturesAndFinalResultAsync()
     {
         // Arrange
@@ -214,7 +263,8 @@ public sealed class GameSessionGrpcServiceTests
         // Arrange
         await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
         using AtariGoDbContext context = database.CreateContext();
-        GuestIdentityRegistry identities = new GuestIdentityRegistry(TimeProvider.System);
+        GuestIdentityRegistry identities = new GuestIdentityRegistry(TimeProvider.System,
+            database.Registry);
         IssuedGuestIdentity identity = identities.Create("Black");
         await AssignGuestAsync(context, identity);
         GameSessionGrpcService service = CreateService(context, database, identities);
@@ -240,7 +290,8 @@ public sealed class GameSessionGrpcServiceTests
         // Arrange
         await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
         using AtariGoDbContext context = database.CreateContext();
-        GuestIdentityRegistry identities = new GuestIdentityRegistry(TimeProvider.System);
+        GuestIdentityRegistry identities = new GuestIdentityRegistry(TimeProvider.System,
+            database.Registry);
         IssuedGuestIdentity identity = identities.Create("Black");
         await AssignGuestAsync(context, identity);
         GameSessionGrpcService service = CreateService(context, database, identities);

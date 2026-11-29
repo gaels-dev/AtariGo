@@ -232,6 +232,17 @@ public sealed class SessionGrpcService : Session.SessionBase
                 new SessionDuplexStreams(requestStream, responseStream),
                 connection,
                 context.CancellationToken);
+            if (connection.IsRevoked)
+            {
+                throw SessionRequestAuthentication.CreateRevokedException();
+            }
+        }
+        catch (Exception exception) when (connection.IsRevoked
+            && exception is OperationCanceledException or IOException or RpcException)
+        {
+            _logger.LogInformation("Real-time access revoked. UserId: {UserId}.",
+                connection.ConnectionInfo.UserId);
+            throw SessionRequestAuthentication.CreateRevokedException();
         }
         finally
         {

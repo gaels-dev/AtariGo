@@ -160,13 +160,13 @@ public sealed class MatchmakingGrpcService : Matchmaking.MatchmakingBase
         return Task.FromResult(response);
     }
 
-    public override Task<RevokeGuestIdentityResponse> RevokeGuestIdentity(
+    public override async Task<RevokeGuestIdentityResponse> RevokeGuestIdentity(
         RevokeGuestIdentityRequest request,
         ServerCallContext context)
     {
         string credential = GetGuestCredential(context);
-        _guestIdentityRegistry.Revoke(credential);
-        return Task.FromResult(new RevokeGuestIdentityResponse());
+        await _guestIdentityRegistry.RevokeAsync(credential);
+        return new RevokeGuestIdentityResponse();
     }
 
     public override async Task SearchPublicMatch(

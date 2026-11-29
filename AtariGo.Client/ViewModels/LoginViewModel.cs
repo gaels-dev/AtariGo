@@ -158,9 +158,11 @@ namespace AtariGo.Client.ViewModels
             _lifetimeCancellation.Dispose();
         }
 
-        public void ShowSessionExpiredMessage()
+        public void ShowSessionExpiredMessage(
+            ClientFailureReason reason = ClientFailureReason.SessionExpired)
         {
-            LoginMessage = AuthenticationMessages.GetText("Connection_Err_SessionExpired");
+            LoginMessage = AuthenticationMessages.GetText(
+                ClientFailureMessages.GetResourceKey(reason));
         }
 
         public void OpenRegisterDialog()

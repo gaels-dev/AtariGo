@@ -34,5 +34,7 @@ public interface IGameSessionRegistry
 
     void Disconnect(GameSessionConnection connection);
 
-    void DisconnectUser(int userId);
+    Task DisconnectUserAsync(int userId);
+
+    Task DisconnectGuestAsync(Guid guestId);
 }

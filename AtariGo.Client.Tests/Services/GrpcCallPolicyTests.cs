@@ -81,7 +81,7 @@ namespace AtariGo.Client.Tests.Services
             var callbacks = new SessionRealtimeCallbacks(
                 _ => { },
                 _ => streamCancellation.Cancel(),
-                () => streamCancellation.Cancel());
+                _ => streamCancellation.Cancel());
             await session.RunRealtimeAsync(callbacks, streamCancellation.Token);
             await session.LogoutAsync(cancellation.Token);
             DateTime latestDeadline = DateTime.UtcNow.AddSeconds(

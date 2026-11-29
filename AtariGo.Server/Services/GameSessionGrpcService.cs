@@ -70,6 +70,12 @@ public sealed class GameSessionGrpcService : GameSession.GameSessionBase
     {
         if (request.UserId is null)
         {
+            string credential = context.RequestHeaders.GetValue(GuestCredentialHeader)
+                ?? string.Empty;
+            if (_guestIdentityRegistry.Find(credential)?.GuestId != request.GuestIdentityId)
+            {
+                throw SessionRequestAuthentication.CreateUnauthenticatedException();
+            }
             return;
         }
         string token = SessionRequestAuthentication.GetSessionToken(context);
@@ -447,7 +453,7 @@ public sealed class GameSessionGrpcService : GameSession.GameSessionBase
     {
         if (connection.IsRevoked)
         {
-            throw SessionRequestAuthentication.CreateUnauthenticatedException();
+            throw SessionRequestAuthentication.CreateRevokedException();
         }
         if (connection.IsReplaced)
         {
@@ -472,9 +478,11 @@ public sealed class GameSessionGrpcService : GameSession.GameSessionBase
             await RunDuplexStreamAsync(streamContext, connection);
             RequireActiveConnection(connection);
         }
-        catch (OperationCanceledException) when (connection?.IsRevoked == true)
+        catch (Exception exception) when (connection?.IsRevoked == true
+            && exception is OperationCanceledException or IOException or RpcException)
         {
-            throw SessionRequestAuthentication.CreateUnauthenticatedException();
+            _logger.LogInformation("Game access revoked. GameId: {GameId}.", connection.GameId);
+            throw SessionRequestAuthentication.CreateRevokedException();
         }
         catch (TimeoutException)
         {

@@ -588,6 +588,6 @@ public sealed partial class GameplaySession : IGameplaySession
     {
         return failure is ClientFailureReason.SessionExpired or ClientFailureReason.PermissionDenied
             or ClientFailureReason.InvalidRequest or ClientFailureReason.ConnectionReplaced
-            or ClientFailureReason.ReconnectionExpired;
+            or ClientFailureReason.ReconnectionExpired or ClientFailureReason.CredentialRevoked;
     }
 }

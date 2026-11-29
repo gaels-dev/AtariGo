@@ -156,6 +156,7 @@ internal sealed class RecoveryTestHost : IAsyncDisposable
         services.AddLoginVerification();
         services.AddSingleton<ISessionTokenProvider, SessionTokenProvider>();
         services.AddSingleton<ISessionConnectionRegistry, SessionConnectionRegistry>();
+        services.AddSingleton<GameOperationGate>();
         services.AddSingleton<IGameSessionRegistry, GameSessionRegistry>();
         services.AddSingleton<FriendMutationCoordinator>();
     }

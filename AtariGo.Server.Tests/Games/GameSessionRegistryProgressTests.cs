@@ -10,7 +10,8 @@ public sealed class GameSessionRegistryProgressTests
     [TestMethod]
     public void RememberAction_CapacityReached_RetainsNewestReceiptsAndDetectsConflict()
     {
-        GameSessionRegistry registry = new GameSessionRegistry(TimeProvider.System);
+        using var operations = new GameOperationGate();
+        GameSessionRegistry registry = new GameSessionRegistry(TimeProvider.System, operations);
         Game game = new Game { GameId = 1 };
         GamePlayer player = new GamePlayer { GamePlayerId = 2 };
         registry.StoreProgress(1, GameRuntimeState.CreateInitial(1, DateTime.UtcNow), 0);

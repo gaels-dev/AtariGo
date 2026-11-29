@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 
 using AtariGo.Contracts.Validation;
+using AtariGo.Server.Application.Games;
 
 namespace AtariGo.Server.Application.Matchmaking;
 
@@ -14,11 +15,14 @@ public sealed class GuestIdentityRegistry : IGuestIdentityRegistry
     private readonly Dictionary<string, GuestIdentity> _identities =
         new Dictionary<string, GuestIdentity>(StringComparer.Ordinal);
     private readonly TimeProvider _timeProvider;
+    private readonly IGameSessionRegistry _games;
 
-    public GuestIdentityRegistry(TimeProvider timeProvider)
+    public GuestIdentityRegistry(TimeProvider timeProvider, IGameSessionRegistry games)
     {
         ArgumentNullException.ThrowIfNull(timeProvider);
+        ArgumentNullException.ThrowIfNull(games);
         _timeProvider = timeProvider;
+        _games = games;
     }
 
     public IssuedGuestIdentity Create(string displayName)
@@ -67,17 +71,24 @@ public sealed class GuestIdentityRegistry : IGuestIdentityRegistry
         }
     }
 
-    public bool Revoke(string credential)
+    public async Task<bool> RevokeAsync(string credential)
     {
         if (string.IsNullOrWhiteSpace(credential))
         {
             return false;
         }
 
+        GuestIdentity? identity;
         lock (_sync)
         {
-            return _identities.Remove(Hash(credential));
+            _identities.Remove(Hash(credential), out identity);
         }
+        if (identity is null)
+        {
+            return false;
+        }
+        await _games.DisconnectGuestAsync(identity.GuestId);
+        return true;
     }
 
     private string CreateCredential(GuestIdentity identity)

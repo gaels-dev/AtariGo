@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 
+using AtariGo.Server.Application.PasswordRecovery;
+using AtariGo.Server.Concurrency;
 using AtariGo.Server.Data;
 using AtariGo.Server.Data.Entities;
 using AtariGo.Server.Security;
@@ -15,22 +17,26 @@ public sealed class SessionService : ISessionService
     private readonly ISessionTokenProvider _tokenProvider;
     private readonly ISessionConnectionRegistry _connectionRegistry;
     private readonly TimeProvider _timeProvider;
+    private readonly RecoverySessionRevoker _revoker;
 
     public SessionService(
         AtariGoDbContext dbContext,
         ISessionTokenProvider tokenProvider,
         ISessionConnectionRegistry connectionRegistry,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        RecoverySessionRevoker revoker)
     {
         ArgumentNullException.ThrowIfNull(dbContext);
         ArgumentNullException.ThrowIfNull(tokenProvider);
         ArgumentNullException.ThrowIfNull(connectionRegistry);
         ArgumentNullException.ThrowIfNull(timeProvider);
+        ArgumentNullException.ThrowIfNull(revoker);
 
         _dbContext = dbContext;
         _tokenProvider = tokenProvider;
         _connectionRegistry = connectionRegistry;
         _timeProvider = timeProvider;
+        _revoker = revoker;
     }
 
     public async Task<SessionIdentity?> ValidateSessionAsync(
@@ -102,10 +108,19 @@ public sealed class SessionService : ISessionService
             return;
         }
 
-        session.State = DatabaseValues.SessionStates.Revoked;
-        session.LastActivityAt = _timeProvider.GetUtcNow().UtcDateTime;
-        await _dbContext.SaveChangesAsync(cancellationToken);
-        _connectionRegistry.DisconnectSession(session.SessionId);
+        using AsyncOperationLease access = await _connectionRegistry.EnterAccessAsync(
+            session.UserId, cancellationToken);
+        DateTime now = _timeProvider.GetUtcNow().UtcDateTime;
+        int updated = await _dbContext.Sessions.Where(candidate => candidate.SessionId
+            == session.SessionId && candidate.State == DatabaseValues.SessionStates.Active)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(candidate => candidate.State, DatabaseValues.SessionStates.Revoked)
+                .SetProperty(candidate => candidate.LastActivityAt, now), cancellationToken);
+        if (updated == 0)
+        {
+            return;
+        }
+        await _revoker.DisconnectAsync(session.UserId, new[] { session.SessionId });
     }
 
     private Task<Session?> FindActiveSessionAsync(
@@ -140,8 +155,7 @@ public sealed class SessionService : ISessionService
 
         string tokenHash = _tokenProvider.Hash(sessionToken);
         return _dbContext.Sessions.SingleOrDefaultAsync(
-            candidate => candidate.SessionTokenHash == tokenHash
-                && candidate.State == DatabaseValues.SessionStates.Active,
+            candidate => candidate.SessionTokenHash == tokenHash,
             cancellationToken);
     }
 

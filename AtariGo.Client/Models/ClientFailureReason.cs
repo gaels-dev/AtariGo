@@ -16,5 +16,6 @@ public enum ClientFailureReason
     CapacityExceeded,
     ReconnectionExpired,
     DatabaseUnavailable,
-    DatabaseSchemaMissing
+    DatabaseSchemaMissing,
+    CredentialRevoked
 }

@@ -70,7 +70,8 @@ public sealed class PasswordResetWriter
             await transaction.CommitAsync(cancellationToken);
             return RecoveryResult.InvalidCode;
         }
-        List<long> sessionIds = await RevokeSessionsAsync(user.UserId, now, cancellationToken);
+        List<long> sessionIds = await _revoker.RevokeSessionsAsync(_dbContext, user.UserId,
+            cancellationToken);
         user.Credential.PasswordHash = _hasher.HashPassword(user, command.NewPassword);
         user.Credential.PasswordChangedAt = now;
         await _dbContext.AuthenticationCodes.Where(item => item.UserId == user.UserId
@@ -83,7 +84,7 @@ public sealed class PasswordResetWriter
             return RecoveryResult.NotSaved;
         }
         await transaction.CommitAsync(cancellationToken);
-        _revoker.Disconnect(user.UserId, sessionIds);
+        await _revoker.DisconnectAsync(user.UserId, sessionIds);
         return RecoveryResult.Reset;
     }
 
@@ -108,19 +109,6 @@ public sealed class PasswordResetWriter
             .Where(code => code.UserId == userId && code.CodeType == RecoveryCodeProtector.Purpose)
             .OrderByDescending(code => code.AuthenticationCodeId)
             .FirstOrDefaultAsync(cancellationToken);
-    }
-
-    private async Task<List<long>> RevokeSessionsAsync(int userId, DateTime now,
-        CancellationToken cancellationToken)
-    {
-        IQueryable<Session> sessions = _dbContext.Sessions.Where(session => session.UserId == userId
-            && session.State == DatabaseValues.SessionStates.Active);
-        List<long> ids = await sessions.Select(session => session.SessionId)
-            .ToListAsync(cancellationToken);
-        await sessions.ExecuteUpdateAsync(setters => setters
-            .SetProperty(session => session.State, DatabaseValues.SessionStates.Revoked)
-            .SetProperty(session => session.LastActivityAt, now), cancellationToken);
-        return ids;
     }
 
     private static bool IsUsable(AuthenticationCode? code, DateTime now)

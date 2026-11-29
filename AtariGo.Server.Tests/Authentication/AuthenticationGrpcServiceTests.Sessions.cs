@@ -5,6 +5,7 @@ using Grpc.Core;
 
 using AtariGo.Contracts;
 using AtariGo.Server.Application.Sessions;
+using AtariGo.Server.Application.Games;
 using AtariGo.Server.Data;
 using AtariGo.Server.Tests.PasswordRecovery;
 
@@ -12,6 +13,40 @@ namespace AtariGo.Server.Tests.Authentication;
 
 public sealed partial class AuthenticationGrpcServiceTests
 {
+    [TestMethod]
+    public async Task Logout_ActiveSession_RevokesPresenceAndGamesWithoutAffectingOtherUserAsync()
+    {
+        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
+        using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> presence =
+            await ConnectAsync(host, "Owner");
+        IGameSessionRegistry games = host.Services.GetRequiredService<IGameSessionRegistry>();
+        GameSessionDefinition definition = CreateSessionGame();
+        using GameSessionConnection player = games.Connect(definition);
+        using GameSessionConnection opponent = games.Connect(definition with
+        {
+            Player = definition.Opponent, Opponent = definition.Player
+        });
+        var sessions = new Session.SessionClient(host.Channel);
+
+        await sessions.LogoutAsync(new LogoutRequest(), CreateHeaders("Owner"),
+            DateTime.UtcNow.AddSeconds(30));
+        RpcException failure = await Assert.ThrowsAsync<RpcException>(() =>
+            presence.ResponseStream.MoveNext(CancellationToken.None));
+
+        Assert.AreEqual(StatusCode.Unauthenticated, failure.StatusCode);
+        Assert.AreEqual(GrpcFailureCodes.CredentialRevoked,
+            failure.Trailers.GetValue(GrpcFailureCodes.TrailerKey));
+        Assert.IsTrue(player.IsRevoked);
+        Assert.IsFalse(games.IsCurrent(player));
+        Assert.IsTrue(games.IsCurrent(opponent));
+        using IServiceScope scope = host.Services.CreateScope();
+        ISessionService service = scope.ServiceProvider.GetRequiredService<ISessionService>();
+        Assert.IsNull(await service.ValidateSessionAsync("Owner", CancellationToken.None));
+        Assert.IsNotNull(await service.ValidateSessionAsync("Other", CancellationToken.None));
+        await sessions.LogoutAsync(new LogoutRequest(), CreateHeaders("Owner"),
+            DateTime.UtcNow.AddSeconds(30));
+    }
+
     [TestMethod]
     public async Task Login_ConnectedAccount_RejectsOnlyThatAccountWithoutSendingCodeAsync()
     {
@@ -68,14 +103,25 @@ public sealed partial class AuthenticationGrpcServiceTests
             var client = new Session.SessionClient(host.Channel);
             await client.LogoutAsync(new LogoutRequest(), CreateHeaders("Owner"),
                 DateTime.UtcNow.AddSeconds(30));
+            RpcException revoked = await Assert.ThrowsAsync<RpcException>(() =>
+                connection.ResponseStream.MoveNext(CancellationToken.None));
+            Assert.AreEqual(GrpcFailureCodes.CredentialRevoked,
+                revoked.Trailers.GetValue(GrpcFailureCodes.TrailerKey));
         }
-        await DisconnectAsync(connection);
+        else
+        {
+            await DisconnectAsync(connection);
+        }
 
+        IGameSessionRegistry games = host.Services.GetRequiredService<IGameSessionRegistry>();
+        using GameSessionConnection oldGame = games.Connect(CreateSessionGame());
         LoginResponse pending = await LoginAsync(host);
         LoginResponse confirmed = await VerifyAsync(host, pending.ChallengeToken,
             host.Email.Codes.Last());
 
         Assert.AreEqual(LoginResult.Success, confirmed.Result);
+        Assert.IsTrue(oldGame.IsRevoked);
+        Assert.IsFalse(games.IsCurrent(oldGame));
         using IServiceScope scope = host.Services.CreateScope();
         ISessionService sessions = scope.ServiceProvider.GetRequiredService<ISessionService>();
         Assert.IsNull(await sessions.ValidateSessionAsync("Owner", CancellationToken.None));
@@ -86,6 +132,12 @@ public sealed partial class AuthenticationGrpcServiceTests
         Assert.AreEqual(StatusCode.Unauthenticated, denied.StatusCode);
         using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> current =
             await ConnectAsync(host, confirmed.SessionToken);
+        using GameSessionConnection newGame = games.Connect(CreateSessionGame());
+        var logout = new Session.SessionClient(host.Channel);
+        await logout.LogoutAsync(new LogoutRequest(), CreateHeaders("Owner"),
+            DateTime.UtcNow.AddSeconds(30));
+        Assert.IsFalse(newGame.IsRevoked);
+        Assert.IsTrue(games.IsCurrent(newGame));
     }
 
     [TestMethod]
@@ -208,6 +260,16 @@ public sealed partial class AuthenticationGrpcServiceTests
             connection.Dispose();
             throw;
         }
+    }
+
+    private static GameSessionDefinition CreateSessionGame()
+    {
+        return new GameSessionDefinition
+        {
+            GameId = 1, CaptureGoal = 1, TurnTimeSeconds = 30,
+            Player = new GameSessionParticipant("user:1", "Owner", "Black"),
+            Opponent = new GameSessionParticipant("user:2", "Other", "White")
+        };
     }
 
     private static async Task DisconnectAsync(

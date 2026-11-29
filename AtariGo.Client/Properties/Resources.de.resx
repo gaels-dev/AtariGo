@@ -1062,4 +1062,7 @@
   <data name="GameBoard_Exit_Confirm" xml:space="preserve">
     <value>Aufgeben</value>
   </data>
+  <data name="Connection_Err_CredentialRevoked" xml:space="preserve">
+    <value>Deine Zugangsberechtigung wurde widerrufen. Melde dich erneut an.</value>
+  </data>
 </root>

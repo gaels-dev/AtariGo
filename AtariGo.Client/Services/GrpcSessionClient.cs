@@ -107,7 +107,7 @@ public sealed class GrpcSessionClient : ISessionClient
     {
         if (exception.StatusCode == StatusCode.Unauthenticated)
         {
-            callbacks.SessionExpired();
+            callbacks.SessionExpired(GrpcClientFailures.GetReason(exception));
             return false;
         }
 

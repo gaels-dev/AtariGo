@@ -178,7 +178,7 @@ public sealed class SessionConnectionRegistry : ISessionConnectionRegistry, IDis
             }
 
             _connections.TryRemove(connection.ConnectionInfo.UserId, out _);
-            connection.Stop();
+            connection.Revoke();
             NotifyFriends(connection, isOnline: false);
         }
     }

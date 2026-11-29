@@ -113,6 +113,10 @@ public sealed class LoginChallengeService
             ? new LoginOperationResult(LoginStatus.InvalidChallenge)
             : await CompleteAsync(context, command.Code, cancellationToken);
         await CommitAsync(context, transaction, cancellationToken);
+        if (result.Status == LoginStatus.Success)
+        {
+            await _attempts.DisconnectPreviousConnectionsAsync(result.UserId);
+        }
         return result;
     }
 

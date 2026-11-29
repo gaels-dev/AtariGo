@@ -15,6 +15,7 @@ using AtariGo.Contracts;
 using AtariGo.Server.Application.Authentication;
 using AtariGo.Server.Application.Credentials;
 using AtariGo.Server.Application.Email;
+using AtariGo.Server.Application.Games;
 using AtariGo.Server.Application.PasswordRecovery;
 using AtariGo.Server.Application.Sessions;
 using AtariGo.Server.Data;
@@ -36,7 +37,7 @@ public sealed class CredentialsGrpcServiceTests
     private const int DynamicPort = 0;
 
     [TestMethod]
-    public async Task ChangePassword_AuthenticatedRequest_ChangesHashAndPreservesSessionAsync()
+    public async Task ChangePassword_AuthenticatedRequest_ChangesHashAndRevokesSessionAsync()
     {
         await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
         await SeedAsync(database);
@@ -46,6 +47,12 @@ public sealed class CredentialsGrpcServiceTests
         await using AtariGoDbContext context = database.CreateContext();
         string otherHash = await context.Credentials.Where(credential => credential.UserId == 2)
             .Select(credential => credential.PasswordHash).SingleAsync();
+        IGameSessionRegistry games = app.Services.GetRequiredService<IGameSessionRegistry>();
+        using GameSessionConnection game = games.Connect(CreateSessionGame());
+        long sessionId = await context.Sessions.Select(session => session.SessionId).SingleAsync();
+        using SessionConnectionLease presence = app.Services
+            .GetRequiredService<ISessionConnectionRegistry>()
+            .Register(new SessionConnectionInfo(sessionId, 1, "Owner"))!;
         ChangePasswordResponse response = await SendAsync(client, CreateRequest(), "owner");
         using IServiceScope scope = app.Services.CreateScope();
         IAuthenticationService authentication = scope.ServiceProvider
@@ -69,7 +76,11 @@ public sealed class CredentialsGrpcServiceTests
         Assert.AreEqual(PasswordChangeStatus.Changed, response.Status);
         Assert.AreEqual(LoginStatus.InvalidCredentials, oldLogin.Status);
         Assert.AreEqual(LoginStatus.ChallengeRequired, newLogin.Status);
-        Assert.IsNotNull(session);
+        Assert.IsNull(session);
+        Assert.IsTrue(game.IsRevoked);
+        Assert.IsFalse(games.IsCurrent(game));
+        Assert.IsTrue(presence.IsRevoked);
+        Assert.IsTrue(presence.CancellationToken.IsCancellationRequested);
         Assert.IsNotNull(saved.PasswordChangedAt);
         Assert.AreNotEqual(NewPassword, saved.PasswordHash);
         Assert.AreEqual(otherHash, await context.Credentials
@@ -138,6 +149,8 @@ public sealed class CredentialsGrpcServiceTests
         User owner = await context.Users.AsNoTracking().SingleAsync(user => user.UserId == 1);
         string concurrentPassword = "ConcurrentSecret8";
         string concurrentHash = new PasswordHasher<User>().HashPassword(owner, concurrentPassword);
+        IGameSessionRegistry games = app.Services.GetRequiredService<IGameSessionRegistry>();
+        using GameSessionConnection game = games.Connect(CreateSessionGame());
         interceptor.BeforeUpdate = () => ReplaceHashAsync(database, concurrentHash);
         ChangePasswordResponse conflict = await SendAsync(client, CreateRequest(), "owner");
         interceptor.FailUpdate = true;
@@ -147,6 +160,10 @@ public sealed class CredentialsGrpcServiceTests
             () => SendAsync(client, request, "owner"));
         Assert.AreEqual(PasswordChangeStatus.CredentialChanged, conflict.Status);
         Assert.AreEqual(StatusCode.Unavailable, failure.StatusCode);
+        Assert.IsFalse(game.IsRevoked);
+        Assert.IsTrue(games.IsCurrent(game));
+        Assert.IsTrue(await context.Sessions.AsNoTracking().AllAsync(session =>
+            session.State == "Active"));
         Assert.AreEqual("The password change was not confirmed.", failure.Status.Detail);
         Credential saved = await context.Credentials.AsNoTracking().SingleAsync(
             credential => credential.UserId == 1);
@@ -162,8 +179,9 @@ public sealed class CredentialsGrpcServiceTests
         await using AtariGoDbContext context = database.CreateContext();
         string originalHash = await context.Credentials.Where(credential => credential.UserId == 1)
             .Select(credential => credential.PasswordHash).SingleAsync();
+        using ServiceProvider revocation = CreateRevocationServices();
         var service = new CredentialsService(context, new PasswordHasher<User>(),
-            TimeProvider.System);
+            TimeProvider.System, revocation.GetRequiredService<RecoverySessionRevoker>());
 
         foreach (int code in new[] { 0xD800, 0xDBFF, 0xDC00, 0xDFFF })
         {
@@ -200,7 +218,9 @@ public sealed class CredentialsGrpcServiceTests
         User owner = await context.Users.AsNoTracking().SingleAsync(user => user.UserId == 1);
         var hasher = new PasswordHasher<User>();
         await ReplaceHashAsync(database, hasher.HashPassword(owner, password));
-        var service = new CredentialsService(context, hasher, TimeProvider.System);
+        using ServiceProvider revocation = CreateRevocationServices();
+        var service = new CredentialsService(context, hasher, TimeProvider.System,
+            revocation.GetRequiredService<RecoverySessionRevoker>());
         var command = new ChangePasswordCommand
         {
             CurrentPassword = password,
@@ -216,6 +236,27 @@ public sealed class CredentialsGrpcServiceTests
         Assert.AreEqual(ChangePasswordResult.Changed, result);
         Assert.AreEqual(PasswordVerificationResult.Success,
             hasher.VerifyHashedPassword(owner, savedHash, NewPassword));
+    }
+
+    private static ServiceProvider CreateRevocationServices()
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<ISessionConnectionRegistry, SessionConnectionRegistry>();
+        services.AddSingleton<GameOperationGate>();
+        services.AddSingleton<IGameSessionRegistry, GameSessionRegistry>();
+        services.AddSingleton<RecoverySessionRevoker>();
+        return services.BuildServiceProvider();
+    }
+
+    private static GameSessionDefinition CreateSessionGame()
+    {
+        return new GameSessionDefinition
+        {
+            GameId = 1, CaptureGoal = 1, TurnTimeSeconds = 30,
+            Player = new GameSessionParticipant("user:1", "Owner", "Black"),
+            Opponent = new GameSessionParticipant("user:2", "Other", "White")
+        };
     }
 
     private static Task<ChangePasswordResponse> SendAsync(
@@ -259,6 +300,9 @@ public sealed class CredentialsGrpcServiceTests
         builder.Services.AddSingleton<ISessionTokenProvider, SessionTokenProvider>();
         builder.Services.AddSingleton<ISessionConnectionRegistry, SessionConnectionRegistry>();
         builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
+        builder.Services.AddSingleton<GameOperationGate>();
+        builder.Services.AddSingleton<IGameSessionRegistry, GameSessionRegistry>();
+        builder.Services.AddSingleton<RecoverySessionRevoker>();
         builder.Services.AddScoped<ICredentialsService, CredentialsService>();
         builder.Services.AddLoginVerification();
         builder.Services.AddSingleton<IEmailSender, RecordingEmailSender>();
