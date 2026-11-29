@@ -45,20 +45,19 @@ internal sealed class GameplayTestDatabase : IAsyncDisposable
     public static async Task<GameplayTestDatabase> CreateAsync(
         DbCommandInterceptor? interceptor = null)
     {
-        SqliteConnection connection = new SqliteConnection("Data Source=:memory:");
+        SqliteConnectionStringBuilder connectionString = new SqliteConnectionStringBuilder
+        {
+            DataSource = "AtariGoGameplay_" + Guid.NewGuid().ToString("N"),
+            Mode = SqliteOpenMode.Memory,
+            Cache = SqliteCacheMode.Shared,
+            Pooling = false
+        };
+        SqliteConnection connection = CreateConnection(connectionString.ToString());
         await connection.OpenAsync();
-        connection.CreateCollation("Latin1_General_100_CI_AI_SC",
-            StringComparer.OrdinalIgnoreCase.Compare);
-        connection.CreateFunction("sysutcdatetime", () => DateTime.UtcNow.ToString("O"));
         ServiceCollection services = new ServiceCollection();
         services.AddLogging();
-        DbContextOptionsBuilder<AtariGoDbContext> options =
-            new DbContextOptionsBuilder<AtariGoDbContext>().UseSqlite(connection);
-        if (interceptor is not null)
-        {
-            options.AddInterceptors(interceptor);
-        }
-        services.AddScoped<AtariGoDbContext>(_ => new GameplayTestDbContext(options.Options));
+        services.AddScoped<AtariGoDbContext>(
+            _ => CreateContext(connection.ConnectionString, interceptor));
         services.AddSingleton<ManualTimeProvider>();
         services.AddSingleton<TimeProvider>(
             provider => provider.GetRequiredService<ManualTimeProvider>());
@@ -133,15 +132,35 @@ internal sealed class GameplayTestDatabase : IAsyncDisposable
 
     public AtariGoDbContext CreateContext()
     {
-        DbContextOptions<AtariGoDbContext> options = new DbContextOptionsBuilder<AtariGoDbContext>()
-            .UseSqlite(_connection).Options;
-        return new GameplayTestDbContext(options);
+        return CreateContext(_connection.ConnectionString, null);
     }
 
     public async ValueTask DisposeAsync()
     {
         await Services.DisposeAsync();
         await _connection.DisposeAsync();
+    }
+
+    private static GameplayTestDbContext CreateContext(string connectionString,
+        DbCommandInterceptor? interceptor)
+    {
+        DbContextOptionsBuilder<AtariGoDbContext> options =
+            new DbContextOptionsBuilder<AtariGoDbContext>()
+                .UseSqlite(CreateConnection(connectionString), contextOwnsConnection: true);
+        if (interceptor is not null)
+        {
+            options.AddInterceptors(interceptor);
+        }
+        return new GameplayTestDbContext(options.Options);
+    }
+
+    private static SqliteConnection CreateConnection(string connectionString)
+    {
+        SqliteConnection connection = new SqliteConnection(connectionString);
+        connection.CreateCollation("Latin1_General_100_CI_AI_SC",
+            StringComparer.OrdinalIgnoreCase.Compare);
+        connection.CreateFunction("sysutcdatetime", () => DateTime.UtcNow.ToString("O"));
+        return connection;
     }
 
     private async Task SeedAsync()

@@ -73,8 +73,9 @@ internal sealed class GameplayGrpcTestHost : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        await _app.DisposeAsync();
-        await Database.DisposeAsync();
+        await using GameplayTestDatabase database = Database;
+        await using WebApplication app = _app;
+        await app.StopAsync();
     }
 
     private async Task AssignCredentialsAsync()
