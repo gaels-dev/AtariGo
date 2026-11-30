@@ -2,6 +2,7 @@ using Grpc.Core;
 
 using AtariGo.Contracts;
 using AtariGo.Server.Application.Leaderboard;
+using AtariGo.Server.Configuration;
 
 namespace AtariGo.Server.Services;
 
@@ -9,8 +10,13 @@ public sealed class LeaderboardGrpcService : Leaderboard.LeaderboardBase
 {
     private readonly ILeaderboardService _leaderboardService;
 
-    public LeaderboardGrpcService(ILeaderboardService leaderboardService)
+    private readonly ILogger<LeaderboardGrpcService> _logger;
+
+    public LeaderboardGrpcService(ILeaderboardService leaderboardService,
+        ILogger<LeaderboardGrpcService> logger)
     {
+        ArgumentNullException.ThrowIfNull(logger);
+        _logger = logger;
         ArgumentNullException.ThrowIfNull(leaderboardService);
         _leaderboardService = leaderboardService;
     }
@@ -37,11 +43,24 @@ public sealed class LeaderboardGrpcService : Leaderboard.LeaderboardBase
         GetTopPlayersRequest request,
         ServerCallContext context)
     {
-        IReadOnlyList<PlayerLeaderboardEntry> players =
-            await _leaderboardService.GetTopPlayersAsync(
-                request.Limit,
-                context.CancellationToken);
+        try
+        {
+            IReadOnlyList<PlayerLeaderboardEntry> players =
+                await _leaderboardService.GetTopPlayersAsync(
+                    request.Limit,
+                    context.CancellationToken);
 
-        return CreateResponse(players);
+            return CreateResponse(players);
+        }
+        catch (Exception exception)
+            when (DatabaseConnectionSettings.IsOperationFailure(exception))
+        {
+            DatabaseConnectionSettings.ReportOperationFailure(exception, _logger, context.Method);
+            throw new RpcException(new Status(StatusCode.Unavailable,
+                DatabaseConnectionSettings.OperationFailureMessage), new Metadata
+                {
+                    { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.ServerUnavailable }
+                });
+        }
     }
 }

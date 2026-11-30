@@ -1,4 +1,4 @@
-using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
 
 using Grpc.Core;
 
@@ -10,6 +10,7 @@ using SessionSnapshotModel = AtariGo.Server.Application.Games.GameSessionSnapsho
 using ProtoSessionSnapshot = AtariGo.Contracts.GameSessionSnapshot;
 using ProtoChatRejectionReason = AtariGo.Contracts.ChatMessageRejectionReason;
 using DomainChatRejectionReason = AtariGo.Server.Application.Games.ChatMessageRejectionReason;
+using AtariGo.Server.Configuration;
 
 namespace AtariGo.Server.Services;
 
@@ -59,8 +60,7 @@ public sealed class GameSessionGrpcService : GameSession.GameSessionBase
         }
         catch
         {
-            await _coordinator.DisconnectAsync(connection);
-            connection.Dispose();
+            await CloseConnectionAsync(connection, true);
             throw;
         }
     }
@@ -308,6 +308,12 @@ public sealed class GameSessionGrpcService : GameSession.GameSessionBase
         {
             _logger.LogDebug("The paired game RPC stopped after cancellation.");
         }
+        catch (Exception exception) when (completedTask.IsFaulted
+            && DatabaseConnectionSettings.IsOperationFailure(exception))
+        {
+            DatabaseConnectionSettings.ReportOperationFailure(exception, _logger,
+                "Process the paired game stream task");
+        }
         catch (Exception exception) when (completedTask.IsFaulted)
         {
             _logger.LogWarning("The paired game stream also failed with {ErrorType}.",
@@ -487,7 +493,8 @@ public sealed class GameSessionGrpcService : GameSession.GameSessionBase
         }
     }
 
-    private async Task CloseConnectionAsync(GameSessionConnection? connection)
+    private async Task CloseConnectionAsync(GameSessionConnection? connection,
+        bool suppressFailure)
     {
         if (connection is null)
         {
@@ -497,17 +504,15 @@ public sealed class GameSessionGrpcService : GameSession.GameSessionBase
         {
             await _coordinator.DisconnectAsync(connection);
         }
-        catch (Microsoft.EntityFrameworkCore.DbUpdateException exception)
+        catch (DbUpdateConcurrencyException) when (suppressFailure)
         {
-            _logger.LogError(exception,
-                "Game disconnect could not be persisted. GameId: {GameId}.",
-                connection.GameId);
+            _logger.LogWarning("Game disconnection had a concurrency conflict during cleanup.");
         }
-        catch (SqlException exception)
+        catch (Exception exception) when (suppressFailure
+            && DatabaseConnectionSettings.IsOperationFailure(exception))
         {
-            _logger.LogError(exception,
-                "Game disconnect could not access SQL. GameId: {GameId}.",
-                connection.GameId);
+            DatabaseConnectionSettings.ReportOperationFailure(exception, _logger,
+                $"Persist game disconnection; GameId: {connection.GameId}");
         }
         finally
         {
@@ -520,64 +525,70 @@ public sealed class GameSessionGrpcService : GameSession.GameSessionBase
         IServerStreamWriter<GameSessionServerEvent> responseStream,
         ServerCallContext context)
     {
-        GameSessionConnection? connection = null;
         try
         {
-            connection = await OpenConnectionAsync(requestStream, context);
-            GameSessionStreamContext streamContext = new GameSessionStreamContext(
-                requestStream,
-                responseStream,
-                context.CancellationToken);
-            await RunDuplexStreamAsync(streamContext, connection);
-            RequireActiveConnection(connection);
+            GameSessionConnection? connection = null;
+            bool completed = false;
+            try
+            {
+                connection = await OpenConnectionAsync(requestStream, context);
+                GameSessionStreamContext streamContext = new GameSessionStreamContext(
+                    requestStream,
+                    responseStream,
+                    context.CancellationToken);
+                await RunDuplexStreamAsync(streamContext, connection);
+                RequireActiveConnection(connection);
+                completed = true;
+            }
+            catch (Exception exception) when (connection?.IsRevoked == true
+                && exception is OperationCanceledException or IOException or RpcException)
+            {
+                _logger.LogInformation("Game access revoked. GameId: {GameId}.", connection.GameId);
+                throw SessionRequestAuthentication.CreateRevokedException();
+            }
+            catch (TimeoutException)
+            {
+                _logger.LogInformation("Game reconnection grace expired. GameId: {GameId}.",
+                    connection?.GameId);
+                throw new RpcException(new Status(StatusCode.FailedPrecondition,
+                    "The game reconnection period expired."));
+            }
+            catch (Exception exception)
+                when (IsClientCancellation(exception, context.CancellationToken))
+            {
+                LogClientCancellation(exception, connection?.GameId);
+            }
+            catch (IOException exception)
+            {
+                _logger.LogDebug(exception, "Game transport failed. GameId: {GameId}.",
+                    connection?.GameId);
+                _logger.LogWarning("Game transport failed with {ErrorType}. GameId: {GameId}",
+                    exception.GetType().Name, connection?.GameId);
+                throw new RpcException(new Status(StatusCode.Unavailable,
+                    "The game connection was interrupted. Reconnect to recover its result."));
+            }
+            finally
+            {
+                await CloseConnectionAsync(connection, !completed);
+            }
         }
-        catch (Exception exception) when (connection?.IsRevoked == true
-            && exception is OperationCanceledException or IOException or RpcException)
+        catch (DbUpdateConcurrencyException)
         {
-            _logger.LogInformation("Game access revoked. GameId: {GameId}.", connection.GameId);
-            throw SessionRequestAuthentication.CreateRevokedException();
-        }
-        catch (TimeoutException)
-        {
-            _logger.LogInformation("Game reconnection grace expired. GameId: {GameId}.",
-                connection?.GameId);
-            throw new RpcException(new Status(StatusCode.FailedPrecondition,
-                "The game reconnection period expired."));
+            _logger.LogWarning("Game persistence had a concurrency conflict. "
+                + "Operation: {Operation}.",
+                context.Method);
+            throw new RpcException(new Status(StatusCode.Aborted,
+                "The game data changed during the operation."));
         }
         catch (Exception exception)
-            when (IsClientCancellation(exception, context.CancellationToken))
+            when (DatabaseConnectionSettings.IsOperationFailure(exception))
         {
-            LogClientCancellation(exception, connection?.GameId);
-        }
-        catch (IOException exception)
-        {
-            _logger.LogDebug(exception, "Game transport failed. GameId: {GameId}.",
-                connection?.GameId);
-            _logger.LogWarning("Game transport failed with {ErrorType}. GameId: {GameId}",
-                exception.GetType().Name, connection?.GameId);
+            DatabaseConnectionSettings.ReportOperationFailure(exception, _logger, context.Method);
             throw new RpcException(new Status(StatusCode.Unavailable,
-                "The game connection was interrupted. Reconnect to recover its result."));
-        }
-        catch (Microsoft.EntityFrameworkCore.DbUpdateException exception)
-        {
-            _logger.LogError(exception, "Game persistence failed. GameId: {GameId}",
-                connection?.GameId);
-            throw new RpcException(new Status(StatusCode.Unavailable,
-                "The game action could not be confirmed. Reconnect to recover its result."));
-        }
-        catch (SqlException exception)
-        {
-            _logger.LogError(
-                exception,
-                "Database access failed while connecting to game {GameId}.",
-                connection?.GameId);
-            throw new RpcException(new Status(
-                StatusCode.Unavailable,
-                "The game session is temporarily unavailable."));
-        }
-        finally
-        {
-            await CloseConnectionAsync(connection);
+                DatabaseConnectionSettings.OperationFailureMessage), new Metadata
+                {
+                    { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.ServerUnavailable }
+                });
         }
     }
 }

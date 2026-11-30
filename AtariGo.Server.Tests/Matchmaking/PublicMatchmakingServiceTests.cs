@@ -133,10 +133,12 @@ public sealed class PublicMatchmakingServiceTests
         _lifecycle.Completion.SetException(new InvalidOperationException("Creation failed."));
         InvalidOperationException failure = await Assert.ThrowsAsync<InvalidOperationException>(
             () => blackReading.WaitAsync(completionTimeout));
-        bool receivedGame = await whiteReading.WaitAsync(completionTimeout);
+        InvalidOperationException opponentFailure =
+            await Assert.ThrowsAsync<InvalidOperationException>(
+                () => whiteReading.WaitAsync(completionTimeout));
         // Assert
         Assert.AreEqual("Creation failed.", failure.Message);
-        Assert.IsFalse(receivedGame);
+        Assert.AreSame(failure, opponentFailure);
         Assert.AreEqual(1, _lifecycle.CreationCount);
         Assert.IsNotNull(Join("Black"));
         Assert.IsNotNull(Join("White"));

@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -7,10 +8,12 @@ using Grpc.Net.Client;
 using AtariGo.Contracts;
 using AtariGo.Server.Application.Games;
 using AtariGo.Server.Application.Matchmaking;
+using AtariGo.Server.Configuration;
 using AtariGo.Server.Data;
 using AtariGo.Server.Data.Entities;
 using AtariGo.Server.Services;
 using AtariGo.Server.Tests.Rooms;
+
 using GameSessionSnapshot = AtariGo.Contracts.GameSessionSnapshot;
 using ProtoChatRejectionReason = AtariGo.Contracts.ChatMessageRejectionReason;
 
@@ -20,6 +23,71 @@ namespace AtariGo.Server.Tests.Games;
 [TestCategory("Integration")]
 public sealed class GameSessionGrpcServiceTests
 {
+    [TestMethod]
+    [DataRow(false, StatusCode.Unavailable)]
+    [DataRow(true, StatusCode.Aborted)]
+    public async Task Connect_StorageFailure_ReturnsControlledStatusAsync(
+        bool concurrency, StatusCode expectedStatus)
+    {
+        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
+        using AtariGoDbContext context = database.CreateContext();
+        var identities = new GuestIdentityRegistry(TimeProvider.System, database.Registry);
+        IssuedGuestIdentity identity = identities.Create("Black");
+        await AssignGuestAsync(context, identity);
+        GameSessionGrpcService service = CreateService(context, database, identities);
+        var call = new GameSessionTestCallContext(identity.Credential);
+        Exception databaseFailure = concurrency
+            ? new DbUpdateConcurrencyException("PRIVATE_STORAGE_VALUE")
+            : new DbUpdateException("PRIVATE_STORAGE_VALUE");
+        var transport = new FailingGameSessionTransport(database.GameId, databaseFailure);
+        RpcException failure = await Assert.ThrowsAsync<RpcException>(
+            () => service.Connect(transport, transport, call));
+        Assert.AreEqual(expectedStatus, failure.StatusCode);
+        Assert.IsFalse(failure.Status.Detail.Contains("PRIVATE_", StringComparison.Ordinal));
+        if (!concurrency)
+        {
+            Assert.AreEqual(GrpcFailureCodes.ServerUnavailable,
+                failure.Trailers.GetValue(GrpcFailureCodes.TrailerKey));
+        }
+    }
+
+    [TestMethod]
+    public async Task Connect_MoveWriteFails_ReturnsSafeFailureWithoutSavingMoveAsync()
+    {
+        using var logs = new GameStreamLogProvider();
+        await using GameplayGrpcTestHost host = await GameplayGrpcTestHost.StartAsync(logs);
+        using GrpcChannel channel = GrpcChannel.ForAddress(host.Address);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var client = new GameSession.GameSessionClient(channel);
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> black =
+            client.Connect(Options(host.BlackIdentity.Credential, timeout.Token));
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> white =
+            client.Connect(Options(host.WhiteIdentity.Credential, timeout.Token));
+        await black.RequestStream.WriteAsync(Join(host.Database.GameId));
+        await white.RequestStream.WriteAsync(Join(host.Database.GameId));
+        GameSessionSnapshot start = await ReadSnapshotAsync(black.ResponseStream, "InProgress",
+            timeout.Token);
+        await ReadSnapshotAsync(white.ResponseStream, "InProgress", timeout.Token);
+        await using AtariGoDbContext context = host.Database.CreateContext();
+        await context.Database.ExecuteSqlRawAsync("""
+            CREATE TRIGGER RejectMove BEFORE INSERT ON Moves BEGIN
+                SELECT RAISE(ABORT, 'PRIVATE_MOVE_VALUE');
+            END;
+            """);
+        await SendMoveAsync(black, start.Version, (0, 1));
+        RpcException failure = await Assert.ThrowsAsync<RpcException>(
+            () => ReadToEndAsync(black.ResponseStream, timeout.Token));
+        Assert.AreEqual(StatusCode.Unavailable, failure.StatusCode);
+        Assert.AreEqual(GrpcFailureCodes.ServerUnavailable,
+            failure.Trailers.GetValue(GrpcFailureCodes.TrailerKey));
+        Assert.AreEqual(DatabaseConnectionSettings.OperationFailureMessage, failure.Status.Detail);
+        Assert.AreEqual(0, await context.Moves.CountAsync());
+        Assert.IsTrue(logs.Entries.Any(entry => entry.Message.Contains(
+            "Database operation failed", StringComparison.Ordinal)));
+        Assert.IsFalse(logs.Entries.Any(entry => entry.Message.Contains(
+            "PRIVATE_MOVE_VALUE", StringComparison.Ordinal)));
+    }
+
     [TestMethod]
     public async Task Connect_RevokedGuest_ClosesStreamAndRejectsFurtherMovesAsync()
     {

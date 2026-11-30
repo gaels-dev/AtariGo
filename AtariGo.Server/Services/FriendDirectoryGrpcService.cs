@@ -1,11 +1,10 @@
-using System.Data.Common;
-
 using Microsoft.EntityFrameworkCore;
 
 using Grpc.Core;
 
 using AtariGo.Contracts;
 using AtariGo.Server.Application.Friends;
+using AtariGo.Server.Configuration;
 
 namespace AtariGo.Server.Services;
 
@@ -85,17 +84,6 @@ public sealed class FriendDirectoryGrpcService : FriendDirectory.FriendDirectory
             "The session is invalid or expired."));
     }
 
-    private static StatusCode GetDatabaseFailureStatus(DbException? databaseFailure)
-    {
-        StatusCode status = StatusCode.Internal;
-        if (databaseFailure is not null && databaseFailure.IsTransient)
-        {
-            status = StatusCode.Unavailable;
-        }
-
-        return status;
-    }
-
     private async Task<TResult> ExecuteFriendOperationAsync<TResult>(
         string operationName,
         Func<Task<TResult>> operation)
@@ -105,40 +93,25 @@ public sealed class FriendDirectoryGrpcService : FriendDirectory.FriendDirectory
         {
             result = await operation();
         }
-        catch (DbUpdateConcurrencyException exception)
+        catch (DbUpdateConcurrencyException)
         {
-            throw CreatePersistenceFailure(operationName, StatusCode.Aborted,
-                exception.GetType().Name);
+            _logger.LogWarning("Friend operation {Operation} had a concurrency conflict.",
+                operationName);
+            throw new RpcException(new Status(StatusCode.Aborted,
+                "The friend data changed during the operation."));
         }
-        catch (DbUpdateException exception)
+        catch (Exception exception)
+            when (DatabaseConnectionSettings.IsOperationFailure(exception))
         {
-            throw CreatePersistenceFailure(operationName,
-                GetDatabaseFailureStatus(exception.InnerException as DbException),
-                exception.GetType().Name);
-        }
-        catch (DbException exception)
-        {
-            throw CreatePersistenceFailure(operationName, GetDatabaseFailureStatus(exception),
-                exception.GetType().Name);
+            DatabaseConnectionSettings.ReportOperationFailure(exception, _logger, operationName);
+            throw new RpcException(new Status(StatusCode.Unavailable,
+                DatabaseConnectionSettings.OperationFailureMessage), new Metadata
+                {
+                    { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.ServerUnavailable }
+                });
         }
 
         return result;
-    }
-
-    private RpcException CreatePersistenceFailure(
-        string operationName,
-        StatusCode status,
-        string errorType)
-    {
-        _logger.LogError("Friend operation {Operation} failed with {ErrorType}: {Status}.",
-            operationName, errorType, status);
-        string message = "The friend operation could not be completed or confirmed.";
-        if (status == StatusCode.Aborted)
-        {
-            message = "The friend data changed during the operation.";
-        }
-
-        return new RpcException(new Status(status, message));
     }
 
     public override async Task<SearchUsersResponse> SearchUsers(

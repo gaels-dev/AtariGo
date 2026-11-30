@@ -122,18 +122,20 @@ public sealed class RegistrationService : IRegistrationService
         }
         catch (DbUpdateException exception)
         {
-            _logger.LogWarning("Could not register account: {ErrorType}.",
-                exception.GetType().Name);
             _dbContext.ChangeTracker.Clear();
             if (exception.InnerException is SqlException
                 { Number: DuplicateKeyError or UniqueConstraintError })
             {
+                _logger.LogInformation("Account registration found a concurrent duplicate.");
                 return await FindExistingAccountStatusAsync(
                     user.UserName, user.Email, cancellationToken) ?? RegistrationStatus.Error;
             }
-            return exception.InnerException is SqlException { Number: CheckConstraintError } sql
-                && sql.Message.Contains("CK_Users_UserName_NotGuest", StringComparison.Ordinal)
-                ? RegistrationStatus.ReservedUserName : RegistrationStatus.Error;
+            if (exception.InnerException is SqlException { Number: CheckConstraintError } sql
+                && sql.Message.Contains("CK_Users_UserName_NotGuest", StringComparison.Ordinal))
+            {
+                return RegistrationStatus.ReservedUserName;
+            }
+            throw;
         }
     }
 }

@@ -1,9 +1,12 @@
+using Microsoft.EntityFrameworkCore;
+
 using Grpc.Core;
 
 using AtariGo.Server.Concurrency;
 using AtariGo.Contracts;
 using AtariGo.Server.Application.Sessions;
 using AtariGo.Server.Application.Social;
+using AtariGo.Server.Configuration;
 
 namespace AtariGo.Server.Services;
 
@@ -185,7 +188,7 @@ public sealed class SessionGrpcService : Session.SessionBase
     }
 
     private async Task RemoveConnectionAsync(
-        SessionConnectionLease connection)
+        SessionConnectionLease connection, bool suppressFailure)
     {
         try
         {
@@ -196,6 +199,16 @@ public sealed class SessionGrpcService : Session.SessionBase
                     connection.ConnectionInfo.SessionId,
                     CancellationToken.None);
             }
+        }
+        catch (DbUpdateConcurrencyException) when (suppressFailure)
+        {
+            _logger.LogWarning("Real-time connection cleanup had a concurrency conflict.");
+        }
+        catch (Exception exception) when (suppressFailure
+            && DatabaseConnectionSettings.IsOperationFailure(exception))
+        {
+            DatabaseConnectionSettings.ReportOperationFailure(exception, _logger,
+                $"Close real-time connection; SessionId: {connection.ConnectionInfo.SessionId}");
         }
         finally
         {
@@ -219,34 +232,55 @@ public sealed class SessionGrpcService : Session.SessionBase
         IServerStreamWriter<SessionServerEvent> responseStream,
         ServerCallContext context)
     {
-        string sessionToken = SessionRequestAuthentication.GetSessionToken(context);
-        await RequireClientConnectionAsync(requestStream, context.CancellationToken);
-        SessionConnectionLease connection = await OpenConnectionAsync(
-            sessionToken, context.CancellationToken);
         try
         {
-            await SendPresenceSnapshotAsync(
-                connection.ConnectionInfo,
-                responseStream);
-            await RunDuplexStreamAsync(
-                new SessionDuplexStreams(requestStream, responseStream),
-                connection,
-                context.CancellationToken);
-            if (connection.IsRevoked)
+            string sessionToken = SessionRequestAuthentication.GetSessionToken(context);
+            await RequireClientConnectionAsync(requestStream, context.CancellationToken);
+            SessionConnectionLease connection = await OpenConnectionAsync(
+                sessionToken, context.CancellationToken);
+            bool completed = false;
+            try
             {
+                await SendPresenceSnapshotAsync(
+                    connection.ConnectionInfo,
+                    responseStream);
+                await RunDuplexStreamAsync(
+                    new SessionDuplexStreams(requestStream, responseStream),
+                    connection,
+                    context.CancellationToken);
+                if (connection.IsRevoked)
+                {
+                    throw SessionRequestAuthentication.CreateRevokedException();
+                }
+                completed = true;
+            }
+            catch (Exception exception) when (connection.IsRevoked
+                && exception is OperationCanceledException or IOException or RpcException)
+            {
+                _logger.LogInformation("Real-time access revoked. UserId: {UserId}.",
+                    connection.ConnectionInfo.UserId);
                 throw SessionRequestAuthentication.CreateRevokedException();
             }
+            finally
+            {
+                await RemoveConnectionAsync(connection, !completed);
+            }
         }
-        catch (Exception exception) when (connection.IsRevoked
-            && exception is OperationCanceledException or IOException or RpcException)
+        catch (DbUpdateConcurrencyException)
         {
-            _logger.LogInformation("Real-time access revoked. UserId: {UserId}.",
-                connection.ConnectionInfo.UserId);
-            throw SessionRequestAuthentication.CreateRevokedException();
+            _logger.LogWarning("Real-time session persistence had a concurrency conflict.");
+            throw new RpcException(new Status(StatusCode.Aborted,
+                "The session data changed during the operation."));
         }
-        finally
+        catch (Exception exception)
+            when (DatabaseConnectionSettings.IsOperationFailure(exception))
         {
-            await RemoveConnectionAsync(connection);
+            DatabaseConnectionSettings.ReportOperationFailure(exception, _logger, context.Method);
+            throw new RpcException(new Status(StatusCode.Unavailable,
+                DatabaseConnectionSettings.OperationFailureMessage), new Metadata
+                {
+                    { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.ServerUnavailable }
+                });
         }
     }
 
@@ -254,9 +288,22 @@ public sealed class SessionGrpcService : Session.SessionBase
         LogoutRequest request,
         ServerCallContext context)
     {
-        await _sessionService.LogoutAsync(
-            SessionRequestAuthentication.GetSessionToken(context),
-            context.CancellationToken);
-        return new LogoutResponse();
+        try
+        {
+            await _sessionService.LogoutAsync(
+                SessionRequestAuthentication.GetSessionToken(context),
+                context.CancellationToken);
+            return new LogoutResponse();
+        }
+        catch (Exception exception)
+            when (DatabaseConnectionSettings.IsOperationFailure(exception))
+        {
+            DatabaseConnectionSettings.ReportOperationFailure(exception, _logger, context.Method);
+            throw new RpcException(new Status(StatusCode.Unavailable,
+                DatabaseConnectionSettings.OperationFailureMessage), new Metadata
+                {
+                    { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.ServerUnavailable }
+                });
+        }
     }
 }

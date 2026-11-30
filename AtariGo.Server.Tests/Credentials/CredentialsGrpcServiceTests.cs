@@ -18,6 +18,7 @@ using AtariGo.Server.Application.Email;
 using AtariGo.Server.Application.Games;
 using AtariGo.Server.Application.PasswordRecovery;
 using AtariGo.Server.Application.Sessions;
+using AtariGo.Server.Configuration;
 using AtariGo.Server.Data;
 using AtariGo.Server.Data.Entities;
 using AtariGo.Server.Security;
@@ -164,7 +165,9 @@ public sealed class CredentialsGrpcServiceTests
         Assert.IsTrue(games.IsCurrent(game));
         Assert.IsTrue(await context.Sessions.AsNoTracking().AllAsync(session =>
             session.State == "Active"));
-        Assert.AreEqual("The password change was not confirmed.", failure.Status.Detail);
+        Assert.AreEqual(DatabaseConnectionSettings.OperationFailureMessage, failure.Status.Detail);
+        Assert.AreEqual(GrpcFailureCodes.ServerUnavailable,
+            failure.Trailers.GetValue(GrpcFailureCodes.TrailerKey));
         Credential saved = await context.Credentials.AsNoTracking().SingleAsync(
             credential => credential.UserId == 1);
         Assert.AreEqual(concurrentHash, saved.PasswordHash);

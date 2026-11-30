@@ -1,3 +1,6 @@
+using System.Data.Common;
+using System.Text.RegularExpressions;
+
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -12,6 +15,8 @@ namespace AtariGo.Server.Configuration
     {
         public const string ConnectionName = "AtariGoConnection";
         public const string PermissionDeniedFailure = "database-permission-denied";
+        public const string OperationFailureMessage =
+            "The server cannot complete this operation. Try again later.";
         private const string TableContextKey = "AtariGo.DatabaseTable";
         private const int LoginRejectedError = 18456;
         private const int DatabaseOpenError = 4060;
@@ -21,6 +26,19 @@ namespace AtariGo.Server.Configuration
         private const int ColumnPermissionDeniedError = 230;
         private const int MissingTableError = 208;
         private const int MissingColumnError = 207;
+        private const int ConnectionUnavailableError = 0;
+        private const int ConnectionClosedError = 20;
+        private const int ServerNotFoundError = 53;
+        private const int ConnectionLostError = 64;
+        private const int ConnectionUninitializedError = 233;
+        private const int ConnectionResetError = 10054;
+        private const int ConnectionTimeoutError = 10060;
+        private const int HostNotFoundError = 11001;
+        private const int DeadlockError = 1205;
+        private const int ConstraintViolationError = 547;
+        private const int DuplicateKeyError = 2601;
+        private const int UniqueConstraintError = 2627;
+        private const int OutputWithTriggerError = 334;
 
         public static async Task<string?> CheckDatabaseAsync(
             AtariGoDbContext context, CancellationToken cancellationToken, ILogger? logger = null)
@@ -101,6 +119,32 @@ namespace AtariGo.Server.Configuration
             return isValid;
         }
 
+        public static bool IsOperationFailure(Exception exception)
+        {
+            return exception is not DbUpdateConcurrencyException
+                && (exception is DbUpdateException || FindDatabaseException(exception) is not null);
+        }
+
+        public static void ReportOperationFailure(Exception exception, ILogger logger,
+            string operation)
+        {
+            ArgumentNullException.ThrowIfNull(exception);
+            ArgumentNullException.ThrowIfNull(logger);
+            ArgumentException.ThrowIfNullOrWhiteSpace(operation);
+            DbException? database = FindDatabaseException(exception);
+            SqlException? sql = database as SqlException;
+            logger.LogError("Database operation failed. Operation: {Operation}. Cause: {Cause} "
+                + "Object or column: {ObjectName}. "
+                + "SQL error: {SqlNumber}; state: {SqlState}; severity: {SqlSeverity}; "
+                + "procedure: {SqlProcedure}; line: {SqlLine}; database error: {DatabaseError}. "
+                + "Error type: {ErrorType}; inner type: {InnerType}. Stack trace: {StackTrace}",
+                operation, GetOperationFailureDescription(sql?.Number), GetFailedObject(sql),
+                sql?.Number, sql?.State,
+                sql?.Class, sql?.Procedure, sql?.LineNumber, database?.ErrorCode,
+                exception.GetType().Name, exception.InnerException?.GetType().Name,
+                exception.StackTrace);
+        }
+
         public static string GetConnectionString(IConfiguration configuration)
         {
             ArgumentNullException.ThrowIfNull(configuration);
@@ -145,6 +189,62 @@ namespace AtariGo.Server.Configuration
                         + "Check SQL Server availability and load, then restart the server.",
                 _ => "A database operation failed. Review the operation and technical error below, "
                     + "correct the problem and restart the server."
+            };
+        }
+
+        private static string GetFailedObject(SqlException? exception)
+        {
+            if (exception?.Number is not (MissingTableError or MissingColumnError
+                or PermissionDeniedError or ColumnPermissionDeniedError))
+            {
+                return "not identified";
+            }
+            Match name = Regex.Match(exception.Message, @"'([A-Za-z_][A-Za-z0-9_.]{0,255})'");
+            return name.Success ? name.Groups[1].Value : "not identified";
+        }
+
+        private static DbException? FindDatabaseException(Exception exception)
+        {
+            Exception? current = exception;
+            while (current is not null)
+            {
+                if (current is DbException database)
+                {
+                    return database;
+                }
+                current = current.InnerException;
+            }
+            return null;
+        }
+
+        private static string GetOperationFailureDescription(int? number)
+        {
+            return number switch
+            {
+                PermissionDeniedError or ColumnPermissionDeniedError =>
+                    "The application account lacks a required database permission. "
+                        + "Review the application account permissions.",
+                MissingTableError or MissingColumnError =>
+                    "A required table or column is missing. Review the project database schema.",
+                LoginRejectedError => "SQL Server rejected the login. "
+                    + "Review the private login settings.",
+                DatabaseOpenError => "The configured database could not be opened. "
+                    + "Check its name, availability and login access.",
+                SqlTimeoutError => "The SQL operation exceeded its time limit. "
+                    + "Check SQL Server availability, load and blocking.",
+                ConnectionUnavailableError or ConnectionClosedError or ServerNotFoundError
+                    or ConnectionLostError or ConnectionUninitializedError or ConnectionResetError
+                    or ConnectionTimeoutError or HostNotFoundError =>
+                    "The SQL Server connection failed. Check server and network availability.",
+                DeadlockError => "SQL Server cancelled the transaction after a deadlock. "
+                    + "Review concurrent database operations.",
+                OutputWithTriggerError => "SQL Server rejected OUTPUT on a table with triggers. "
+                    + "Review the table triggers and EF Core mapping.",
+                ConstraintViolationError or DuplicateKeyError or UniqueConstraintError =>
+                    "A database constraint rejected the write. "
+                    + "Review the operation and schema constraints; submitted values are omitted.",
+                _ => "A database read or write failed. Review the operation and technical fields; "
+                    + "the result must not be reported as successful."
             };
         }
 

@@ -1,10 +1,9 @@
-using System.Data.Common;
-
 using Grpc.Core;
 
 using AtariGo.Contracts;
 using AtariGo.Server.Application.GameHistory;
 using AtariGo.Server.Application.Sessions;
+using AtariGo.Server.Configuration;
 
 namespace AtariGo.Server.Services;
 
@@ -73,17 +72,26 @@ public sealed class GameHistoryGrpcService : GameHistory.GameHistoryBase
         {
             return await ReadHistoryAsync(context);
         }
-        catch (OperationCanceledException) when (context.CancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException)
+            when (context.CancellationToken.IsCancellationRequested)
         {
-            throw new RpcException(new Status(StatusCode.Cancelled, "The query was cancelled."));
-        }
-        catch (DbException exception)
-        {
-            throw CreateFailure(exception, StatusCode.Unavailable);
+            throw new RpcException(new Status(StatusCode.Cancelled,
+                    "The query was cancelled."));
         }
         catch (InvalidOperationException exception)
+            when (!DatabaseConnectionSettings.IsOperationFailure(exception))
         {
             throw CreateFailure(exception, StatusCode.Internal);
+        }
+        catch (Exception exception)
+            when (DatabaseConnectionSettings.IsOperationFailure(exception))
+        {
+            DatabaseConnectionSettings.ReportOperationFailure(exception, _logger, context.Method);
+            throw new RpcException(new Status(StatusCode.Unavailable,
+                DatabaseConnectionSettings.OperationFailureMessage), new Metadata
+                {
+                    { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.ServerUnavailable }
+                });
         }
     }
 }

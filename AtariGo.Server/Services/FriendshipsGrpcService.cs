@@ -1,11 +1,10 @@
-using System.Data.Common;
-
 using Microsoft.EntityFrameworkCore;
 
 using Grpc.Core;
 
 using AtariGo.Contracts;
 using AtariGo.Server.Application.Friendships;
+using AtariGo.Server.Configuration;
 
 namespace AtariGo.Server.Services;
 
@@ -22,30 +21,6 @@ public sealed class FriendshipsGrpcService : Friendships.FriendshipsBase
         ArgumentNullException.ThrowIfNull(logger);
         _friendships = friendships;
         _logger = logger;
-    }
-
-    private static StatusCode GetDatabaseFailureStatus(DbException? databaseFailure)
-    {
-        StatusCode status = StatusCode.Internal;
-        if (databaseFailure is not null && databaseFailure.IsTransient)
-        {
-            status = StatusCode.Unavailable;
-        }
-
-        return status;
-    }
-
-    private RpcException CreatePersistenceFailure(StatusCode status, string errorType)
-    {
-        _logger.LogError("Friendship removal failed with {ErrorType}: {Status}.",
-            errorType, status);
-        string message = "The friendship removal could not be completed or confirmed.";
-        if (status == StatusCode.Aborted)
-        {
-            message = "The friendship data changed during the operation.";
-        }
-
-        return new RpcException(new Status(status, message));
     }
 
     public override async Task<RemoveFriendshipResponse> RemoveFriendship(
@@ -65,22 +40,22 @@ public sealed class FriendshipsGrpcService : Friendships.FriendshipsBase
             throw new RpcException(new Status(
                 StatusCode.InvalidArgument, "Invalid friend identifier."));
         }
-        catch (DbUpdateConcurrencyException exception)
+        catch (DbUpdateConcurrencyException)
         {
-            throw CreatePersistenceFailure(StatusCode.Aborted, exception.GetType().Name);
+            _logger.LogWarning("Friendship removal had a concurrency conflict.");
+            throw new RpcException(new Status(StatusCode.Aborted,
+                "The friendship data changed during the operation."));
         }
-        catch (DbUpdateException exception)
+        catch (Exception exception)
+            when (DatabaseConnectionSettings.IsOperationFailure(exception))
         {
-            throw CreatePersistenceFailure(
-                GetDatabaseFailureStatus(exception.InnerException as DbException),
-                exception.GetType().Name);
+            DatabaseConnectionSettings.ReportOperationFailure(exception, _logger, context.Method);
+            throw new RpcException(new Status(StatusCode.Unavailable,
+                DatabaseConnectionSettings.OperationFailureMessage), new Metadata
+                {
+                    { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.ServerUnavailable }
+                });
         }
-        catch (DbException exception)
-        {
-            throw CreatePersistenceFailure(
-                GetDatabaseFailureStatus(exception), exception.GetType().Name);
-        }
-
         if (result is null)
         {
             throw SessionRequestAuthentication.CreateUnauthenticatedException();

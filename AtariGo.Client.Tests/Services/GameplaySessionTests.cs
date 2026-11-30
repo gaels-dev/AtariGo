@@ -13,6 +13,24 @@ namespace AtariGo.Client.Tests.Services;
 public sealed class GameplaySessionTests
 {
     [TestMethod]
+    public async Task SubmitMoveAsync_DatabaseFailure_DoesNotReconnectOrReplayPendingMoveAsync()
+    {
+        var first = new StubGameSessionStream();
+        var second = new StubGameSessionStream();
+        await using var context = new GameplaySessionTestContext(first, second);
+        await context.StartAsync();
+        await context.Session.SubmitMoveAsync(0, 1, CancellationToken.None);
+        first.Fail(new RpcException(new Status(StatusCode.Unavailable, "PRIVATE_SQL_DETAIL"),
+            new Metadata { { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.ServerUnavailable } }));
+        await GameplaySessionTestContext.WaitUntilAsync(() => context.Updates.Any(update =>
+            update.State == GameplayConnectionState.Closed));
+        Assert.AreEqual(1, context.Client.ConnectCount);
+        Assert.AreEqual(1, first.Sent.Count);
+        Assert.IsTrue(second.Sent.IsEmpty);
+        Assert.AreEqual(ClientFailureReason.ServerUnavailable, context.Updates.Last().Failure);
+    }
+
+    [TestMethod]
     public async Task SubmitMoveAsync_BeforeInitialSnapshot_DoesNotQueueOrReplayAttemptsAsync()
     {
         // Arrange
@@ -248,14 +266,18 @@ public sealed class GameplaySessionTests
     [DataRow(StatusCode.InvalidArgument, ClientFailureReason.InvalidRequest, false)]
     [DataRow(StatusCode.AlreadyExists, ClientFailureReason.ConnectionReplaced, false)]
     [DataRow(StatusCode.Unauthenticated, ClientFailureReason.CredentialRevoked, true)]
+    [DataRow(StatusCode.Unavailable, ClientFailureReason.ServerUnavailable, true)]
+    [DataRow(StatusCode.FailedPrecondition, ClientFailureReason.ServerUnavailable, true)]
     public async Task RunAsync_PermanentFailure_ReportsApplicationReasonAndStopsRetryingAsync(
-        StatusCode statusCode, ClientFailureReason expected, bool revoked)
+        StatusCode statusCode, ClientFailureReason expected, bool codedFailure)
     {
         // Arrange
         var trailers = new Metadata();
-        if (revoked)
+        if (codedFailure)
         {
-            trailers.Add(GrpcFailureCodes.TrailerKey, GrpcFailureCodes.CredentialRevoked);
+            trailers.Add(GrpcFailureCodes.TrailerKey,
+                expected == ClientFailureReason.CredentialRevoked
+                    ? GrpcFailureCodes.CredentialRevoked : GrpcFailureCodes.ServerUnavailable);
         }
         StubGameSessionClient client = new StubGameSessionClient
         {

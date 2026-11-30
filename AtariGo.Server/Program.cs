@@ -4,6 +4,7 @@ using System.Security.Cryptography.X509Certificates;
 
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 
 using Grpc.AspNetCore.Server;
 using Grpc.Core;
@@ -51,7 +52,12 @@ string? connectionString = builder.Configuration.GetConnectionString(
 string? databaseFailure = GrpcFailureCodes.DatabaseUnavailable;
 
 builder.Services.AddDbContext<AtariGoDbContext>(options =>
-    options.UseSqlServer(connectionString));
+{
+    options.UseSqlServer(connectionString);
+    options.ConfigureWarnings(warnings => warnings.Ignore(CoreEventId.SaveChangesFailed,
+        CoreEventId.QueryIterationFailed, RelationalEventId.CommandError,
+        RelationalEventId.ConnectionError, RelationalEventId.TransactionError));
+});
 builder.Services.AddSingleton(TimeProvider.System);
 
 builder.Services.AddLoginVerification();
@@ -154,7 +160,7 @@ app.Use(async (HttpContext context, RequestDelegate next) =>
         context.Response.Headers["grpc-status"] = ((int)StatusCode.FailedPrecondition)
             .ToString(CultureInfo.InvariantCulture);
         context.Response.Headers["grpc-message"] = Uri.EscapeDataString(
-            "The server cannot complete this operation. Try again later.");
+            DatabaseConnectionSettings.OperationFailureMessage);
         context.Response.Headers[GrpcFailureCodes.TrailerKey] = GrpcFailureCodes.ServerUnavailable;
         return;
     }

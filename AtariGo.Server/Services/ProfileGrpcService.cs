@@ -1,12 +1,9 @@
-using System.Data.Common;
-
-using Microsoft.EntityFrameworkCore;
-
 using Grpc.Core;
 
 using AtariGo.Contracts;
 using AtariGo.Server.Application.Profile;
 using AtariGo.Server.Application.Sessions;
+using AtariGo.Server.Configuration;
 
 namespace AtariGo.Server.Services;
 
@@ -41,13 +38,6 @@ public sealed class ProfileGrpcService : Profile.ProfileBase
             throw SessionRequestAuthentication.CreateUnauthenticatedException();
         }
         return identity.UserId;
-    }
-
-    private RpcException CreateUnavailableException(Exception exception)
-    {
-        _logger.LogError(exception, "Profile request failed.");
-        return new RpcException(new Status(StatusCode.Unavailable,
-            "The profile is temporarily unavailable."));
     }
 
     private static UserProfile MapProfile(UserProfileSnapshot snapshot)
@@ -96,13 +86,21 @@ public sealed class ProfileGrpcService : Profile.ProfileBase
             }
             return new GetProfileResponse { Profile = MapProfile(snapshot) };
         }
-        catch (OperationCanceledException) when (context.CancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException)
+            when (context.CancellationToken.IsCancellationRequested)
         {
-            throw new RpcException(new Status(StatusCode.Cancelled, "The request was cancelled."));
+            throw new RpcException(new Status(StatusCode.Cancelled,
+                    "The request was cancelled."));
         }
-        catch (DbException exception)
+        catch (Exception exception)
+            when (DatabaseConnectionSettings.IsOperationFailure(exception))
         {
-            throw CreateUnavailableException(exception);
+            DatabaseConnectionSettings.ReportOperationFailure(exception, _logger, context.Method);
+            throw new RpcException(new Status(StatusCode.Unavailable,
+                DatabaseConnectionSettings.OperationFailureMessage), new Metadata
+                {
+                    { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.ServerUnavailable }
+                });
         }
     }
 
@@ -131,17 +129,21 @@ public sealed class ProfileGrpcService : Profile.ProfileBase
             }
             return response;
         }
-        catch (OperationCanceledException) when (context.CancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException)
+            when (context.CancellationToken.IsCancellationRequested)
         {
-            throw new RpcException(new Status(StatusCode.Cancelled, "The request was cancelled."));
+            throw new RpcException(new Status(StatusCode.Cancelled,
+                    "The request was cancelled."));
         }
-        catch (DbUpdateException exception)
+        catch (Exception exception)
+            when (DatabaseConnectionSettings.IsOperationFailure(exception))
         {
-            throw CreateUnavailableException(exception);
-        }
-        catch (DbException exception)
-        {
-            throw CreateUnavailableException(exception);
+            DatabaseConnectionSettings.ReportOperationFailure(exception, _logger, context.Method);
+            throw new RpcException(new Status(StatusCode.Unavailable,
+                DatabaseConnectionSettings.OperationFailureMessage), new Metadata
+                {
+                    { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.ServerUnavailable }
+                });
         }
     }
 }

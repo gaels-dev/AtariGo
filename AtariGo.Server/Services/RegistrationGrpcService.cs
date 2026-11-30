@@ -2,6 +2,7 @@ using Grpc.Core;
 
 using AtariGo.Contracts;
 using AtariGo.Server.Application.Authentication;
+using AtariGo.Server.Configuration;
 
 namespace AtariGo.Server.Services;
 
@@ -9,8 +10,13 @@ public sealed class RegistrationGrpcService : Registration.RegistrationBase
 {
     private readonly IRegistrationService _registrationService;
 
-    public RegistrationGrpcService(IRegistrationService registrationService)
+    private readonly ILogger<RegistrationGrpcService> _logger;
+
+    public RegistrationGrpcService(IRegistrationService registrationService,
+        ILogger<RegistrationGrpcService> logger)
     {
+        ArgumentNullException.ThrowIfNull(logger);
+        _logger = logger;
         ArgumentNullException.ThrowIfNull(registrationService);
         _registrationService = registrationService;
     }
@@ -46,6 +52,16 @@ public sealed class RegistrationGrpcService : Registration.RegistrationBase
             RegistrationStatus status = await _registrationService.RegisterAccountAsync(
                 command, context.CancellationToken);
             return new RegisterAccountResponse { Result = MapRegistrationStatus(status) };
+        }
+        catch (Exception exception)
+            when (DatabaseConnectionSettings.IsOperationFailure(exception))
+        {
+            DatabaseConnectionSettings.ReportOperationFailure(exception, _logger, context.Method);
+            throw new RpcException(new Status(StatusCode.Unavailable,
+                DatabaseConnectionSettings.OperationFailureMessage), new Metadata
+                {
+                    { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.ServerUnavailable }
+                });
         }
         finally
         {

@@ -1,6 +1,3 @@
-using System.Data.Common;
-
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 using Grpc.Core;
@@ -9,6 +6,7 @@ using AtariGo.Contracts;
 using AtariGo.Contracts.Validation;
 using AtariGo.Server.Application.Reports;
 using AtariGo.Server.Application.Sessions;
+using AtariGo.Server.Configuration;
 
 namespace AtariGo.Server.Services;
 
@@ -27,32 +25,6 @@ public sealed class ReportsGrpcService : Reports.ReportsBase
         _reports = reports;
         _sessions = sessions;
         _logger = logger;
-    }
-
-    public override async Task<SubmitReportResponse> SubmitReport(
-        SubmitReportRequest request, ServerCallContext context)
-    {
-        try
-        {
-            return await SubmitAuthorizedReportAsync(request, context);
-        }
-        catch (OperationCanceledException) when (context.CancellationToken.IsCancellationRequested)
-        {
-            throw new RpcException(new Status(StatusCode.Cancelled,
-                "The report request was cancelled."));
-        }
-        catch (DbException exception)
-        {
-            throw CreateFailure(exception, StatusCode.Unavailable);
-        }
-        catch (DbUpdateException exception)
-        {
-            throw CreateFailure(exception, StatusCode.Aborted);
-        }
-        catch (InvalidOperationException exception)
-        {
-            throw CreateFailure(exception, StatusCode.Internal);
-        }
     }
 
     private async Task<SubmitReportResponse> SubmitAuthorizedReportAsync(
@@ -114,22 +86,44 @@ public sealed class ReportsGrpcService : Reports.ReportsBase
     private RpcException CreateFailure(Exception exception, StatusCode status)
     {
         _logger.LogError("Report submission failed. Status: {Status}. "
-            + "ErrorType: {ErrorType}. DatabaseError: {DatabaseError}.",
-            status, exception.GetType().Name, GetDatabaseErrorCode(exception));
+            + "ErrorType: {ErrorType}.", status, exception.GetType().Name);
         return new RpcException(new Status(status, "The report could not be submitted."));
     }
 
-    private static int? GetDatabaseErrorCode(Exception exception)
+
+    public override async Task<SubmitReportResponse> SubmitReport(
+        SubmitReportRequest request, ServerCallContext context)
     {
-        Exception source = exception.InnerException ?? exception;
-        if (source is SqlException sqlException)
+        try
         {
-            return sqlException.Number;
+            return await SubmitAuthorizedReportAsync(request, context);
         }
-        if (source is DbException databaseException)
+        catch (OperationCanceledException)
+            when (context.CancellationToken.IsCancellationRequested)
         {
-            return databaseException.ErrorCode;
+            throw new RpcException(new Status(StatusCode.Cancelled,
+                "The report request was cancelled."));
         }
-        return null;
+        catch (DbUpdateConcurrencyException)
+        {
+            _logger.LogWarning("Report submission had a concurrency conflict.");
+            throw new RpcException(new Status(StatusCode.Aborted,
+                "The report data changed during the operation."));
+        }
+        catch (InvalidOperationException exception)
+            when (!DatabaseConnectionSettings.IsOperationFailure(exception))
+        {
+            throw CreateFailure(exception, StatusCode.Internal);
+        }
+        catch (Exception exception)
+            when (DatabaseConnectionSettings.IsOperationFailure(exception))
+        {
+            DatabaseConnectionSettings.ReportOperationFailure(exception, _logger, context.Method);
+            throw new RpcException(new Status(StatusCode.Unavailable,
+                DatabaseConnectionSettings.OperationFailureMessage), new Metadata
+                {
+                    { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.ServerUnavailable }
+                });
+        }
     }
 }

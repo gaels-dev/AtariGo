@@ -532,6 +532,7 @@ public sealed partial class GameplaySession : IGameplaySession
             }
             shouldLog = _attemptNumber == 1 || _attemptNumber % FailureLogInterval == 0;
             _failure = exception is RpcException { StatusCode: StatusCode.FailedPrecondition }
+                && !GrpcClientFailures.IsServerFailure(exception)
                 ? ClientFailureReason.ReconnectionExpired
                 : GrpcClientFailures.GetReason(exception);
             isPermanent = IsPermanentFailure(_failure);
@@ -588,6 +589,8 @@ public sealed partial class GameplaySession : IGameplaySession
     {
         return failure is ClientFailureReason.SessionExpired or ClientFailureReason.PermissionDenied
             or ClientFailureReason.InvalidRequest or ClientFailureReason.ConnectionReplaced
-            or ClientFailureReason.ReconnectionExpired or ClientFailureReason.CredentialRevoked;
+            or ClientFailureReason.ReconnectionExpired or ClientFailureReason.CredentialRevoked
+            or ClientFailureReason.ServerUnavailable or ClientFailureReason.DatabaseUnavailable
+            or ClientFailureReason.DatabaseSchemaMissing;
     }
 }

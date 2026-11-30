@@ -4,6 +4,7 @@ using AtariGo.Contracts;
 using AtariGo.Server.Application.RoomInvitations;
 using AtariGo.Server.Application.Rooms;
 using AtariGo.Server.Application.Sessions;
+using AtariGo.Server.Configuration;
 
 namespace AtariGo.Server.Services;
 
@@ -35,14 +36,27 @@ public sealed class RoomInvitationsGrpcService : RoomInvitations.RoomInvitations
 
     private async Task<LobbyParticipant> AuthenticateAsync(ServerCallContext context)
     {
-        SessionIdentity? identity = await _sessions.ValidateSessionAsync(
-            SessionRequestAuthentication.GetSessionToken(context), context.CancellationToken);
-        if (identity is null)
+        try
         {
-            throw SessionRequestAuthentication.CreateUnauthenticatedException();
-        }
+            SessionIdentity? identity = await _sessions.ValidateSessionAsync(
+                SessionRequestAuthentication.GetSessionToken(context), context.CancellationToken);
+            if (identity is null)
+            {
+                throw SessionRequestAuthentication.CreateUnauthenticatedException();
+            }
 
-        return new LobbyParticipant(identity.UserId, identity.UserName);
+            return new LobbyParticipant(identity.UserId, identity.UserName);
+        }
+        catch (Exception exception)
+            when (DatabaseConnectionSettings.IsOperationFailure(exception))
+        {
+            DatabaseConnectionSettings.ReportOperationFailure(exception, _logger, context.Method);
+            throw new RpcException(new Status(StatusCode.Unavailable,
+                DatabaseConnectionSettings.OperationFailureMessage), new Metadata
+                {
+                    { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.ServerUnavailable }
+                });
+        }
     }
 
     private RoomInvitationEntry RequireInvitation(RoomInvitationResult result)
@@ -113,46 +127,59 @@ public sealed class RoomInvitationsGrpcService : RoomInvitations.RoomInvitations
     public override async Task<SendRoomInvitationResponse> SendRoomInvitation(
         SendRoomInvitationRequest request, ServerCallContext context)
     {
-        LobbyParticipant sender = await AuthenticateAsync(context);
-        if (request.RoomId <= 0 || request.RecipientUserId <= 0
-            || !Enum.IsDefined(request.DeliveryChannel)
-            || request.CultureName.Length > MaximumCultureNameLength)
+        try
         {
-            throw new RpcException(new Status(StatusCode.InvalidArgument, "InvalidInvitation"));
-        }
-        var command = new SendRoomInvitationCommand(request.RoomId, request.RecipientUserId)
-        {
-            SendByEmail = request.DeliveryChannel == RoomInvitationDeliveryChannel.Email,
-            CultureName = request.CultureName
-        };
-        RoomInvitationResult result = await _roomInvitationsService.SendAsync(
-            command, sender, context.CancellationToken);
-        _logger.LogInformation("Invitation send in room {RoomId}: {Status}.",
-            request.RoomId, result.Status);
-        var response = new SendRoomInvitationResponse
-        {
-            DeliveryStatus = MapDelivery(result),
-            RetryAfterSeconds = result.RetryAfterSeconds
-        };
-        if (result.Status == RoomInvitationOperationStatus.Success)
-        {
-            response.Invitation = MapInvitation(RequireInvitation(result));
-        }
-        else if (result.Status is RoomInvitationOperationStatus.EmailAccepted
-            or RoomInvitationOperationStatus.EmailUnconfirmed
-            or RoomInvitationOperationStatus.EmailUnavailable
-            or RoomInvitationOperationStatus.RateLimited)
-        {
-            if (result.Invitation is not null)
+            LobbyParticipant sender = await AuthenticateAsync(context);
+            if (request.RoomId <= 0 || request.RecipientUserId <= 0
+                || !Enum.IsDefined(request.DeliveryChannel)
+                || request.CultureName.Length > MaximumCultureNameLength)
             {
-                response.Invitation = MapInvitation(result.Invitation);
+                throw new RpcException(new Status(StatusCode.InvalidArgument, "InvalidInvitation"));
             }
+            var command = new SendRoomInvitationCommand(request.RoomId, request.RecipientUserId)
+            {
+                SendByEmail = request.DeliveryChannel == RoomInvitationDeliveryChannel.Email,
+                CultureName = request.CultureName
+            };
+            RoomInvitationResult result = await _roomInvitationsService.SendAsync(
+                command, sender, context.CancellationToken);
+            _logger.LogInformation("Invitation send in room {RoomId}: {Status}.",
+                request.RoomId, result.Status);
+            var response = new SendRoomInvitationResponse
+            {
+                DeliveryStatus = MapDelivery(result),
+                RetryAfterSeconds = result.RetryAfterSeconds
+            };
+            if (result.Status == RoomInvitationOperationStatus.Success)
+            {
+                response.Invitation = MapInvitation(RequireInvitation(result));
+            }
+            else if (result.Status is RoomInvitationOperationStatus.EmailAccepted
+                or RoomInvitationOperationStatus.EmailUnconfirmed
+                or RoomInvitationOperationStatus.EmailUnavailable
+                or RoomInvitationOperationStatus.RateLimited)
+            {
+                if (result.Invitation is not null)
+                {
+                    response.Invitation = MapInvitation(result.Invitation);
+                }
+            }
+            else
+            {
+                RequireInvitation(result);
+            }
+            return response;
         }
-        else
+        catch (Exception exception)
+            when (DatabaseConnectionSettings.IsOperationFailure(exception))
         {
-            RequireInvitation(result);
+            DatabaseConnectionSettings.ReportOperationFailure(exception, _logger, context.Method);
+            throw new RpcException(new Status(StatusCode.Unavailable,
+                DatabaseConnectionSettings.OperationFailureMessage), new Metadata
+                {
+                    { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.ServerUnavailable }
+                });
         }
-        return response;
     }
 
     public override async Task<ListRoomInvitationsResponse> ListRoomInvitations(
@@ -169,20 +196,33 @@ public sealed class RoomInvitationsGrpcService : RoomInvitations.RoomInvitations
     public override async Task<RespondRoomInvitationResponse> RespondRoomInvitation(
         RespondRoomInvitationRequest request, ServerCallContext context)
     {
-        LobbyParticipant recipient = await AuthenticateAsync(context);
-        var command = new RespondRoomInvitationCommand(request.InvitationId, request.Accept);
-        RoomInvitationResult result = await _roomInvitationsService.RespondAsync(
-            command, recipient, context.CancellationToken);
-        var response = new RespondRoomInvitationResponse
+        try
         {
-            Invitation = MapInvitation(RequireInvitation(result))
-        };
-        if (result.Room is not null)
-        {
-            response.Room = RoomsGrpcService.MapRoom(result.Room);
-        }
+            LobbyParticipant recipient = await AuthenticateAsync(context);
+            var command = new RespondRoomInvitationCommand(request.InvitationId, request.Accept);
+            RoomInvitationResult result = await _roomInvitationsService.RespondAsync(
+                command, recipient, context.CancellationToken);
+            var response = new RespondRoomInvitationResponse
+            {
+                Invitation = MapInvitation(RequireInvitation(result))
+            };
+            if (result.Room is not null)
+            {
+                response.Room = RoomsGrpcService.MapRoom(result.Room);
+            }
 
-        return response;
+            return response;
+        }
+        catch (Exception exception)
+            when (DatabaseConnectionSettings.IsOperationFailure(exception))
+        {
+            DatabaseConnectionSettings.ReportOperationFailure(exception, _logger, context.Method);
+            throw new RpcException(new Status(StatusCode.Unavailable,
+                DatabaseConnectionSettings.OperationFailureMessage), new Metadata
+                {
+                    { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.ServerUnavailable }
+                });
+        }
     }
 
     public override async Task<CancelRoomInvitationResponse> CancelRoomInvitation(

@@ -85,9 +85,9 @@ public sealed class FriendshipsGrpcServiceTests
     }
 
     [TestMethod]
-    [DataRow("read", StatusCode.Internal)]
+    [DataRow("read", StatusCode.Unavailable)]
     [DataRow("transientRead", StatusCode.Unavailable)]
-    [DataRow("save", StatusCode.Internal)]
+    [DataRow("save", StatusCode.Unavailable)]
     [DataRow("transientSave", StatusCode.Unavailable)]
     [DataRow("conflict", StatusCode.Aborted)]
     [DataRow("argument", StatusCode.Unknown)]
@@ -183,7 +183,7 @@ public sealed class FriendshipsGrpcServiceTests
                 .ResponseAsync);
 
         // Assert
-        Assert.AreEqual(StatusCode.Internal, failure.StatusCode);
+        Assert.AreEqual(StatusCode.Unavailable, failure.StatusCode);
         Assert.IsFalse(failure.Status.Detail.Contains("Private", StringComparison.Ordinal));
         Assert.AreEqual(1, await context.Friendships.CountAsync());
         await context.Database.ExecuteSqlRawAsync("DROP TRIGGER RejectFriendshipDeletion;");

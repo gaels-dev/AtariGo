@@ -14,6 +14,21 @@ namespace AtariGo.Client.Tests.Services;
 public sealed class ClientFailureMessagesTests
 {
     [TestMethod]
+    public void GetMessage_RuntimeDatabaseFailure_UsesGeneralServerMessage()
+    {
+        var failure = new RpcException(new Status(StatusCode.Unavailable, "PRIVATE_SQL_DETAIL"),
+            new Metadata { { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.ServerUnavailable } });
+        Assert.AreEqual(ClientFailureReason.ServerUnavailable,
+            GrpcClientFailures.GetReason(failure));
+        Assert.IsTrue(GrpcClientFailures.IsServerFailure(failure));
+        Assert.AreEqual(Resources.ResourceManager.GetString("Server_Err_Unavailable",
+                CultureInfo.CurrentUICulture),
+            ClientFailureMessages.GetMessage(failure));
+        Assert.IsFalse(ClientFailureMessages.GetMessage(failure).Contains("PRIVATE_SQL_DETAIL",
+            StringComparison.Ordinal));
+    }
+
+    [TestMethod]
     [DataRow("es")]
     [DataRow("en")]
     [DataRow("de")]

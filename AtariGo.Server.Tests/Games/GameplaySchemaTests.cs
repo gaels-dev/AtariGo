@@ -20,6 +20,145 @@ namespace AtariGo.Server.Tests.Games;
 public sealed class GameplaySchemaTests
 {
     [TestMethod]
+    public async Task Runtime_DatabaseRemoved_ReturnsControlledFailureWithoutStoppingAsync()
+    {
+        await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
+        (Process server, Uri address, List<string> _) =
+            await StartDatabaseServerAsync(database.ConnectionString);
+        using (server)
+        {
+            Task<string> output = server.StandardOutput.ReadToEndAsync();
+            try
+            {
+                using GrpcChannel channel = GrpcChannel.ForAddress(address);
+                var ranking = new Leaderboard.LeaderboardClient(channel);
+                await ranking.GetTopPlayersAsync(new GetTopPlayersRequest());
+                await database.DisposeAsync();
+                await AssertRuntimeDatabaseRejectedAsync(channel);
+                await AssertRuntimeStreamsRejectedAsync(channel);
+                Assert.IsFalse(server.HasExited);
+            }
+            finally
+            {
+                if (!server.HasExited)
+                {
+                    server.Kill();
+                }
+                await server.WaitForExitAsync();
+            }
+            string log = await output;
+            Assert.IsTrue(log.Contains("Database operation failed", StringComparison.Ordinal));
+            Assert.IsFalse(log.Contains("DoNotLogPassword9", StringComparison.Ordinal));
+        }
+    }
+
+    [TestMethod]
+    public async Task Runtime_PermissionsRemoved_RejectsAndRecoversAsync()
+    {
+        await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
+        await using AtariGoDbContext owner = database.CreateContext();
+        string login = "AtariGoRuntime_" + Guid.NewGuid().ToString("N");
+        await ExecuteLoginSqlAsync(owner, "CREATE LOGIN {login} "
+            + "WITH PASSWORD = 'IsolatedTestPassword9!', CHECK_POLICY = OFF; "
+            + "CREATE USER {login} FOR LOGIN {login}; "
+            + "ALTER ROLE db_datareader ADD MEMBER {login}; "
+            + "ALTER ROLE db_datawriter ADD MEMBER {login};", login);
+        try
+        {
+            await AssertRuntimePermissionRecoveryAsync(database, login);
+        }
+        finally
+        {
+            SqlConnection.ClearAllPools();
+            await ExecuteLoginSqlAsync(owner,
+                "DROP USER IF EXISTS {login}; DROP LOGIN {login};", login);
+        }
+    }
+
+    [TestMethod]
+    [DataRow("EXEC sp_rename 'dbo.Profiles', 'UnavailableProfiles'",
+        "EXEC sp_rename 'dbo.UnavailableProfiles', 'Profiles'", 208)]
+    [DataRow("ALTER TABLE dbo.Profiles DROP CONSTRAINT CK_Profiles_AvatarId; "
+        + "ALTER TABLE dbo.Profiles DROP CONSTRAINT DF_Profiles_AvatarId; "
+        + "EXEC sp_rename 'dbo.Profiles.AvatarId', 'UnavailableAvatar', 'COLUMN'",
+        "EXEC sp_rename 'dbo.Profiles.UnavailableAvatar', 'AvatarId', 'COLUMN'; "
+        + "ALTER TABLE dbo.Profiles ADD CONSTRAINT CK_Profiles_AvatarId "
+        + "CHECK (AvatarId BETWEEN 1 AND 20); "
+        + "ALTER TABLE dbo.Profiles ADD CONSTRAINT DF_Profiles_AvatarId DEFAULT (1) FOR AvatarId",
+        207)]
+    public async Task Runtime_SchemaChanges_RejectsSafelyAndRecoversAsync(
+        string breakSql, string repairSql, int sqlError)
+    {
+        await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
+        await using AtariGoDbContext context = database.CreateContext();
+        (Process server, Uri address, List<string> _) =
+            await StartDatabaseServerAsync(database.ConnectionString);
+        using (server)
+        {
+            Task<string> output = server.StandardOutput.ReadToEndAsync();
+            try
+            {
+                using GrpcChannel channel = GrpcChannel.ForAddress(address);
+                var ranking = new Leaderboard.LeaderboardClient(channel);
+                await ranking.GetTopPlayersAsync(new GetTopPlayersRequest());
+                await context.Database.ExecuteSqlRawAsync(breakSql);
+                await AssertRuntimeDatabaseRejectedAsync(channel);
+                foreach (string statement in repairSql.Split(';',
+                    StringSplitOptions.RemoveEmptyEntries))
+                {
+                    await context.Database.ExecuteSqlRawAsync(statement);
+                }
+                GetTopPlayersResponse recovered = await ranking.GetTopPlayersAsync(
+                    new GetTopPlayersRequest());
+                Assert.AreEqual(0, recovered.Entries.Count);
+                Assert.AreEqual(0, await context.Users.CountAsync());
+                Assert.IsFalse(server.HasExited);
+            }
+            finally
+            {
+                if (!server.HasExited)
+                {
+                    server.Kill();
+                }
+                await server.WaitForExitAsync();
+            }
+            string log = await output;
+            Assert.IsTrue(log.Contains("Database operation failed", StringComparison.Ordinal));
+            Assert.IsTrue(log.Contains("A required table or column is missing",
+                StringComparison.Ordinal));
+            Assert.IsTrue(log.Contains("SQL error: " + sqlError, StringComparison.Ordinal));
+            Assert.IsTrue(log.Contains(sqlError == 208 ? "Profiles" : "AvatarId",
+                StringComparison.Ordinal));
+            Assert.IsFalse(log.Contains("DoNotLogPassword9", StringComparison.Ordinal));
+        }
+    }
+
+    [TestMethod]
+    [DataRow("WAITFOR DELAY '00:00:04'", "exceeded its time limit")]
+    [DataRow("THROW 51000, 'PRIVATE_RUNTIME_VALUE', 1", "database read or write failed")]
+    public async Task Runtime_SqlFailure_ExplainsCauseWithoutSubmittedValuesAsync(
+        string sql, string expectedCause)
+    {
+        await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync(false);
+        await using var connection = new SqlConnection(database.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = new SqlCommand(sql, connection) { CommandTimeout = 1 };
+        SqlException failure = await Assert.ThrowsAsync<SqlException>(
+            () => command.ExecuteNonQueryAsync());
+        using var logs = new GameStreamLogProvider();
+        using var factory = new LoggerFactory();
+        factory.AddProvider(logs);
+        DatabaseConnectionSettings.ReportOperationFailure(failure,
+            factory.CreateLogger("Runtime"), "Read leaderboard");
+        string message = logs.Entries.Single().Message;
+        Assert.IsTrue(message.Contains(expectedCause, StringComparison.Ordinal));
+        Assert.IsTrue(message.Contains("Read leaderboard", StringComparison.Ordinal));
+        Assert.IsTrue(message.Contains("SQL error: " + failure.Number, StringComparison.Ordinal));
+        Assert.IsFalse(message.Contains("PRIVATE_RUNTIME_VALUE", StringComparison.Ordinal));
+        Assert.IsNull(logs.Entries.Single().Exception);
+    }
+
+    [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
     public async Task CheckDatabaseAsync_RestrictedAccount_DistinguishesPermissionsAsync(
@@ -280,6 +419,113 @@ public sealed class GameplaySchemaTests
         Assert.AreEqual(0, await context.GamePlayers.CountAsync());
         Assert.AreEqual(0, await context.GameEvents.CountAsync());
     }
+
+    private static async Task AssertRuntimeStreamsRejectedAsync(GrpcChannel channel)
+    {
+        var headers = new Metadata { { "authorization", "Bearer runtime-probe" } };
+        DateTime deadline = DateTime.UtcNow.AddSeconds(15);
+        var matchmaking = new AtariGo.Contracts.Matchmaking.MatchmakingClient(channel);
+        using AsyncServerStreamingCall<MatchmakingEvent> search = matchmaking.SearchPublicMatch(
+            new SearchPublicMatchRequest(), headers, deadline);
+        RpcException searching = await Assert.ThrowsAsync<RpcException>(() =>
+            search.ResponseStream.MoveNext(CancellationToken.None));
+        var presence = new Session.SessionClient(channel);
+        using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> session =
+            presence.Connect(headers, deadline);
+        await session.RequestStream.WriteAsync(new SessionClientEvent
+        {
+            ClientConnected = new ClientConnected()
+        });
+        RpcException connecting = await Assert.ThrowsAsync<RpcException>(() =>
+            session.ResponseStream.MoveNext(CancellationToken.None));
+        var games = new GameSession.GameSessionClient(channel);
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> game =
+            games.Connect(headers, deadline);
+        await game.RequestStream.WriteAsync(new GameSessionClientEvent
+        {
+            JoinGame = new JoinGame { GameId = 1 }
+        });
+        RpcException playing = await Assert.ThrowsAsync<RpcException>(() =>
+            game.ResponseStream.MoveNext(CancellationToken.None));
+        foreach (RpcException failure in new[] { searching, connecting, playing })
+        {
+            Assert.AreEqual(StatusCode.Unavailable, failure.StatusCode);
+            Assert.AreEqual(GrpcFailureCodes.ServerUnavailable,
+                failure.Trailers.GetValue(GrpcFailureCodes.TrailerKey));
+            Assert.AreEqual(DatabaseConnectionSettings.OperationFailureMessage,
+                failure.Status.Detail);
+        }
+    }
+
+    private static async Task AssertRuntimePermissionRecoveryAsync(
+        SqlServerTestDatabase database, string login)
+    {
+        var settings = new SqlConnectionStringBuilder(database.ConnectionString)
+        {
+            IntegratedSecurity = false,
+            UserID = login,
+            Password = "IsolatedTestPassword9!"
+        };
+        await using AtariGoDbContext owner = database.CreateContext();
+        (Process server, Uri address, List<string> _) =
+            await StartDatabaseServerAsync(settings.ConnectionString);
+        using (server)
+        {
+            Task<string> output = server.StandardOutput.ReadToEndAsync();
+            try
+            {
+                using GrpcChannel channel = GrpcChannel.ForAddress(address);
+                await ExecuteLoginSqlAsync(owner,
+                    "DENY SELECT, INSERT ON OBJECT::dbo.Profiles TO {login}", login);
+                await AssertRuntimeDatabaseRejectedAsync(channel);
+                await ExecuteLoginSqlAsync(owner,
+                    "REVOKE SELECT, INSERT ON OBJECT::dbo.Profiles FROM {login}", login);
+                var ranking = new Leaderboard.LeaderboardClient(channel);
+                GetTopPlayersResponse recovered = await ranking.GetTopPlayersAsync(
+                    new GetTopPlayersRequest());
+                Assert.AreEqual(0, recovered.Entries.Count);
+                Assert.IsFalse(server.HasExited);
+            }
+            finally
+            {
+                if (!server.HasExited)
+                {
+                    server.Kill();
+                }
+                await server.WaitForExitAsync();
+            }
+            string log = await output;
+            Assert.IsTrue(log.Contains("lacks a required database permission",
+                StringComparison.Ordinal));
+            Assert.IsFalse(log.Contains("IsolatedTestPassword9!", StringComparison.Ordinal));
+        }
+    }
+
+    private static async Task AssertRuntimeDatabaseRejectedAsync(GrpcChannel channel)
+    {
+        var ranking = new Leaderboard.LeaderboardClient(channel);
+        var registration = new Registration.RegistrationClient(channel);
+        DateTime deadline = DateTime.UtcNow.AddSeconds(15);
+        RpcException read = await Assert.ThrowsAsync<RpcException>(() => ranking
+            .GetTopPlayersAsync(new GetTopPlayersRequest(), deadline: deadline).ResponseAsync);
+        RpcException write = await Assert.ThrowsAsync<RpcException>(() => registration
+            .RegisterAccountAsync(new RegisterAccountRequest
+            {
+                UserName = "RuntimePlayer",
+                Email = "runtime@example.test",
+                Password = "DoNotLogPassword9",
+                PasswordConfirmation = "DoNotLogPassword9"
+            }, deadline: deadline).ResponseAsync);
+        foreach (RpcException failure in new[] { read, write })
+        {
+            Assert.AreEqual(StatusCode.Unavailable, failure.StatusCode);
+            Assert.AreEqual(GrpcFailureCodes.ServerUnavailable,
+                failure.Trailers.GetValue(GrpcFailureCodes.TrailerKey));
+            Assert.AreEqual(DatabaseConnectionSettings.OperationFailureMessage,
+                failure.Status.Detail);
+        }
+    }
+
     private static async Task AssertEmptyDatabaseUsableAsync(GrpcChannel channel,
         RegisterAccountRequest request, SqlServerTestDatabase database)
     {

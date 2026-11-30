@@ -165,8 +165,11 @@ public sealed class PasswordRecoveryTests
             CREATE TRIGGER dbo.FailPasswordReset ON dbo.Credentials AFTER UPDATE AS
             THROW 51000, 'Simulated credential write failure.', 1;
             """);
-        PasswordRecoveryResponse failure = await host.ResetAsync(host.CreateReset());
-        Assert.AreEqual(RecoveryStatus.NotSaved, failure.Status);
+        RpcException failure = await Assert.ThrowsAsync<RpcException>(
+            () => host.ResetAsync(host.CreateReset()));
+        Assert.AreEqual(StatusCode.Unavailable, failure.StatusCode);
+        Assert.AreEqual(GrpcFailureCodes.ServerUnavailable,
+            failure.Trailers.GetValue(GrpcFailureCodes.TrailerKey));
         Assert.IsFalse(game.IsRevoked);
         Assert.IsTrue(games.IsCurrent(game));
         Assert.IsNull((await context.AuthenticationCodes.AsNoTracking().SingleAsync()).UsedAt);

@@ -1,10 +1,9 @@
-using System.Data.Common;
-
 using Grpc.Core;
 
 using AtariGo.Contracts;
 using AtariGo.Server.Application.Credentials;
 using AtariGo.Server.Application.Sessions;
+using AtariGo.Server.Configuration;
 
 namespace AtariGo.Server.Services;
 
@@ -67,16 +66,21 @@ public sealed class CredentialsGrpcService : Credentials.CredentialsBase
         {
             return await ChangeCredentialAsync(request, context);
         }
-        catch (OperationCanceledException) when (context.CancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException)
+            when (context.CancellationToken.IsCancellationRequested)
         {
             throw new RpcException(new Status(StatusCode.Cancelled,
                 "The password change was not confirmed."));
         }
-        catch (DbException exception)
+        catch (Exception exception)
+            when (DatabaseConnectionSettings.IsOperationFailure(exception))
         {
-            _logger.LogError("Password change failed with {ErrorType}.", exception.GetType().Name);
+            DatabaseConnectionSettings.ReportOperationFailure(exception, _logger, context.Method);
             throw new RpcException(new Status(StatusCode.Unavailable,
-                "The password change was not confirmed."));
+                DatabaseConnectionSettings.OperationFailureMessage), new Metadata
+                {
+                    { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.ServerUnavailable }
+                });
         }
     }
 }

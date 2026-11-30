@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.EntityFrameworkCore;
 
 using Grpc.Core;
 using Grpc.Net.Client;
@@ -15,6 +16,7 @@ using AtariGo.Server.Application.Reports;
 using AtariGo.Server.Application.RoomInvitations;
 using AtariGo.Server.Application.Rooms;
 using AtariGo.Server.Application.Sessions;
+using AtariGo.Server.Configuration;
 using AtariGo.Server.Services;
 using AtariGo.Server.Tests.Rooms;
 using AtariGo.Server.Tests.Reports;
@@ -28,6 +30,41 @@ public sealed class MatchmakingGrpcServiceTests
     private const int DynamicPort = 0;
     private const int TestTimeoutSeconds = 20;
     private const string GuestCredentialHeader = "x-guest-credential";
+
+    [TestMethod]
+    public async Task SearchPublicMatch_DatabaseWriteFails_RejectsBothPlayersAsync()
+    {
+        var lifecycle = new ControlledPublicGameLifecycleService();
+        lifecycle.Completion.SetException(new DbUpdateException("PRIVATE_MATCH_VALUE"));
+        var time = new AdvancingMatchmakingTimeProvider();
+        await using WebApplication app = await StartServerAsync(lifecycle, time);
+        using GrpcChannel channel = GrpcChannel.ForAddress(app.Urls.Single());
+        var client = new AtariGo.Contracts.Matchmaking.MatchmakingClient(channel);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(TestTimeoutSeconds));
+        string blackCredential = await CreateGuestCredentialAsync(client, "Guest-Black",
+            timeout.Token);
+        string whiteCredential = await CreateGuestCredentialAsync(client, "Guest-White",
+            timeout.Token);
+        using AsyncServerStreamingCall<MatchmakingEvent> black = StartSearch(client,
+            blackCredential, timeout.Token);
+        await ReadNextEventAsync(black, timeout.Token);
+        using AsyncServerStreamingCall<MatchmakingEvent> white = StartSearch(client,
+            whiteCredential, timeout.Token);
+        await ReadNextEventAsync(black, timeout.Token);
+        await ReadNextEventAsync(white, timeout.Token);
+        await ReadNextEventAsync(white, timeout.Token);
+        foreach (AsyncServerStreamingCall<MatchmakingEvent> call in new[] { black, white })
+        {
+            RpcException failure = await Assert.ThrowsAsync<RpcException>(
+                () => call.ResponseStream.MoveNext(timeout.Token));
+            Assert.AreEqual(StatusCode.Unavailable, failure.StatusCode);
+            Assert.AreEqual(GrpcFailureCodes.ServerUnavailable,
+                failure.Trailers.GetValue(GrpcFailureCodes.TrailerKey));
+            Assert.AreEqual(DatabaseConnectionSettings.OperationFailureMessage,
+                failure.Status.Detail);
+        }
+        Assert.AreEqual(1, lifecycle.CreationCount);
+    }
 
     [TestMethod]
     public async Task RevokeGuestIdentity_ConnectedGuest_RevokesConnectionAndRejectsSearchAsync()

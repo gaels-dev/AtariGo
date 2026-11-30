@@ -1,11 +1,8 @@
-using System.Data.Common;
-
-using Microsoft.EntityFrameworkCore;
-
 using Grpc.Core;
 
 using AtariGo.Contracts;
 using AtariGo.Server.Application.Authentication;
+using AtariGo.Server.Configuration;
 
 namespace AtariGo.Server.Services;
 
@@ -44,30 +41,43 @@ public sealed class AuthenticationGrpcService : Authentication.AuthenticationBas
     private async Task<LoginResponse> ExecuteAsync(Func<Task<LoginOperationResult>> operation,
         ServerCallContext context)
     {
-        string address = context.GetHttpContext().Connection.RemoteIpAddress?.ToString()
-            ?? "unknown";
-        if (!_limiter.TryAcquireLogin(address))
-        {
-            return new LoginResponse { Result = LoginResult.RateLimited };
-        }
         try
         {
-            LoginOperationResult result = await operation();
-            _logger.LogInformation("Login operation {Operation} completed with {Status}.",
-                context.Method, result.Status);
-            return CreateResponse(result);
+            string address = context.GetHttpContext().Connection.RemoteIpAddress?.ToString()
+                ?? "unknown";
+            if (!_limiter.TryAcquireLogin(address))
+            {
+                return new LoginResponse { Result = LoginResult.RateLimited };
+            }
+            try
+            {
+                LoginOperationResult result = await operation();
+                _logger.LogInformation("Login operation {Operation} completed with {Status}.",
+                    context.Method, result.Status);
+                return CreateResponse(result);
+            }
+            catch (OperationCanceledException)
+            {
+                throw new RpcException(new Status(StatusCode.Cancelled,
+                    "The login operation was not confirmed."));
+            }
+            catch (Exception exception) when (exception is InvalidOperationException
+                && !DatabaseConnectionSettings.IsOperationFailure(exception))
+            {
+                _logger.LogError("Login failed with {ErrorType}.", exception.GetType().Name);
+                throw new RpcException(new Status(StatusCode.Unavailable,
+                    "The login operation was not confirmed."));
+            }
         }
-        catch (OperationCanceledException)
+        catch (Exception exception)
+            when (DatabaseConnectionSettings.IsOperationFailure(exception))
         {
-            throw new RpcException(new Status(StatusCode.Cancelled,
-                "The login operation was not confirmed."));
-        }
-        catch (Exception exception) when (exception is DbException or DbUpdateException
-            or InvalidOperationException)
-        {
-            _logger.LogError("Login failed with {ErrorType}.", exception.GetType().Name);
+            DatabaseConnectionSettings.ReportOperationFailure(exception, _logger, context.Method);
             throw new RpcException(new Status(StatusCode.Unavailable,
-                "The login operation was not confirmed."));
+                DatabaseConnectionSettings.OperationFailureMessage), new Metadata
+                {
+                    { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.ServerUnavailable }
+                });
         }
     }
 

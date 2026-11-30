@@ -79,7 +79,7 @@ public sealed class PasswordResetWriter
             .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.UsedAt, now),
                 cancellationToken);
         code.UsedAt = now;
-        if (!await TrySaveAsync(transaction, cancellationToken))
+        if (!await TrySaveAsync(cancellationToken))
         {
             return RecoveryResult.NotSaved;
         }
@@ -88,19 +88,17 @@ public sealed class PasswordResetWriter
         return RecoveryResult.Reset;
     }
 
-    private async Task<bool> TrySaveAsync(IDbContextTransaction transaction,
-        CancellationToken cancellationToken)
+    private async Task<bool> TrySaveAsync(CancellationToken cancellationToken)
     {
         try
         {
             await _dbContext.SaveChangesAsync(cancellationToken);
+            return true;
         }
-        catch (DbUpdateException)
+        catch (DbUpdateConcurrencyException)
         {
-            await transaction.RollbackAsync(CancellationToken.None);
             return false;
         }
-        return true;
     }
 
     private Task<AuthenticationCode?> FindCodeAsync(int userId, CancellationToken cancellationToken)

@@ -112,7 +112,6 @@ public sealed class PublicMatchmakingService
 
     private async Task PersistAndPublishGameAsync(PublicMatchState match)
     {
-        bool isComplete = false;
         try
         {
             PublicMatchStartRequest request = new PublicMatchStartRequest(
@@ -122,14 +121,11 @@ public sealed class PublicMatchmakingService
             long gameId = await _gameLifecycle.StartPublicGameAsync(
                 request, CancellationToken.None);
             _queue.CompleteStart(match, gameId);
-            isComplete = true;
         }
-        finally
+        catch (Exception exception)
         {
-            if (!isComplete)
-            {
-                _queue.FailStart(match);
-            }
+            _queue.FailStart(match, exception);
+            throw;
         }
     }
 

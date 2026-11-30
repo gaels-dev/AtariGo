@@ -4,6 +4,7 @@ using AtariGo.Contracts;
 using AtariGo.Server.Application.Reports;
 using AtariGo.Server.Application.Rooms;
 using AtariGo.Server.Application.Sessions;
+using AtariGo.Server.Configuration;
 
 namespace AtariGo.Server.Services;
 
@@ -79,22 +80,49 @@ public sealed class RoomsGrpcService : Rooms.RoomsBase
 
     private async Task<LobbyParticipant> GetParticipantAsync(ServerCallContext context)
     {
-        string sessionToken = SessionRequestAuthentication.GetSessionToken(context);
-        SessionIdentity? identity = await _sessionService.ValidateSessionAsync(
-            sessionToken, context.CancellationToken);
-        if (identity is null)
+        try
         {
-            throw SessionRequestAuthentication.CreateUnauthenticatedException();
-        }
+            string sessionToken = SessionRequestAuthentication.GetSessionToken(context);
+            SessionIdentity? identity = await _sessionService.ValidateSessionAsync(
+                sessionToken, context.CancellationToken);
+            if (identity is null)
+            {
+                throw SessionRequestAuthentication.CreateUnauthenticatedException();
+            }
 
-        return new LobbyParticipant(identity.UserId, identity.UserName);
+            return new LobbyParticipant(identity.UserId, identity.UserName);
+        }
+        catch (Exception exception)
+            when (DatabaseConnectionSettings.IsOperationFailure(exception))
+        {
+            DatabaseConnectionSettings.ReportOperationFailure(exception, _logger, context.Method);
+            throw new RpcException(new Status(StatusCode.Unavailable,
+                DatabaseConnectionSettings.OperationFailureMessage), new Metadata
+                {
+                    { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.ServerUnavailable }
+                });
+        }
     }
 
     private async Task EnsureGameAccessAsync(int userId, CancellationToken cancellationToken)
     {
-        if (await _sanctions.HasActiveSuspensionAsync(userId, cancellationToken))
+        try
         {
-            throw AccountSanctionGrpcErrors.CreateAccountSuspended();
+            if (await _sanctions.HasActiveSuspensionAsync(userId, cancellationToken))
+            {
+                throw AccountSanctionGrpcErrors.CreateAccountSuspended();
+            }
+        }
+        catch (Exception exception)
+            when (DatabaseConnectionSettings.IsOperationFailure(exception))
+        {
+            DatabaseConnectionSettings.ReportOperationFailure(exception, _logger,
+                "Check account suspension before room access");
+            throw new RpcException(new Status(StatusCode.Unavailable,
+                DatabaseConnectionSettings.OperationFailureMessage), new Metadata
+                {
+                    { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.ServerUnavailable }
+                });
         }
     }
 
@@ -210,7 +238,6 @@ public sealed class RoomsGrpcService : Rooms.RoomsBase
             await responseStream.WriteAsync(MapRoom(room), context.CancellationToken);
         }
     }
-
 
     public override async Task<UpdateRoomConfigurationResponse> UpdateRoomConfiguration(
         UpdateRoomConfigurationRequest request,

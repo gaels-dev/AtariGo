@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 
+using AtariGo.Server.Configuration;
+
 namespace AtariGo.Server.Application.Games;
 
 public sealed class GameClockService : BackgroundService
@@ -48,11 +50,13 @@ public sealed class GameClockService : BackgroundService
         }
         catch (System.Data.Common.DbException exception)
         {
-            _logger.LogError(exception, "A game clock cannot access the database.");
+            DatabaseConnectionSettings.ReportOperationFailure(exception, _logger,
+                $"Advance game clock; GameId: {gameId}");
         }
         catch (DbUpdateException exception)
         {
-            _logger.LogError(exception, "A game clock transition could not be persisted.");
+            DatabaseConnectionSettings.ReportOperationFailure(exception, _logger,
+                $"Persist game clock transition; GameId: {gameId}");
         }
     }
 

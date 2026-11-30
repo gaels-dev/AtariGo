@@ -1,12 +1,9 @@
-using System.Data.Common;
-
-using Microsoft.EntityFrameworkCore;
-
 using Grpc.Core;
 
 using AtariGo.Contracts;
 using AtariGo.Server.Application.Authentication;
 using AtariGo.Server.Application.PasswordRecovery;
+using AtariGo.Server.Configuration;
 
 namespace AtariGo.Server.Services;
 
@@ -34,7 +31,8 @@ public sealed class PasswordRecoveryGrpcService : PasswordRecovery.PasswordRecov
         return _limiter.TryAcquireRecovery(address);
     }
 
-    private async Task<PasswordRecoveryResponse> ExecuteAsync(Func<Task<RecoveryResult>> operation)
+    private async Task<PasswordRecoveryResponse> ExecuteAsync(Func<Task<RecoveryResult>> operation,
+        ServerCallContext context)
     {
         try
         {
@@ -50,12 +48,15 @@ public sealed class PasswordRecoveryGrpcService : PasswordRecovery.PasswordRecov
             throw new RpcException(new Status(StatusCode.Cancelled,
                 "The password recovery operation was not confirmed."));
         }
-        catch (Exception exception) when (exception is DbException or DbUpdateException)
+        catch (Exception exception)
+            when (DatabaseConnectionSettings.IsOperationFailure(exception))
         {
-            _logger.LogError("Password recovery failed with {ErrorType}.",
-                exception.GetType().Name);
+            DatabaseConnectionSettings.ReportOperationFailure(exception, _logger, context.Method);
             throw new RpcException(new Status(StatusCode.Unavailable,
-                "The password recovery operation was not confirmed."));
+                DatabaseConnectionSettings.OperationFailureMessage), new Metadata
+                {
+                    { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.ServerUnavailable }
+                });
         }
     }
 
@@ -88,7 +89,8 @@ public sealed class PasswordRecoveryGrpcService : PasswordRecovery.PasswordRecov
             Identifier = request.Identifier,
             CultureName = request.CultureName
         };
-        return ExecuteAsync(() => _recovery.RequestAsync(command, context.CancellationToken));
+        return ExecuteAsync(() => _recovery.RequestAsync(command, context.CancellationToken),
+            context);
     }
 
     public override Task<PasswordRecoveryResponse> ResetPassword(ResetPasswordRequest request,
@@ -105,6 +107,7 @@ public sealed class PasswordRecoveryGrpcService : PasswordRecovery.PasswordRecov
             NewPassword = request.NewPassword,
             Confirmation = request.Confirmation
         };
-        return ExecuteAsync(() => _recovery.ResetAsync(command, context.CancellationToken));
+        return ExecuteAsync(() => _recovery.ResetAsync(command, context.CancellationToken),
+            context);
     }
 }

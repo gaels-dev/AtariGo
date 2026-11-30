@@ -6,6 +6,7 @@ using AtariGo.Server.Application.Games;
 using AtariGo.Server.Application.Matchmaking;
 using AtariGo.Server.Application.Reports;
 using AtariGo.Server.Application.Sessions;
+using AtariGo.Server.Configuration;
 
 namespace AtariGo.Server.Services;
 
@@ -164,9 +165,22 @@ public sealed class MatchmakingGrpcService : Matchmaking.MatchmakingBase
         RevokeGuestIdentityRequest request,
         ServerCallContext context)
     {
-        string credential = GetGuestCredential(context);
-        await _guestIdentityRegistry.RevokeAsync(credential);
-        return new RevokeGuestIdentityResponse();
+        try
+        {
+            string credential = GetGuestCredential(context);
+            await _guestIdentityRegistry.RevokeAsync(credential);
+            return new RevokeGuestIdentityResponse();
+        }
+        catch (Exception exception)
+            when (DatabaseConnectionSettings.IsOperationFailure(exception))
+        {
+            DatabaseConnectionSettings.ReportOperationFailure(exception, _logger, context.Method);
+            throw new RpcException(new Status(StatusCode.Unavailable,
+                DatabaseConnectionSettings.OperationFailureMessage), new Metadata
+                {
+                    { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.ServerUnavailable }
+                });
+        }
     }
 
     public override async Task SearchPublicMatch(
@@ -174,42 +188,56 @@ public sealed class MatchmakingGrpcService : Matchmaking.MatchmakingBase
         IServerStreamWriter<MatchmakingEvent> responseStream,
         ServerCallContext context)
     {
-        MatchmakingPlayer player = await IdentifyPlayerAsync(context);
-        if (player.UserId is int userId
-            && await _sanctions.HasActiveSuspensionAsync(userId, context.CancellationToken))
-        {
-            throw AccountSanctionGrpcErrors.CreateAccountSuspended();
-        }
-        MatchmakingTicket? ticket = _matchmaking.Join(player);
-        if (ticket is null)
-        {
-            throw new RpcException(new Status(
-                StatusCode.FailedPrecondition,
-                "The player is already searching for a match."));
-        }
-
         try
         {
-            await foreach (MatchmakingNotification notification in
-                _matchmaking.ReadEventsAsync(ticket, context.CancellationToken))
+            MatchmakingPlayer player = await IdentifyPlayerAsync(context);
+            if (player.UserId is int userId
+                && await _sanctions.HasActiveSuspensionAsync(userId, context.CancellationToken))
             {
-                await responseStream.WriteAsync(MapEvent(notification), context.CancellationToken);
+                throw AccountSanctionGrpcErrors.CreateAccountSuspended();
+            }
+            MatchmakingTicket? ticket = _matchmaking.Join(player);
+            if (ticket is null)
+            {
+                throw new RpcException(new Status(
+                    StatusCode.FailedPrecondition,
+                    "The player is already searching for a match."));
+            }
+
+            try
+            {
+                await foreach (MatchmakingNotification notification in
+                    _matchmaking.ReadEventsAsync(ticket, context.CancellationToken))
+                {
+                    await responseStream.WriteAsync(MapEvent(notification),
+                        context.CancellationToken);
+                }
+            }
+            catch (OperationCanceledException)
+                when (context.CancellationToken.IsCancellationRequested)
+            {
+                _logger.LogInformation("Public matchmaking stream was cancelled by the client.");
+            }
+            catch (RpcException exception)
+                when (context.CancellationToken.IsCancellationRequested
+                    && exception.StatusCode == StatusCode.Cancelled)
+            {
+                _logger.LogInformation("Public matchmaking RPC was cancelled by the client.");
+            }
+            catch (AccountSuspendedException)
+            {
+                throw AccountSanctionGrpcErrors.CreateParticipantSuspended();
             }
         }
-        catch (OperationCanceledException)
-            when (context.CancellationToken.IsCancellationRequested)
+        catch (Exception exception)
+            when (DatabaseConnectionSettings.IsOperationFailure(exception))
         {
-            _logger.LogInformation("Public matchmaking stream was cancelled by the client.");
-        }
-        catch (RpcException exception)
-            when (context.CancellationToken.IsCancellationRequested
-                && exception.StatusCode == StatusCode.Cancelled)
-        {
-            _logger.LogInformation("Public matchmaking RPC was cancelled by the client.");
-        }
-        catch (AccountSuspendedException)
-        {
-            throw AccountSanctionGrpcErrors.CreateParticipantSuspended();
+            DatabaseConnectionSettings.ReportOperationFailure(exception, _logger, context.Method);
+            throw new RpcException(new Status(StatusCode.Unavailable,
+                DatabaseConnectionSettings.OperationFailureMessage), new Metadata
+                {
+                    { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.ServerUnavailable }
+                });
         }
     }
 }

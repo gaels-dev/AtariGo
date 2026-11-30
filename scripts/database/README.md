@@ -307,5 +307,16 @@ tipo de excepción, mensaje de SQL Server y pila. Estas operaciones de arranque 
 estructura y recuperan partidas; no reciben contraseñas ni tokens de jugadores. El diagnóstico
 no vuelca cadenas de conexión ni objetos de solicitud.
 Esta comprobación no audita todos los permisos de escritura ni sustituye las restricciones
-SQL. Reiniciar el servidor después de corregir la BD o los permisos. Los fallos posteriores
-al arranque se revisan en una corrección separada.
+SQL. Si falló la preparación inicial, corregir la BD o los permisos y reiniciar el servidor.
+
+Durante la ejecución, los fallos de conexión, estructura, permisos, consulta o escritura
+se traducen a un rechazo general `server-unavailable`; los detalles permanecen en el log.
+El diagnóstico identifica la operación y la causa, e incluye los códigos y campos técnicos
+seguros disponibles. Para estructura y permisos, identifica el objeto o columna cuando el
+mensaje de SQL permite extraer un identificador seguro. No imprime el mensaje SQL completo,
+contraseñas, tokens ni valores enviados por el jugador. Se omiten los eventos automáticos
+de error de EF que podrían duplicar el diagnóstico con una excepción sin sanear.
+Un fallo durante la ejecución no bloquea permanentemente las operaciones posteriores.
+No se repiten automáticamente las escrituras; ante un fallo de BD explícito en una partida,
+el cliente cierra ese intento sin reenviar la jugada pendiente. Si se perdió la conexión
+al confirmar una escritura, el rechazo no garantiza que la BD no la haya confirmado.

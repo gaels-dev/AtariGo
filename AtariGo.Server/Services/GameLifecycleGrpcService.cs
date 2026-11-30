@@ -4,6 +4,7 @@ using AtariGo.Contracts;
 using AtariGo.Server.Application.Games;
 using AtariGo.Server.Application.Rooms;
 using AtariGo.Server.Application.Sessions;
+using AtariGo.Server.Configuration;
 
 namespace AtariGo.Server.Services;
 
@@ -12,10 +13,15 @@ public sealed class GameLifecycleGrpcService : GameLifecycle.GameLifecycleBase
     private readonly IGameLifecycleService _gameLifecycle;
     private readonly ISessionService _sessionService;
 
+    private readonly ILogger<GameLifecycleGrpcService> _logger;
+
     public GameLifecycleGrpcService(
         IGameLifecycleService gameLifecycle,
-        ISessionService sessionService)
+        ISessionService sessionService,
+        ILogger<GameLifecycleGrpcService> logger)
     {
+        ArgumentNullException.ThrowIfNull(logger);
+        _logger = logger;
         ArgumentNullException.ThrowIfNull(gameLifecycle);
         ArgumentNullException.ThrowIfNull(sessionService);
 
@@ -27,26 +33,39 @@ public sealed class GameLifecycleGrpcService : GameLifecycle.GameLifecycleBase
         StartGameRequest request,
         ServerCallContext context)
     {
-        string token = SessionRequestAuthentication.GetSessionToken(context);
-        SessionIdentity? identity = await _sessionService.ValidateSessionAsync(
-            token, context.CancellationToken);
-        if (identity is null)
+        try
         {
-            throw SessionRequestAuthentication.CreateUnauthenticatedException();
-        }
+            string token = SessionRequestAuthentication.GetSessionToken(context);
+            SessionIdentity? identity = await _sessionService.ValidateSessionAsync(
+                token, context.CancellationToken);
+            if (identity is null)
+            {
+                throw SessionRequestAuthentication.CreateUnauthenticatedException();
+            }
 
-        var command = new RoomStartRequest(request.RoomId, request.ExpectedRoomVersion,
-            identity.UserId);
-        RoomOperationResult result = await _gameLifecycle.StartGameAsync(
-            command, context.CancellationToken);
-        RoomSnapshot room = RoomsGrpcService.MapRoom(RoomsGrpcService.RequireRoom(result));
-        var response = new StartGameResponse
+            var command = new RoomStartRequest(request.RoomId, request.ExpectedRoomVersion,
+                identity.UserId);
+            RoomOperationResult result = await _gameLifecycle.StartGameAsync(
+                command, context.CancellationToken);
+            RoomSnapshot room = RoomsGrpcService.MapRoom(RoomsGrpcService.RequireRoom(result));
+            var response = new StartGameResponse
+            {
+                GameId = room.GameId,
+                BoardConfig = room.Configuration,
+                State = room.State
+            };
+            response.Players.AddRange(room.Participants);
+            return response;
+        }
+        catch (Exception exception)
+            when (DatabaseConnectionSettings.IsOperationFailure(exception))
         {
-            GameId = room.GameId,
-            BoardConfig = room.Configuration,
-            State = room.State
-        };
-        response.Players.AddRange(room.Participants);
-        return response;
+            DatabaseConnectionSettings.ReportOperationFailure(exception, _logger, context.Method);
+            throw new RpcException(new Status(StatusCode.Unavailable,
+                DatabaseConnectionSettings.OperationFailureMessage), new Metadata
+                {
+                    { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.ServerUnavailable }
+                });
+        }
     }
 }

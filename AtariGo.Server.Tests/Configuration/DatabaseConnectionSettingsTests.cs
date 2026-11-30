@@ -15,6 +15,31 @@ namespace AtariGo.Server.Tests.Configuration
         private const string ConnectionKey = "ConnectionStrings:AtariGoConnection";
 
         [TestMethod]
+        public void ReportOperationFailure_WrappedWriteFailure_OmitsPrivateMessages()
+        {
+            using var logs = new GameStreamLogProvider();
+            using var factory = new LoggerFactory();
+            factory.AddProvider(logs);
+            var failure = new DbUpdateException("PRIVATE_PASSWORD_MARKER",
+                new Credentials.CredentialWriteFailureException());
+            DatabaseConnectionSettings.ReportOperationFailure(failure,
+                factory.CreateLogger("Runtime"), "Update profile");
+            string message = logs.Entries.Single().Message;
+            Assert.IsTrue(DatabaseConnectionSettings.IsOperationFailure(failure));
+            Assert.IsTrue(DatabaseConnectionSettings.IsOperationFailure(
+                new InvalidOperationException("PRIVATE_CONNECTION", failure)));
+            Assert.IsFalse(DatabaseConnectionSettings.IsOperationFailure(
+                new DbUpdateConcurrencyException("Expected concurrency conflict")));
+            Assert.IsFalse(DatabaseConnectionSettings.IsOperationFailure(
+                new OperationCanceledException()));
+            Assert.IsTrue(message.Contains("Update profile", StringComparison.Ordinal));
+            Assert.IsTrue(message.Contains(nameof(DbUpdateException), StringComparison.Ordinal));
+            Assert.IsFalse(message.Contains("PRIVATE_", StringComparison.Ordinal));
+            Assert.IsFalse(message.Contains("Private test", StringComparison.Ordinal));
+            Assert.IsNull(logs.Entries.Single().Exception);
+        }
+
+        [TestMethod]
         public void ReportStartupFailure_WriteFailure_ExplainsStageWithoutLoggingSecrets()
         {
             // Arrange

@@ -96,7 +96,7 @@ public sealed class InMemoryPublicMatchmakingQueue
         }
     }
 
-    public void FailStart(PublicMatchState match)
+    public void FailStart(PublicMatchState match, Exception? failure = null)
     {
         ArgumentNullException.ThrowIfNull(match);
         lock (_sync)
@@ -105,8 +105,8 @@ public sealed class InMemoryPublicMatchmakingQueue
             match.GameCompletion.TrySetResult(0);
             RemovePlayer(match.BlackTicket);
             RemovePlayer(match.WhiteTicket);
-            match.BlackTicket.Notifications.Writer.TryComplete();
-            match.WhiteTicket.Notifications.Writer.TryComplete();
+            match.BlackTicket.Notifications.Writer.TryComplete(failure);
+            match.WhiteTicket.Notifications.Writer.TryComplete(failure);
         }
     }
 

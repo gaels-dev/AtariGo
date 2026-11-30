@@ -1,9 +1,11 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
 using Grpc.Core;
 
 using AtariGo.Contracts;
 using AtariGo.Server.Application.Reports;
+using AtariGo.Server.Configuration;
 using AtariGo.Server.Data;
 using AtariGo.Server.Services;
 using AtariGo.Server.Tests.Games;
@@ -15,6 +17,41 @@ namespace AtariGo.Server.Tests.Reports;
 [TestCategory("Integration")]
 public sealed partial class ReportsGrpcServiceTests
 {
+    [TestMethod]
+    [DataRow(false, StatusCode.Unavailable)]
+    [DataRow(true, StatusCode.Aborted)]
+    public async Task SubmitReport_DatabaseFailure_DistinguishesConcurrencyAsync(
+        bool concurrency, StatusCode expectedStatus)
+    {
+        using var logs = new GameStreamLogProvider();
+        using var factory = new LoggerFactory();
+        factory.AddProvider(logs);
+        var reports = new FailingReportService
+        {
+            Failure = concurrency ? new DbUpdateConcurrencyException("PRIVATE_REPORT_VALUE")
+                : new DbUpdateException("PRIVATE_REPORT_VALUE")
+        };
+        var service = new ReportsGrpcService(reports, new TestRoomSessionService(),
+            factory.CreateLogger<ReportsGrpcService>());
+        var call = new GameSessionTestCallContext("private-credential");
+        call.RequestHeaders.Add("authorization", "Bearer host");
+        RpcException failure = await Assert.ThrowsAsync<RpcException>(() => service.SubmitReport(
+            new SubmitReportRequest { GameId = 1, Category = ReportCategory.Chat }, call));
+        Assert.AreEqual(expectedStatus, failure.StatusCode);
+        Assert.AreEqual(concurrency ? LogLevel.Warning : LogLevel.Error,
+            logs.Entries.Single().Level);
+        Assert.IsFalse(logs.Entries.Single().Message.Contains("PRIVATE_",
+            StringComparison.Ordinal));
+        Assert.IsNull(logs.Entries.Single().Exception);
+        if (!concurrency)
+        {
+            Assert.AreEqual(GrpcFailureCodes.ServerUnavailable,
+                failure.Trailers.GetValue(GrpcFailureCodes.TrailerKey));
+            Assert.AreEqual(DatabaseConnectionSettings.OperationFailureMessage,
+                failure.Status.Detail);
+        }
+    }
+
     [TestMethod]
     public async Task SubmitReport_TooLongDescription_LogsSafeLengthAndReturnsSpecificResultAsync()
     {
