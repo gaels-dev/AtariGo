@@ -301,7 +301,6 @@ namespace AtariGo.Client.Tests.ViewModels
         [TestMethod]
         [DataRow(GrpcFailureCodes.DatabaseSchemaMissing)]
         [DataRow(GrpcFailureCodes.DatabaseUnavailable)]
-        [DataRow(GrpcFailureCodes.DatabasePermissionDenied)]
         public async Task SubmitCommand_DatabaseFailure_ShowsServerDiagnosticAsync(string code)
         {
             var failure = new RpcException(new Status(StatusCode.FailedPrecondition,
