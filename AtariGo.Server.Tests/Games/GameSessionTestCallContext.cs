@@ -5,10 +5,13 @@ namespace AtariGo.Server.Tests.Games;
 internal sealed class GameSessionTestCallContext : ServerCallContext
 {
     private readonly Metadata _headers;
+    private readonly CancellationToken _cancellationToken;
 
-    public GameSessionTestCallContext(string credential)
+    public GameSessionTestCallContext(string credential,
+        CancellationToken cancellationToken = default)
     {
         _headers = new Metadata { { "x-guest-credential", credential } };
+        _cancellationToken = cancellationToken;
     }
 
     protected override string MethodCore => "GameSession.Connect";
@@ -21,7 +24,7 @@ internal sealed class GameSessionTestCallContext : ServerCallContext
 
     protected override Metadata RequestHeadersCore => _headers;
 
-    protected override CancellationToken CancellationTokenCore => CancellationToken.None;
+    protected override CancellationToken CancellationTokenCore => _cancellationToken;
 
     protected override Metadata ResponseTrailersCore { get; } = new Metadata();
 

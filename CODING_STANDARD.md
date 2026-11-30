@@ -1650,6 +1650,11 @@ que ayuden a seguir el flujo, además de respetar los límites de 4.3.
 
 ### 4.3 Complejidad Ciclomática y Tamaño de Métodos
 
+El tamaño máximo de un método es de 50 líneas de código. Se cuentan las líneas de su
+declaración y cuerpo que contienen código; se excluyen comentarios, líneas en blanco y
+líneas que solo contienen llaves o corchetes con sus separadores, como `}`, `};` o `],`.
+Una línea que contiene una instrucción además de esos delimitadores sí cuenta.
+
 Para garantizar la legibilidad y mantenibilidad, la complejidad ciclomática de cualquier método no deberá superar un valor de 10. 
 
 La complejidad se evalúa por función, incluidas lambdas y funciones locales, sin sumar sus

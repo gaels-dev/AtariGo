@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 using Grpc.Core;
@@ -307,6 +308,90 @@ public sealed class GameSessionGrpcServiceTests
             () => service.Connect(transport, transport, callContext));
         // Assert
         Assert.AreEqual(StatusCode.InvalidArgument, exception.StatusCode);
+    }
+
+    [TestMethod]
+    [DataRow("Operation", "Game session stream closed by client.")]
+    [DataRow("Rpc", "Game session RPC cancelled by client.")]
+    [DataRow("Transport", "Game session transport closed by client.")]
+    public async Task Connect_RequestedCancellation_LogsCauseAndDisconnectsAsync(
+        string failureKind, string expectedMessage)
+    {
+        // Arrange
+        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
+        using AtariGoDbContext context = database.CreateContext();
+        GuestIdentityRegistry identities = new GuestIdentityRegistry(TimeProvider.System,
+            database.Registry);
+        IssuedGuestIdentity identity = identities.Create("Black");
+        await AssignGuestAsync(context, identity);
+        GameStreamLogProvider logs = new GameStreamLogProvider();
+        using ILoggerFactory loggerFactory = LoggerFactory.Create(
+            builder => builder.SetMinimumLevel(LogLevel.Debug).AddProvider(logs));
+        GameSessionGrpcService service = new GameSessionGrpcService(new GameSessionCatalog(context),
+            database.Coordinator, identities, new TestRoomSessionService(),
+            loggerFactory.CreateLogger<GameSessionGrpcService>());
+        using CancellationTokenSource cancellation = new CancellationTokenSource();
+        GameSessionTestCallContext callContext = new GameSessionTestCallContext(
+            identity.Credential, cancellation.Token);
+        Exception failure = CreateCancellationFailure(failureKind);
+        FailingGameSessionTransport transport = new FailingGameSessionTransport(database.GameId,
+            failure) { ReadFailureCallback = cancellation.Cancel };
+
+        // Act
+        await service.Connect(transport, transport, callContext);
+
+        // Assert
+        (LogLevel Level, string Message, Exception? Exception) entry = logs.Entries.Single(
+            log => log.Message.StartsWith(expectedMessage, StringComparison.Ordinal));
+        Assert.AreEqual(LogLevel.Debug, entry.Level);
+        Assert.AreEqual(expectedMessage + " GameId: " + database.GameId, entry.Message);
+        Assert.AreEqual(failure is IOException ? failure : null, entry.Exception);
+        Assert.IsTrue(logs.Entries.All(log => log.Level < LogLevel.Warning));
+        Assert.IsFalse(database.Registry.GetPresence(database.GameId).BlackConnected);
+        Assert.AreEqual("Waiting", (await database.ReadAsync()).State);
+    }
+
+    [TestMethod]
+    [DataRow(StatusCode.Cancelled, false)]
+    [DataRow(StatusCode.InvalidArgument, false)]
+    [DataRow(StatusCode.InvalidArgument, true)]
+    public async Task Connect_OtherRpcFailure_PreservesStatusAndDisconnectsAsync(
+        StatusCode statusCode, bool cancelRequest)
+    {
+        // Arrange
+        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
+        using AtariGoDbContext context = database.CreateContext();
+        GuestIdentityRegistry identities = new GuestIdentityRegistry(TimeProvider.System,
+            database.Registry);
+        IssuedGuestIdentity identity = identities.Create("Black");
+        await AssignGuestAsync(context, identity);
+        GameSessionGrpcService service = CreateService(context, database, identities);
+        using CancellationTokenSource cancellation = new CancellationTokenSource();
+        GameSessionTestCallContext callContext = new GameSessionTestCallContext(
+            identity.Credential, cancellation.Token);
+        RpcException failure = new RpcException(new Status(statusCode, "Simulated RPC failure."));
+        FailingGameSessionTransport transport = new FailingGameSessionTransport(database.GameId,
+            failure) { ReadFailureCallback = cancelRequest ? cancellation.Cancel : null };
+
+        // Act
+        RpcException actual = await Assert.ThrowsAsync<RpcException>(
+            () => service.Connect(transport, transport, callContext));
+
+        // Assert
+        Assert.AreSame(failure, actual);
+        Assert.AreEqual(statusCode, actual.StatusCode);
+        Assert.IsFalse(database.Registry.GetPresence(database.GameId).BlackConnected);
+    }
+
+    private static Exception CreateCancellationFailure(string failureKind)
+    {
+        return failureKind switch
+        {
+            "Operation" => new OperationCanceledException("Simulated cancellation."),
+            "Rpc" => new RpcException(new Status(StatusCode.Cancelled, "Simulated cancellation.")),
+            "Transport" => new IOException("Simulated transport cancellation."),
+            _ => throw new ArgumentOutOfRangeException(nameof(failureKind))
+        };
     }
 
     private static GameSessionGrpcService CreateService(AtariGoDbContext context,

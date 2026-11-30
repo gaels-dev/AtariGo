@@ -31,11 +31,17 @@ internal sealed class FailingGameSessionTransport : IAsyncStreamReader<GameSessi
         get; init;
     }
 
+    public Action? ReadFailureCallback
+    {
+        get; init;
+    }
+
     public Task<bool> MoveNext(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (_joined)
         {
+            ReadFailureCallback?.Invoke();
             throw _readFailure;
         }
         _joined = true;

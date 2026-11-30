@@ -415,6 +415,18 @@ public partial class GameBoardViewModel
         }
         _hasPendingAction = update.HasPendingAction;
         _isSessionConnected = update.State == GameplayConnectionState.Connected;
+        ApplyConnectionAlertUpdate(update);
+        IsChatEnabled = _isSessionConnected && !_isGuest;
+        if (update.ConnectionStarted)
+        {
+            _clockSynchronization.BeginConnection();
+        }
+        ApplySessionContent(update);
+        CompleteSessionUpdate(update);
+    }
+
+    private void ApplyConnectionAlertUpdate(GameplaySessionUpdate update)
+    {
         if (update.ConnectionStarted && IsConnectionAlertVisible)
         {
             _reconnectionAttemptStarted = true;
@@ -432,11 +444,10 @@ public partial class GameBoardViewModel
                 && _reconnectionAttemptStarted;
             UpdateConnectionAlert();
         }
-        IsChatEnabled = _isSessionConnected && !_isGuest;
-        if (update.ConnectionStarted)
-        {
-            _clockSynchronization.BeginConnection();
-        }
+    }
+
+    private void ApplySessionContent(GameplaySessionUpdate update)
+    {
         if (update.State == GameplayConnectionState.Closed)
         {
             ApplyClosedSession(update.Failure);
@@ -453,14 +464,19 @@ public partial class GameBoardViewModel
         {
             ApplyConnectionStatus(update);
         }
-        if (!_isDisposed)
+    }
+
+    private void CompleteSessionUpdate(GameplaySessionUpdate update)
+    {
+        if (_isDisposed)
         {
-            if (update.ChatSendFailed)
-            {
-                ChatStatusMessage = GetLocalizedMessage("GameBoard_Chat_Err_SendFailed");
-            }
-            NotifyGameplayAvailability();
+            return;
         }
+        if (update.ChatSendFailed)
+        {
+            ChatStatusMessage = GetLocalizedMessage("GameBoard_Chat_Err_SendFailed");
+        }
+        NotifyGameplayAvailability();
     }
 
     private void ApplyConnectionStatus(GameplaySessionUpdate update)

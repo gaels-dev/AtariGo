@@ -1,3 +1,4 @@
+using System.Collections.Specialized;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
@@ -648,6 +649,76 @@ public sealed partial class GameBoardViewModelTests
         Assert.AreEqual(1, recorded.Calls.Count(IsMenuNavigation));
     }
 
+    [TestMethod]
+    [DataRow(GameplayConnectionState.Closed, true, "GameBoard_Connection_Replaced")]
+    [DataRow(GameplayConnectionState.Connected, true, "GameBoard_Status_InvalidSnapshot")]
+    [DataRow(GameplayConnectionState.Connected, false, "GameBoard_Status_OpponentTurn")]
+    public void ApplySessionUpdate_StatusAndSnapshot_PreservesPriority(
+        GameplayConnectionState state, bool invalidSnapshot, string expectedMessageKey)
+    {
+        // Arrange
+        StubChatSession session = new StubChatSession();
+        using GameBoardViewModel model = CreateChatModel(session);
+        GameSessionSnapshot snapshot = Snapshot(2);
+        snapshot.Cells[0].Stone = GameStoneState.Black;
+        snapshot.CurrentTurn = GameStoneState.White;
+        ClientFailureReason failure = state == GameplayConnectionState.Closed
+            ? ClientFailureReason.ConnectionReplaced : ClientFailureReason.None;
+
+        // Act
+        session.PublishUpdate(new GameplaySessionUpdate(state, failure, false)
+        {
+            InvalidSnapshot = invalidSnapshot,
+            ServerEvent = new GameSessionServerEvent { Snapshot = snapshot }
+        });
+
+        // Assert
+        bool snapshotApplied = state != GameplayConnectionState.Closed && !invalidSnapshot;
+        Assert.AreEqual(snapshotApplied ? StoneColor.Black : StoneColor.None,
+            model.Cells[0].Stone);
+        Assert.AreEqual(snapshotApplied ? StoneColor.White : StoneColor.Black, model.CurrentTurn);
+        Assert.AreEqual(Resources.ResourceManager.GetString(expectedMessageKey,
+            CultureInfo.CurrentUICulture), model.SessionStatusMessage);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void ApplySessionUpdate_ChatMessageAndSendFailure_RespectsViewLifetime(
+        bool disposeOnMessage)
+    {
+        // Arrange
+        StubChatSession session = new StubChatSession();
+        using GameBoardViewModel model = CreateChatModel(session);
+        void HandleChatMessage(object? sender, NotifyCollectionChangedEventArgs args)
+        {
+            if (disposeOnMessage)
+            {
+                model.Dispose();
+            }
+        }
+        model.ChatMessages.CollectionChanged += HandleChatMessage;
+
+        // Act
+        session.PublishUpdate(new GameplaySessionUpdate(GameplayConnectionState.Connected,
+            ClientFailureReason.None, false)
+        {
+            ChatSendFailed = true,
+            ServerEvent = new GameSessionServerEvent
+            {
+                ChatMessage = new GameChatMessage { SenderName = "White", Text = "Hello" }
+            }
+        });
+        model.ChatMessages.CollectionChanged -= HandleChatMessage;
+
+        // Assert
+        Assert.AreEqual(1, model.ChatMessages.Count);
+        string expectedMessage = disposeOnMessage ? string.Empty
+            : Resources.ResourceManager.GetString("GameBoard_Chat_Err_SendFailed",
+                CultureInfo.CurrentUICulture)!;
+        Assert.AreEqual(expectedMessage, model.ChatStatusMessage);
+    }
+
     private static bool IsMenuNavigation(string method)
     {
         return method == nameof(INavigationService.NavigateToMainMenu);
@@ -751,11 +822,17 @@ public sealed partial class GameBoardViewModelTests
 
         public void PublishSnapshot()
         {
-            Updated?.Invoke(new GameplaySessionUpdate(GameplayConnectionState.Connected,
+            PublishUpdate(new GameplaySessionUpdate(GameplayConnectionState.Connected,
                 ClientFailureReason.None, false)
             {
                 ServerEvent = new GameSessionServerEvent { Snapshot = Snapshot(1) }
             });
+        }
+
+        public void PublishUpdate(GameplaySessionUpdate update)
+        {
+            ArgumentNullException.ThrowIfNull(update);
+            Updated?.Invoke(update);
         }
 
         public Task<bool> SendChatAsync(string text, CancellationToken cancellationToken)

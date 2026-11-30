@@ -462,6 +462,59 @@ public sealed class GameSessionGrpcService : GameSession.GameSessionBase
         }
     }
 
+    private static bool IsClientCancellation(Exception exception,
+        CancellationToken cancellationToken)
+    {
+        return cancellationToken.IsCancellationRequested
+            && exception is OperationCanceledException or IOException
+                or RpcException { StatusCode: StatusCode.Cancelled };
+    }
+
+    private void LogClientCancellation(Exception exception, long? gameId)
+    {
+        switch (exception)
+        {
+            case OperationCanceledException:
+                _logger.LogDebug("Game session stream closed by client. GameId: {GameId}", gameId);
+                break;
+            case RpcException:
+                _logger.LogDebug("Game session RPC cancelled by client. GameId: {GameId}", gameId);
+                break;
+            default:
+                _logger.LogDebug(exception,
+                    "Game session transport closed by client. GameId: {GameId}", gameId);
+                break;
+        }
+    }
+
+    private async Task CloseConnectionAsync(GameSessionConnection? connection)
+    {
+        if (connection is null)
+        {
+            return;
+        }
+        try
+        {
+            await _coordinator.DisconnectAsync(connection);
+        }
+        catch (Microsoft.EntityFrameworkCore.DbUpdateException exception)
+        {
+            _logger.LogError(exception,
+                "Game disconnect could not be persisted. GameId: {GameId}.",
+                connection.GameId);
+        }
+        catch (SqlException exception)
+        {
+            _logger.LogError(exception,
+                "Game disconnect could not access SQL. GameId: {GameId}.",
+                connection.GameId);
+        }
+        finally
+        {
+            connection.Dispose();
+        }
+    }
+
     public override async Task Connect(
         IAsyncStreamReader<GameSessionClientEvent> requestStream,
         IServerStreamWriter<GameSessionServerEvent> responseStream,
@@ -491,28 +544,10 @@ public sealed class GameSessionGrpcService : GameSession.GameSessionBase
             throw new RpcException(new Status(StatusCode.FailedPrecondition,
                 "The game reconnection period expired."));
         }
-        catch (OperationCanceledException)
-            when (context.CancellationToken.IsCancellationRequested)
+        catch (Exception exception)
+            when (IsClientCancellation(exception, context.CancellationToken))
         {
-            _logger.LogDebug(
-                "Game session stream closed by client. GameId: {GameId}",
-                connection?.GameId);
-        }
-        catch (RpcException exception)
-            when (context.CancellationToken.IsCancellationRequested
-                && exception.StatusCode == StatusCode.Cancelled)
-        {
-            _logger.LogDebug(
-                "Game session RPC cancelled by client. GameId: {GameId}",
-                connection?.GameId);
-        }
-        catch (IOException exception)
-            when (context.CancellationToken.IsCancellationRequested)
-        {
-            _logger.LogDebug(
-                exception,
-                "Game session transport closed by client. GameId: {GameId}",
-                connection?.GameId);
+            LogClientCancellation(exception, connection?.GameId);
         }
         catch (IOException exception)
         {
@@ -542,29 +577,7 @@ public sealed class GameSessionGrpcService : GameSession.GameSessionBase
         }
         finally
         {
-            if (connection is not null)
-            {
-                try
-                {
-                    await _coordinator.DisconnectAsync(connection);
-                }
-                catch (Microsoft.EntityFrameworkCore.DbUpdateException exception)
-                {
-                    _logger.LogError(exception,
-                        "Game disconnect could not be persisted. GameId: {GameId}.",
-                        connection.GameId);
-                }
-                catch (SqlException exception)
-                {
-                    _logger.LogError(exception,
-                        "Game disconnect could not access SQL. GameId: {GameId}.",
-                        connection.GameId);
-                }
-                finally
-                {
-                    connection.Dispose();
-                }
-            }
+            await CloseConnectionAsync(connection);
         }
     }
 }
