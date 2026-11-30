@@ -699,7 +699,7 @@
     <value>No se pudo completar la solicitud. Inténtalo de nuevo; si el problema continúa, avisa al responsable del servidor.</value>
   </data>
   <data name="Connection_Err_SessionExpired" xml:space="preserve">
-    <value>Tu sesión ya no es válida. Inicia sesión de nuevo.</value>
+    <value>No se pudo validar tu acceso. Vuelve a ingresar al sistema.</value>
   </data>
   <data name="Connection_Err_Timeout" xml:space="preserve">
     <value>El servidor no respondió en 10 segundos. Comprueba tu conexión e inténtalo de nuevo.</value>
@@ -1066,6 +1066,6 @@
     <value>No se pudo completar la operación por un problema del servidor. Inténtalo más tarde.</value>
   </data>
   <data name="Connection_Err_CredentialRevoked" xml:space="preserve">
-    <value>Tu credencial de acceso fue revocada. Vuelve a ingresar al sistema.</value>
+    <value>No se pudo validar tu acceso. Vuelve a ingresar al sistema.</value>
   </data>
 </root>

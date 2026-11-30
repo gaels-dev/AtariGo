@@ -23,6 +23,7 @@ public sealed partial class ReportsGrpcServiceTests
         ReportsGrpcService service = new ReportsGrpcService(reports,
             new TestRoomSessionService(), NullLogger<ReportsGrpcService>.Instance);
         GameSessionTestCallContext call = new GameSessionTestCallContext("test-credential");
+        call.RequestHeaders.Clear();
         call.RequestHeaders.Add("authorization", "Bearer host");
 
         // Act
@@ -53,6 +54,7 @@ public sealed partial class ReportsGrpcServiceTests
             new ReportService(context, TimeProvider.System), new TestRoomSessionService(),
             NullLogger<ReportsGrpcService>.Instance);
         GameSessionTestCallContext call = new GameSessionTestCallContext("test-credential");
+        call.RequestHeaders.Clear();
         call.RequestHeaders.Add("authorization", "Bearer host");
 
         // Act

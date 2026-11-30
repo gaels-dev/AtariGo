@@ -30,7 +30,7 @@ public sealed class ReportsGrpcService : Reports.ReportsBase
     private async Task<SubmitReportResponse> SubmitAuthorizedReportAsync(
         SubmitReportRequest request, ServerCallContext context)
     {
-        string token = SessionRequestAuthentication.GetSessionToken(context);
+        string token = SessionRequestAuthentication.GetSessionToken(context, _logger);
         SessionIdentity? identity = await _sessions.ValidateSessionAsync(
             token, context.CancellationToken);
         if (identity is null)

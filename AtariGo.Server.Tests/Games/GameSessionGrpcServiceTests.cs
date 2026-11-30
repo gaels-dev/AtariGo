@@ -1,3 +1,6 @@
+using System.Net;
+
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -23,6 +26,55 @@ namespace AtariGo.Server.Tests.Games;
 [TestCategory("Integration")]
 public sealed class GameSessionGrpcServiceTests
 {
+    [TestMethod]
+    [DataRow("missing", "registered credential is missing")]
+    [DataRow("duplicate-user", "more than once")]
+    [DataRow("duplicate-guest", "more than once")]
+    [DataRow("mixed", "supplied together")]
+    [DataRow("empty", "credential is empty")]
+    [DataRow("empty-guest", "credential is empty")]
+    [DataRow("scheme", "scheme is not Bearer")]
+    [DataRow("spaces", "prohibited characters")]
+    [DataRow("control", "prohibited characters")]
+    [DataRow("nonAscii", "prohibited characters")]
+    [DataRow("oversized", "permitted length")]
+    [DataRow("combined", "combined values")]
+    public async Task Connect_InvalidHeaders_RejectsWithPrivateDiagnosticAsync(
+        string scenario, string expectedReason)
+    {
+        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
+        using AtariGoDbContext context = database.CreateContext();
+        using var logs = new GameStreamLogProvider();
+        using var factory = new LoggerFactory();
+        factory.AddProvider(logs);
+        var identities = new GuestIdentityRegistry(TimeProvider.System, database.Registry);
+        var service = new GameSessionGrpcService(new GameSessionCatalog(context),
+            database.Coordinator, identities, new TestRoomSessionService(),
+            factory.CreateLogger<GameSessionGrpcService>());
+        var call = new GameSessionTestCallContext("unused");
+        var http = new DefaultHttpContext();
+        http.Connection.RemoteIpAddress = IPAddress.Parse("192.0.2.10");
+        call.UserState["TestHttpContext"] = http;
+        call.RequestHeaders.Clear();
+        SetInvalidAuthenticationHeaders(call.RequestHeaders, scenario);
+        call.RequestHeaders.Add("x-forwarded-for", "203.0.113.5");
+        var transport = new FailingGameSessionTransport(database.GameId,
+            new InvalidOperationException("The rejected request must not enter the stream."));
+        RpcException failure = await Assert.ThrowsAsync<RpcException>(
+            () => service.Connect(transport, transport, call));
+        Assert.AreEqual(StatusCode.Unauthenticated, failure.StatusCode);
+        Assert.AreEqual("The access could not be validated. Sign in again.", failure.Status.Detail);
+        Assert.AreEqual(0, failure.Trailers.Count);
+        (LogLevel level, string message, Exception? exception) = logs.Entries.Single();
+        Assert.AreEqual(LogLevel.Warning, level);
+        Assert.IsTrue(message.Contains(expectedReason, StringComparison.Ordinal));
+        Assert.IsTrue(message.Contains("GameSession.Connect", StringComparison.Ordinal));
+        Assert.IsTrue(message.Contains("192.0.2.10", StringComparison.Ordinal));
+        Assert.IsFalse(message.Contains("203.0.113.5", StringComparison.Ordinal));
+        Assert.IsFalse(message.Contains("PRIVATE_TOKEN_MARKER", StringComparison.Ordinal));
+        Assert.IsNull(exception);
+    }
+
     [TestMethod]
     [DataRow(false, StatusCode.Unavailable)]
     [DataRow(true, StatusCode.Aborted)]
@@ -129,8 +181,7 @@ public sealed class GameSessionGrpcServiceTests
         // Assert
         Assert.IsTrue(revoked);
         Assert.AreEqual(StatusCode.Unauthenticated, rejected.StatusCode);
-        Assert.AreEqual(GrpcFailureCodes.CredentialRevoked,
-            rejected.Trailers.GetValue(GrpcFailureCodes.TrailerKey));
+        Assert.IsNull(rejected.Trailers.GetValue(GrpcFailureCodes.TrailerKey));
         Assert.AreEqual(StatusCode.Unauthenticated, reconnect.StatusCode);
         Assert.AreEqual(start.Version, stored.StateVersion);
         Assert.AreEqual(0, context.Moves.Count());
@@ -232,7 +283,7 @@ public sealed class GameSessionGrpcServiceTests
     }
 
     [TestMethod]
-    public async Task Connect_TwoCredentialTypes_RejectsInvalidArgumentAsync()
+    public async Task Connect_TwoCredentialTypes_RejectsUnauthenticatedAsync()
     {
         // Arrange
         await using GameplayGrpcTestHost host = await GameplayGrpcTestHost.StartAsync();
@@ -255,7 +306,7 @@ public sealed class GameSessionGrpcServiceTests
             () => call.ResponseStream.MoveNext(timeout.Token));
 
         // Assert
-        Assert.AreEqual(StatusCode.InvalidArgument, exception.StatusCode);
+        Assert.AreEqual(StatusCode.Unauthenticated, exception.StatusCode);
     }
 
     [TestMethod]
@@ -449,6 +500,41 @@ public sealed class GameSessionGrpcServiceTests
         Assert.AreSame(failure, actual);
         Assert.AreEqual(statusCode, actual.StatusCode);
         Assert.IsFalse(database.Registry.GetPresence(database.GameId).BlackConnected);
+    }
+
+    private static void SetInvalidAuthenticationHeaders(Metadata headers, string scenario)
+    {
+        if (scenario == "missing")
+        {
+            return;
+        }
+        if (scenario is "duplicate-user" or "duplicate-guest")
+        {
+            string key = scenario == "duplicate-user" ? "authorization" : "x-guest-credential";
+            string value = scenario == "duplicate-user"
+                ? "Bearer PRIVATE_TOKEN_MARKER" : "PRIVATE_TOKEN_MARKER";
+            headers.Add(key, value);
+            headers.Add(key, value);
+            return;
+        }
+        if (scenario == "mixed")
+        {
+            headers.Add("authorization", "Bearer PRIVATE_TOKEN_MARKER");
+            headers.Add("x-guest-credential", "PRIVATE_TOKEN_MARKER");
+            return;
+        }
+        var values = new Dictionary<string, string>
+        {
+            ["empty"] = "Bearer ", ["empty-guest"] = "",
+            ["scheme"] = "Basic PRIVATE_TOKEN_MARKER",
+            ["spaces"] = "Bearer PRIVATE_TOKEN_MARKER X",
+            ["control"] = "Bearer PRIVATE_TOKEN_MARKER\t",
+            ["nonAscii"] = "Bearer PRIVATE_TOKEN_MARKERé",
+            ["oversized"] = "Bearer " + new string('A', 45),
+            ["combined"] = "Bearer PRIVATE_TOKEN_MARKER,PRIVATE_TOKEN_MARKER"
+        };
+        headers.Add(scenario == "empty-guest" ? "x-guest-credential" : "authorization",
+            values[scenario]);
     }
 
     private static Exception CreateCancellationFailure(string failureKind)

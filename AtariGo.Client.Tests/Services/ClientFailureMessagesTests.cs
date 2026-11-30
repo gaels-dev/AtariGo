@@ -14,6 +14,38 @@ namespace AtariGo.Client.Tests.Services;
 public sealed class ClientFailureMessagesTests
 {
     [TestMethod]
+    [DataRow("es")]
+    [DataRow("en")]
+    [DataRow("de")]
+    public void GetMessage_AccessRejections_UsesSameGeneralText(string culture)
+    {
+        CultureInfo previous = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
+            var invalid = new RpcException(new Status(StatusCode.Unauthenticated,
+                "PRIVATE_ACCESS_DETAIL"));
+            var revoked = new RpcException(new Status(StatusCode.Unauthenticated,
+                "PRIVATE_REVOCATION_DETAIL"), new Metadata
+                {
+                    { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.CredentialRevoked }
+                });
+            string message = ClientFailureMessages.GetMessage(invalid);
+            Assert.AreEqual(message, ClientFailureMessages.GetMessage(revoked));
+            Assert.IsFalse(message.Contains("PRIVATE_", StringComparison.Ordinal));
+            if (culture == "es")
+            {
+                Assert.AreEqual("No se pudo validar tu acceso. Vuelve a ingresar al sistema.",
+                    message);
+            }
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previous;
+        }
+    }
+
+    [TestMethod]
     public void GetMessage_RuntimeDatabaseFailure_UsesGeneralServerMessage()
     {
         var failure = new RpcException(new Status(StatusCode.Unavailable, "PRIVATE_SQL_DETAIL"),

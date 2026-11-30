@@ -234,7 +234,7 @@ public sealed class SessionGrpcService : Session.SessionBase
     {
         try
         {
-            string sessionToken = SessionRequestAuthentication.GetSessionToken(context);
+            string sessionToken = SessionRequestAuthentication.GetSessionToken(context, _logger);
             await RequireClientConnectionAsync(requestStream, context.CancellationToken);
             SessionConnectionLease connection = await OpenConnectionAsync(
                 sessionToken, context.CancellationToken);
@@ -291,7 +291,7 @@ public sealed class SessionGrpcService : Session.SessionBase
         try
         {
             await _sessionService.LogoutAsync(
-                SessionRequestAuthentication.GetSessionToken(context),
+                SessionRequestAuthentication.GetSessionToken(context, _logger),
                 context.CancellationToken);
             return new LogoutResponse();
         }

@@ -82,7 +82,7 @@ public sealed class RoomsGrpcService : Rooms.RoomsBase
     {
         try
         {
-            string sessionToken = SessionRequestAuthentication.GetSessionToken(context);
+            string sessionToken = SessionRequestAuthentication.GetSessionToken(context, _logger);
             SessionIdentity? identity = await _sessionService.ValidateSessionAsync(
                 sessionToken, context.CancellationToken);
             if (identity is null)

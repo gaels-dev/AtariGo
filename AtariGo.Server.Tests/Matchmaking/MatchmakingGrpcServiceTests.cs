@@ -32,6 +32,30 @@ public sealed class MatchmakingGrpcServiceTests
     private const string GuestCredentialHeader = "x-guest-credential";
 
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task SearchPublicMatch_AmbiguousCredentials_ReturnsGeneralRejectionAsync(
+        bool duplicateGuest)
+    {
+        await using WebApplication app = await StartServerAsync();
+        using GrpcChannel channel = GrpcChannel.ForAddress(app.Urls.Single());
+        var client = new AtariGo.Contracts.Matchmaking.MatchmakingClient(channel);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(TestTimeoutSeconds));
+        string credential = await CreateGuestCredentialAsync(client, "Guest-Ambiguous",
+            timeout.Token);
+        var headers = new Metadata { { GuestCredentialHeader, credential } };
+        headers.Add(duplicateGuest ? GuestCredentialHeader : "authorization",
+            duplicateGuest ? credential : "Bearer host");
+        using AsyncServerStreamingCall<MatchmakingEvent> search = client.SearchPublicMatch(
+            new SearchPublicMatchRequest(), headers, cancellationToken: timeout.Token);
+        RpcException failure = await Assert.ThrowsAsync<RpcException>(
+            () => search.ResponseStream.MoveNext(timeout.Token));
+        Assert.AreEqual(StatusCode.Unauthenticated, failure.StatusCode);
+        Assert.AreEqual("The access could not be validated. Sign in again.", failure.Status.Detail);
+        Assert.IsNull(failure.Trailers.GetValue(GrpcFailureCodes.TrailerKey));
+    }
+
+    [TestMethod]
     public async Task SearchPublicMatch_DatabaseWriteFails_RejectsBothPlayersAsync()
     {
         var lifecycle = new ControlledPublicGameLifecycleService();

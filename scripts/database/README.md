@@ -65,8 +65,14 @@ y desconecta sus streams de presencia y partidas después de confirmar la transa
 Cerrar sesión y revocar una identidad invitada también retiran sus conexiones de partida.
 La revocación espera el bloqueo de operaciones de cada partida antes de terminar; las
 conexiones retiradas no pueden enviar nuevas jugadas, confirmaciones ni mensajes de chat.
-Los streams abiertos revocados devuelven `credential-revoked`; el cliente muestra el motivo
-y detiene la reconexión automática. Estas reglas no vinculan tokens a un dispositivo.
+Los streams revocados devuelven un rechazo general `Unauthenticated`, sin publicar la causa
+interna ni un código específico de revocación. El cliente muestra un mensaje general de
+acceso y detiene la reconexión automática. Estas reglas no vinculan tokens a un dispositivo.
+La lectura de credenciales rechaza cabeceras duplicadas, identidades registradas e invitadas
+mezcladas, esquemas incorrectos y valores vacíos, excesivos o con caracteres no permitidos.
+El log identifica la operación, la causa del rechazo y la IP disponible de la conexión;
+no imprime credenciales ni cabeceras completas. Las cabeceras de IP enviadas por el cliente
+no sustituyen la dirección de la conexión para limitar solicitudes de acceso y recuperación.
 
 La verificación reutiliza el SMTP y `PasswordRecovery:HmacKey` configurados con
 `scripts/Configure-RecoveryEmail.ps1`. El cliente y el servidor deben actualizarse juntos.

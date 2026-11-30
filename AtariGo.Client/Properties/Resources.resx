@@ -700,7 +700,7 @@
     <value>The request could not be completed. Try again; if it continues to fail, contact the server operator.</value>
   </data>
   <data name="Connection_Err_SessionExpired" xml:space="preserve">
-    <value>Your session is no longer valid. Sign in again.</value>
+    <value>Your access could not be validated. Sign in again.</value>
   </data>
   <data name="Connection_Err_Timeout" xml:space="preserve">
     <value>The server did not respond within 10 seconds. Check your connection and try again.</value>
@@ -1067,6 +1067,6 @@
     <value>The operation could not be completed because of a server problem. Try again later.</value>
   </data>
   <data name="Connection_Err_CredentialRevoked" xml:space="preserve">
-    <value>Your access credential was revoked. Sign in again.</value>
+    <value>Your access could not be validated. Sign in again.</value>
   </data>
 </root>

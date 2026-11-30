@@ -30,7 +30,7 @@ public sealed class ProfileGrpcService : Profile.ProfileBase
 
     private async Task<int> GetAuthenticatedUserIdAsync(ServerCallContext context)
     {
-        string token = SessionRequestAuthentication.GetSessionToken(context);
+        string token = SessionRequestAuthentication.GetSessionToken(context, _logger);
         SessionIdentity? identity = await _sessionService.ValidateSessionAsync(
             token, context.CancellationToken);
         if (identity is null)

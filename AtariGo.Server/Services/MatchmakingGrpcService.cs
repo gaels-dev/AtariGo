@@ -12,8 +12,6 @@ namespace AtariGo.Server.Services;
 
 public sealed class MatchmakingGrpcService : Matchmaking.MatchmakingBase
 {
-    private const string GuestCredentialHeader = "x-guest-credential";
-
     private readonly PublicMatchmakingService _matchmaking;
     private readonly IGuestIdentityRegistry _guestIdentityRegistry;
     private readonly ISessionService _sessionService;
@@ -42,9 +40,8 @@ public sealed class MatchmakingGrpcService : Matchmaking.MatchmakingBase
     private async Task<MatchmakingPlayer> IdentifyPlayerAsync(
         ServerCallContext context)
     {
-        string? guestCredential = context.RequestHeaders.GetValue(
-            GuestCredentialHeader);
-        if (!string.IsNullOrWhiteSpace(guestCredential))
+        string? guestCredential = SessionRequestAuthentication.GetGuestCredential(context, _logger);
+        if (guestCredential is not null)
         {
             GuestIdentity? guestIdentity = _guestIdentityRegistry.Find(guestCredential);
             if (guestIdentity is null)
@@ -61,7 +58,7 @@ public sealed class MatchmakingGrpcService : Matchmaking.MatchmakingBase
             };
         }
 
-        string sessionToken = SessionRequestAuthentication.GetSessionToken(context);
+        string sessionToken = SessionRequestAuthentication.GetSessionToken(context, _logger);
         SessionIdentity? identity = await _sessionService.ValidateSessionAsync(
             sessionToken, context.CancellationToken);
         if (identity is null)
@@ -87,19 +84,6 @@ public sealed class MatchmakingGrpcService : Matchmaking.MatchmakingBase
         string guestName = displayName[UserNameRules.GuestPrefix.Length..];
         return string.Equals(guestName, guestName.Trim(), StringComparison.Ordinal)
             && UserNameRules.IsValidGuestName(guestName);
-    }
-
-    private static string GetGuestCredential(ServerCallContext context)
-    {
-        string? credential = context.RequestHeaders.GetValue(GuestCredentialHeader);
-        if (string.IsNullOrWhiteSpace(credential))
-        {
-            throw new RpcException(new Status(
-                StatusCode.Unauthenticated,
-                "The guest identity is not valid."));
-        }
-
-        return credential;
     }
 
     private static MatchmakingEvent MapEvent(MatchmakingNotification notification)
@@ -167,7 +151,9 @@ public sealed class MatchmakingGrpcService : Matchmaking.MatchmakingBase
     {
         try
         {
-            string credential = GetGuestCredential(context);
+            string credential = SessionRequestAuthentication.GetGuestCredential(context, _logger)
+            ?? throw SessionRequestAuthentication.RejectAccess(context, _logger,
+                "The guest credential is missing during revocation.");
             await _guestIdentityRegistry.RevokeAsync(credential);
             return new RevokeGuestIdentityResponse();
         }

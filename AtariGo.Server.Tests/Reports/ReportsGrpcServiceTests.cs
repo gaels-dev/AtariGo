@@ -34,6 +34,7 @@ public sealed partial class ReportsGrpcServiceTests
         var service = new ReportsGrpcService(reports, new TestRoomSessionService(),
             factory.CreateLogger<ReportsGrpcService>());
         var call = new GameSessionTestCallContext("private-credential");
+        call.RequestHeaders.Clear();
         call.RequestHeaders.Add("authorization", "Bearer host");
         RpcException failure = await Assert.ThrowsAsync<RpcException>(() => service.SubmitReport(
             new SubmitReportRequest { GameId = 1, Category = ReportCategory.Chat }, call));
@@ -64,6 +65,7 @@ public sealed partial class ReportsGrpcServiceTests
             new ReportService(context, TimeProvider.System), new TestRoomSessionService(),
             loggerFactory.CreateLogger<ReportsGrpcService>());
         GameSessionTestCallContext call = new GameSessionTestCallContext("private-credential");
+        call.RequestHeaders.Clear();
         call.RequestHeaders.Add("authorization", "Bearer host");
         string description = "private-report-content" + new string('x', 200);
 
@@ -104,6 +106,7 @@ public sealed partial class ReportsGrpcServiceTests
         ReportsGrpcService service = new ReportsGrpcService(reports,
             new TestRoomSessionService(), loggerFactory.CreateLogger<ReportsGrpcService>());
         GameSessionTestCallContext call = new GameSessionTestCallContext("private-credential");
+        call.RequestHeaders.Clear();
         call.RequestHeaders.Add("authorization", "Bearer host");
         Task SubmitAsync()
         {

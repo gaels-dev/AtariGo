@@ -118,7 +118,7 @@ public sealed class FriendDirectoryGrpcService : FriendDirectory.FriendDirectory
         SearchUsersRequest searchUsersRequest,
         ServerCallContext context)
     {
-        string token = SessionRequestAuthentication.GetSessionToken(context);
+        string token = SessionRequestAuthentication.GetSessionToken(context, _logger);
         IReadOnlyList<FriendCandidateEntry>? users;
         try
         {
@@ -146,7 +146,7 @@ public sealed class FriendDirectoryGrpcService : FriendDirectory.FriendDirectory
         SendFriendRequestRequest sendFriendRequest,
         ServerCallContext context)
     {
-        string token = SessionRequestAuthentication.GetSessionToken(context);
+        string token = SessionRequestAuthentication.GetSessionToken(context, _logger);
         SendFriendRequestResult? result = await ExecuteFriendOperationAsync(
             nameof(IFriendService.SendFriendRequestAsync),
             () => _friendService.SendFriendRequestAsync(
@@ -169,7 +169,7 @@ public sealed class FriendDirectoryGrpcService : FriendDirectory.FriendDirectory
             GetIncomingFriendRequestsRequest incomingFriendRequestsQuery,
             ServerCallContext context)
     {
-        string token = SessionRequestAuthentication.GetSessionToken(context);
+        string token = SessionRequestAuthentication.GetSessionToken(context, _logger);
         IReadOnlyList<IncomingFriendRequestEntry>? requests = await ExecuteFriendOperationAsync(
             nameof(IFriendService.GetIncomingFriendRequestsAsync),
             () => _friendService.GetIncomingFriendRequestsAsync(token, context.CancellationToken));
@@ -199,7 +199,7 @@ public sealed class FriendDirectoryGrpcService : FriendDirectory.FriendDirectory
             ServerCallContext context)
     {
         var command = new RespondToFriendRequestCommand(
-            SessionRequestAuthentication.GetSessionToken(context),
+            SessionRequestAuthentication.GetSessionToken(context, _logger),
             friendRequestResponse.RequestId,
             friendRequestResponse.Accept);
         FriendRequestResponseResult? result;
@@ -236,7 +236,7 @@ public sealed class FriendDirectoryGrpcService : FriendDirectory.FriendDirectory
         ListFriendRequestsBySenderRequest sentFriendRequestsQuery,
         ServerCallContext context)
     {
-        string token = SessionRequestAuthentication.GetSessionToken(context);
+        string token = SessionRequestAuthentication.GetSessionToken(context, _logger);
         if (sentFriendRequestsQuery.Filter != FriendRequestFilter.Unspecified
             && sentFriendRequestsQuery.Filter != FriendRequestFilter.Pending)
         {
@@ -275,7 +275,7 @@ public sealed class FriendDirectoryGrpcService : FriendDirectory.FriendDirectory
         CancelFriendRequestRequest cancelFriendRequest,
         ServerCallContext context)
     {
-        string token = SessionRequestAuthentication.GetSessionToken(context);
+        string token = SessionRequestAuthentication.GetSessionToken(context, _logger);
         if (cancelFriendRequest.RequestId <= 0)
         {
             throw new RpcException(new Status(

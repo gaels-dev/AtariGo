@@ -34,8 +34,7 @@ public sealed partial class AuthenticationGrpcServiceTests
             presence.ResponseStream.MoveNext(CancellationToken.None));
 
         Assert.AreEqual(StatusCode.Unauthenticated, failure.StatusCode);
-        Assert.AreEqual(GrpcFailureCodes.CredentialRevoked,
-            failure.Trailers.GetValue(GrpcFailureCodes.TrailerKey));
+        Assert.IsNull(failure.Trailers.GetValue(GrpcFailureCodes.TrailerKey));
         Assert.IsTrue(player.IsRevoked);
         Assert.IsFalse(games.IsCurrent(player));
         Assert.IsTrue(games.IsCurrent(opponent));
@@ -105,8 +104,7 @@ public sealed partial class AuthenticationGrpcServiceTests
                 DateTime.UtcNow.AddSeconds(30));
             RpcException revoked = await Assert.ThrowsAsync<RpcException>(() =>
                 connection.ResponseStream.MoveNext(CancellationToken.None));
-            Assert.AreEqual(GrpcFailureCodes.CredentialRevoked,
-                revoked.Trailers.GetValue(GrpcFailureCodes.TrailerKey));
+            Assert.IsNull(revoked.Trailers.GetValue(GrpcFailureCodes.TrailerKey));
         }
         else
         {

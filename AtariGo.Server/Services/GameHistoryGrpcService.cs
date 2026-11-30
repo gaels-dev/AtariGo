@@ -26,7 +26,7 @@ public sealed class GameHistoryGrpcService : GameHistory.GameHistoryBase
 
     private async Task<ListGamesByPlayerResponse> ReadHistoryAsync(ServerCallContext context)
     {
-        string token = SessionRequestAuthentication.GetSessionToken(context);
+        string token = SessionRequestAuthentication.GetSessionToken(context, _logger);
         SessionIdentity? identity = await _sessions.ValidateSessionAsync(
             token, context.CancellationToken);
         if (identity is null)

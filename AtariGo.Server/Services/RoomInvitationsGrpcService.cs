@@ -39,7 +39,8 @@ public sealed class RoomInvitationsGrpcService : RoomInvitations.RoomInvitations
         try
         {
             SessionIdentity? identity = await _sessions.ValidateSessionAsync(
-                SessionRequestAuthentication.GetSessionToken(context), context.CancellationToken);
+                SessionRequestAuthentication.GetSessionToken(context, _logger),
+                context.CancellationToken);
             if (identity is null)
             {
                 throw SessionRequestAuthentication.CreateUnauthenticatedException();

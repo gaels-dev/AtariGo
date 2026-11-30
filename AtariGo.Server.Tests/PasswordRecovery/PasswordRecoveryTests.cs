@@ -43,8 +43,7 @@ public sealed class PasswordRecoveryTests
         Assert.AreEqual(RecoveryStatus.Reset, result.Status);
         Assert.AreEqual(RecoveryStatus.InvalidCode, reused.Status);
         Assert.AreEqual(StatusCode.Unauthenticated, ended.StatusCode);
-        Assert.AreEqual(GrpcFailureCodes.CredentialRevoked,
-            ended.Trailers.GetValue(GrpcFailureCodes.TrailerKey));
+        Assert.IsNull(ended.Trailers.GetValue(GrpcFailureCodes.TrailerKey));
         Assert.IsTrue(game.RevocationToken.IsCancellationRequested);
         Assert.IsFalse(games.IsCurrent(game));
         Assert.IsNotNull(host.Email.LastMessage);

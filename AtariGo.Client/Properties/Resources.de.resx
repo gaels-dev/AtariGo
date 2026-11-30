@@ -699,7 +699,7 @@
     <value>Die Anfrage konnte nicht abgeschlossen werden. Versuche es erneut und informiere bei weiteren Fehlern den Serverbetreiber.</value>
   </data>
   <data name="Connection_Err_SessionExpired" xml:space="preserve">
-    <value>Deine Sitzung ist nicht mehr gültig. Melde dich erneut an.</value>
+    <value>Dein Zugang konnte nicht bestätigt werden. Melde dich erneut an.</value>
   </data>
   <data name="Connection_Err_Timeout" xml:space="preserve">
     <value>Der Server hat nicht innerhalb von 10 Sekunden geantwortet. Prüfe deine Verbindung und versuche es erneut.</value>
@@ -1066,6 +1066,6 @@
     <value>Der Vorgang konnte wegen eines Serverproblems nicht abgeschlossen werden. Versuche es später erneut.</value>
   </data>
   <data name="Connection_Err_CredentialRevoked" xml:space="preserve">
-    <value>Deine Zugangsberechtigung wurde widerrufen. Melde dich erneut an.</value>
+    <value>Dein Zugang konnte nicht bestätigt werden. Melde dich erneut an.</value>
   </data>
 </root>

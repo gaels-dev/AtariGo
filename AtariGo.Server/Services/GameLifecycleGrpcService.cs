@@ -35,7 +35,7 @@ public sealed class GameLifecycleGrpcService : GameLifecycle.GameLifecycleBase
     {
         try
         {
-            string token = SessionRequestAuthentication.GetSessionToken(context);
+            string token = SessionRequestAuthentication.GetSessionToken(context, _logger);
             SessionIdentity? identity = await _sessionService.ValidateSessionAsync(
                 token, context.CancellationToken);
             if (identity is null)

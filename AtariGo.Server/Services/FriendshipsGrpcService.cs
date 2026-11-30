@@ -27,7 +27,7 @@ public sealed class FriendshipsGrpcService : Friendships.FriendshipsBase
         RemoveFriendshipRequest removeFriendshipRequest,
         ServerCallContext context)
     {
-        string token = SessionRequestAuthentication.GetSessionToken(context);
+        string token = SessionRequestAuthentication.GetSessionToken(context, _logger);
         RemoveFriendshipResult? result;
         try
         {

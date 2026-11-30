@@ -1,5 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+
+using Grpc.Core;
 
 using AtariGo.Contracts;
 using AtariGo.Server.Application.Authentication;
@@ -16,6 +19,31 @@ namespace AtariGo.Server.Tests.Authentication;
 [TestCategory("SqlServer")]
 public sealed partial class AuthenticationGrpcServiceTests
 {
+    [TestMethod]
+    public async Task Requests_ForgedIpHeaders_DoNotBypassConnectionAddressLimitsAsync()
+    {
+        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
+        host.Services.GetRequiredService<IOptions<LoginVerificationOptions>>().Value
+            .IpRequestsPerHour = 1;
+        host.Services.GetRequiredService<IOptions<PasswordRecoveryOptions>>().Value
+            .IpRequestsPerHour = 1;
+        var client = new AtariGo.Contracts.Authentication.AuthenticationClient(host.Channel);
+        Metadata firstHeaders = CreateForgedAddressHeaders("203.0.113.1");
+        Metadata secondHeaders = CreateForgedAddressHeaders("203.0.113.2");
+        var login = new LoginRequest { Identifier = "Missing", Password = "Password9" };
+        LoginResponse firstLogin = await client.LoginAsync(login, firstHeaders);
+        LoginResponse secondLogin = await client.LoginAsync(login, secondHeaders);
+        var recovery = new PasswordRecoveryRequest { Identifier = "Missing" };
+        PasswordRecoveryResponse firstRecovery = await host.Client.RequestPasswordRecoveryAsync(
+            recovery, firstHeaders);
+        PasswordRecoveryResponse secondRecovery = await host.Client.RequestPasswordRecoveryAsync(
+            recovery, secondHeaders);
+        Assert.AreEqual(LoginResult.InvalidCredentials, firstLogin.Result);
+        Assert.AreEqual(LoginResult.RateLimited, secondLogin.Result);
+        Assert.AreEqual(RecoveryStatus.Accepted, firstRecovery.Status);
+        Assert.AreEqual(RecoveryStatus.RateLimited, secondRecovery.Status);
+    }
+
     [TestMethod]
     public async Task Login_ExistingSchema_CompletesWithoutAddingTablesOrColumnsAsync()
     {
@@ -517,6 +545,15 @@ public sealed partial class AuthenticationGrpcServiceTests
         Assert.AreEqual(LoginResult.RateLimited, freshLogin.Result);
         Assert.AreEqual(LoginResult.InvalidChallenge, late.Result);
         Assert.AreEqual(1, host.Email.Codes.Count);
+    }
+
+    private static Metadata CreateForgedAddressHeaders(string address)
+    {
+        return new Metadata
+        {
+            { "x-forwarded-for", address }, { "x-real-ip", address },
+            { "forwarded", "for=" + address }
+        };
     }
 
     private static Task<LoginResponse> LoginAsync(RecoveryTestHost host,

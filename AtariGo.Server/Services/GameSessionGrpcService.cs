@@ -16,8 +16,6 @@ namespace AtariGo.Server.Services;
 
 public sealed class GameSessionGrpcService : GameSession.GameSessionBase
 {
-    private const string GuestCredentialHeader = "x-guest-credential";
-
     private readonly IGameSessionCatalog _gameSessionCatalog;
     private readonly GameCoordinator _coordinator;
     private readonly IGuestIdentityRegistry _guestIdentityRegistry;
@@ -70,15 +68,16 @@ public sealed class GameSessionGrpcService : GameSession.GameSessionBase
     {
         if (request.UserId is null)
         {
-            string credential = context.RequestHeaders.GetValue(GuestCredentialHeader)
-                ?? string.Empty;
+            string credential = SessionRequestAuthentication.GetGuestCredential(context, _logger)
+                ?? throw SessionRequestAuthentication.RejectAccess(context, _logger,
+                    "The guest credential is missing during revalidation.");
             if (_guestIdentityRegistry.Find(credential)?.GuestId != request.GuestIdentityId)
             {
                 throw SessionRequestAuthentication.CreateUnauthenticatedException();
             }
             return;
         }
-        string token = SessionRequestAuthentication.GetSessionToken(context);
+        string token = SessionRequestAuthentication.GetSessionToken(context, _logger);
         SessionIdentity? identity = await _sessionService.ValidateSessionAsync(token,
             context.CancellationToken);
         if (identity is null)
@@ -109,18 +108,8 @@ public sealed class GameSessionGrpcService : GameSession.GameSessionBase
         long gameId,
         ServerCallContext context)
     {
-        string? guestCredential = context.RequestHeaders.GetValue(
-            GuestCredentialHeader);
-        string? sessionToken = context.RequestHeaders.GetValue("authorization");
-        if (!string.IsNullOrWhiteSpace(guestCredential)
-            && !string.IsNullOrWhiteSpace(sessionToken))
-        {
-            throw new RpcException(new Status(
-                StatusCode.InvalidArgument,
-                "Only one game session credential can be provided."));
-        }
-
-        if (!string.IsNullOrWhiteSpace(guestCredential))
+        string? guestCredential = SessionRequestAuthentication.GetGuestCredential(context, _logger);
+        if (guestCredential is not null)
         {
             return IdentifyGuest(gameId, guestCredential);
         }
@@ -149,7 +138,7 @@ public sealed class GameSessionGrpcService : GameSession.GameSessionBase
         ServerCallContext context,
         CancellationToken cancellationToken)
     {
-        string sessionToken = SessionRequestAuthentication.GetSessionToken(context);
+        string sessionToken = SessionRequestAuthentication.GetSessionToken(context, _logger);
         SessionIdentity? identity = await _sessionService.ValidateSessionAsync(
             sessionToken,
             cancellationToken);
