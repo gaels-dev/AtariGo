@@ -144,6 +144,7 @@ public sealed class ChangePasswordDialogViewModelTests
     [TestMethod]
     [DataRow(GrpcFailureCodes.DatabaseSchemaMissing)]
     [DataRow(GrpcFailureCodes.DatabaseUnavailable)]
+    [DataRow(GrpcFailureCodes.ServerUnavailable)]
     public async Task SaveCommand_DatabaseFailure_ShowsDiagnosticAndClearsSecretsAsync(string code)
     {
         var failure = new RpcException(new Status(StatusCode.FailedPrecondition, "Private detail"),

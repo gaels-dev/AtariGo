@@ -5,21 +5,18 @@ namespace AtariGo.Server.Application.Games;
 public sealed class GameClockService : BackgroundService
 {
     private const int PollMilliseconds = 1000;
-    private readonly IServiceScopeFactory _scopeFactory;
     private readonly GameCoordinator _coordinator;
     private readonly IGameSessionRegistry _registry;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<GameClockService> _logger;
 
-    public GameClockService(IServiceScopeFactory scopeFactory, GameCoordinator coordinator,
+    public GameClockService(GameCoordinator coordinator,
         IGameSessionRegistry registry, TimeProvider timeProvider, ILogger<GameClockService> logger)
     {
-        ArgumentNullException.ThrowIfNull(scopeFactory);
         ArgumentNullException.ThrowIfNull(coordinator);
         ArgumentNullException.ThrowIfNull(registry);
         ArgumentNullException.ThrowIfNull(timeProvider);
         ArgumentNullException.ThrowIfNull(logger);
-        _scopeFactory = scopeFactory;
         _coordinator = coordinator;
         _registry = registry;
         _timeProvider = timeProvider;
@@ -59,17 +56,9 @@ public sealed class GameClockService : BackgroundService
         }
     }
 
-    public override async Task StartAsync(CancellationToken cancellationToken)
+    public override Task StartAsync(CancellationToken cancellationToken)
     {
-        if (!IsDatabaseReady)
-        {
-            return;
-        }
-        using IServiceScope scope = _scopeFactory.CreateScope();
-        GamePersistenceService store = scope.ServiceProvider
-            .GetRequiredService<GamePersistenceService>();
-        await store.CloseInterruptedGamesAsync(cancellationToken);
-        await base.StartAsync(cancellationToken);
+        return IsDatabaseReady ? base.StartAsync(cancellationToken) : Task.CompletedTask;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)

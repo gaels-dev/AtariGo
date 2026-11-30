@@ -8,4 +8,5 @@ public static class GrpcFailureCodes
     public const string CredentialRevoked = "credential-revoked";
     public const string DatabaseUnavailable = "database-unavailable";
     public const string DatabaseSchemaMissing = "database-schema-missing";
+    public const string ServerUnavailable = "server-unavailable";
 }

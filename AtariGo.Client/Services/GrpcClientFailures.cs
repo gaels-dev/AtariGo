@@ -18,6 +18,10 @@ public static class GrpcClientFailures
                     == GrpcFailureCodes.CredentialRevoked => ClientFailureReason.CredentialRevoked,
             RpcException { StatusCode: StatusCode.FailedPrecondition } rpc
                 when rpc.Trailers.GetValue(GrpcFailureCodes.TrailerKey)
+                    == GrpcFailureCodes.ServerUnavailable =>
+                ClientFailureReason.ServerUnavailable,
+            RpcException { StatusCode: StatusCode.FailedPrecondition } rpc
+                when rpc.Trailers.GetValue(GrpcFailureCodes.TrailerKey)
                     == GrpcFailureCodes.DatabaseSchemaMissing =>
                 ClientFailureReason.DatabaseSchemaMissing,
             RpcException { StatusCode: StatusCode.FailedPrecondition } rpc
@@ -32,10 +36,11 @@ public static class GrpcClientFailures
         };
     }
 
-    public static bool IsDatabaseFailure(Exception exception)
+    public static bool IsServerFailure(Exception exception)
     {
         return GetReason(exception) is ClientFailureReason.DatabaseUnavailable
-            or ClientFailureReason.DatabaseSchemaMissing;
+            or ClientFailureReason.DatabaseSchemaMissing
+            or ClientFailureReason.ServerUnavailable;
     }
 
     public static bool IsTransportFailure(Exception exception)

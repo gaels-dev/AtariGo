@@ -288,7 +288,7 @@ namespace AtariGo.Client.ViewModels
         {
             if (!_isDisposed)
             {
-                LoginMessage = GrpcClientFailures.IsDatabaseFailure(exception)
+                LoginMessage = GrpcClientFailures.IsServerFailure(exception)
                     ? ClientFailureMessages.GetMessage(exception)
                     : AuthenticationMessages.GetText("LoginVerification_Result_Unconfirmed");
             }

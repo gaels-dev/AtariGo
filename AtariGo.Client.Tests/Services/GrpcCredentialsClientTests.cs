@@ -15,6 +15,7 @@ public sealed class GrpcCredentialsClientTests
     [TestMethod]
     [DataRow(GrpcFailureCodes.DatabaseSchemaMissing)]
     [DataRow(GrpcFailureCodes.DatabaseUnavailable)]
+    [DataRow(GrpcFailureCodes.ServerUnavailable)]
     public async Task ChangePasswordAsync_DatabaseFailure_PreservesDiagnosticAsync(string code)
     {
         using var connection = new GrpcClientConnection(new Uri("https://localhost:7061"));

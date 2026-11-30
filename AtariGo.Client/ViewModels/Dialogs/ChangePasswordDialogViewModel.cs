@@ -175,7 +175,7 @@ public sealed class ChangePasswordDialogViewModel : DialogViewModelBase, IDispos
         Trace.TraceWarning("Password change was not confirmed. Error type: {0}.",
             exception.GetType().Name);
         HasSucceeded = false;
-        StatusMessage = GrpcClientFailures.IsDatabaseFailure(exception)
+        StatusMessage = GrpcClientFailures.IsServerFailure(exception)
             ? ClientFailureMessages.GetMessage(exception)
             : Localize("ChangePassword_Result_Unconfirmed");
     }

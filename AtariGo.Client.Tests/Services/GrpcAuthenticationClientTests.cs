@@ -14,6 +14,7 @@ public sealed class GrpcAuthenticationClientTests
     [TestMethod]
     [DataRow(GrpcFailureCodes.DatabaseSchemaMissing)]
     [DataRow(GrpcFailureCodes.DatabaseUnavailable)]
+    [DataRow(GrpcFailureCodes.ServerUnavailable)]
     public async Task LoginAsync_DatabaseFailure_PreservesDiagnosticAndClearsPasswordAsync(
         string code)
     {

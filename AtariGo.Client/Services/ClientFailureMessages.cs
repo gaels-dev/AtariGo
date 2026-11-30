@@ -79,6 +79,7 @@ namespace AtariGo.Client.Services
                 ClientFailureReason.Cancelled => "Connection_Err_Cancelled",
                 ClientFailureReason.DatabaseUnavailable => "Database_Err_Unavailable",
                 ClientFailureReason.DatabaseSchemaMissing => "Database_Err_SchemaMissing",
+                ClientFailureReason.ServerUnavailable => "Server_Err_Unavailable",
                 _ => "Connection_Err_RequestFailed"
             };
         }

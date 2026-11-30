@@ -59,10 +59,10 @@
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
   <data name="Database_Err_SchemaMissing" xml:space="preserve">
-    <value>La base de datos del servidor no tiene la estructura necesaria. No se puede realizar la operación.</value>
+    <value>No se pudo completar la operación por un problema del servidor. Inténtalo más tarde.</value>
   </data>
   <data name="Database_Err_Unavailable" xml:space="preserve">
-    <value>El servidor no pudo conectarse a su base de datos. No se puede realizar la operación.</value>
+    <value>No se pudo completar la operación por un problema del servidor. Inténtalo más tarde.</value>
   </data>
   <data name="Lang_Btn_Accept" xml:space="preserve">
     <value>Aceptar</value>
@@ -1061,6 +1061,9 @@
   </data>
   <data name="GameBoard_Exit_Confirm" xml:space="preserve">
     <value>Abandonar</value>
+  </data>
+  <data name="Server_Err_Unavailable" xml:space="preserve">
+    <value>No se pudo completar la operación por un problema del servidor. Inténtalo más tarde.</value>
   </data>
   <data name="Connection_Err_CredentialRevoked" xml:space="preserve">
     <value>Tu credencial de acceso fue revocada. Vuelve a ingresar al sistema.</value>

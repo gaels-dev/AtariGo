@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Globalization;
 using System.Security.Cryptography.X509Certificates;
 
@@ -85,7 +86,6 @@ builder.Services.AddSingleton<GameOperationGate>();
 builder.Services.AddSingleton<GameCoordinator>();
 builder.Services.AddScoped<GameCommandService>();
 builder.Services.AddHostedService(provider => new GameClockService(
-    provider.GetRequiredService<IServiceScopeFactory>(),
     provider.GetRequiredService<GameCoordinator>(),
     provider.GetRequiredService<IGameSessionRegistry>(),
     provider.GetRequiredService<TimeProvider>(),
@@ -110,7 +110,7 @@ builder.Services.AddSingleton<RegistrationValidator>();
 builder.Services.AddSingleton<ISessionTokenProvider, SessionTokenProvider>();
 builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
 
-builder.Services.AddGrpc();
+builder.Services.AddGrpc(options => options.EnableDetailedErrors = false);
 
 await using WebApplication app = builder.Build();
 if (lanCertificate is not null)
@@ -128,15 +128,22 @@ if (!DatabaseConnectionSettings.Validate(app.Configuration, app.Logger))
 using (IServiceScope scope = app.Services.CreateScope())
 {
     databaseFailure = await DatabaseConnectionSettings.CheckDatabaseAsync(
-        scope.ServiceProvider.GetRequiredService<AtariGoDbContext>(), CancellationToken.None);
+        scope.ServiceProvider.GetRequiredService<AtariGoDbContext>(), CancellationToken.None,
+        app.Logger);
+    if (databaseFailure is null)
+    {
+        try
+        {
+            await scope.ServiceProvider.GetRequiredService<GamePersistenceService>()
+                .CloseInterruptedGamesAsync(CancellationToken.None);
+        }
+        catch (Exception exception) when (exception is DbException or DbUpdateException)
+        {
+            databaseFailure = DatabaseConnectionSettings.ReportStartupFailure(exception,
+                app.Logger, "recovering interrupted games");
+        }
+    }
 }
-if (databaseFailure is not null)
-{
-    app.Logger.LogError("Database readiness failed: {FailureCode}. "
-        + "Correct the database and restart the server. Database operations are disabled.",
-        databaseFailure);
-}
-
 app.UseRouting();
 app.Use(async (HttpContext context, RequestDelegate next) =>
 {
@@ -147,8 +154,8 @@ app.Use(async (HttpContext context, RequestDelegate next) =>
         context.Response.Headers["grpc-status"] = ((int)StatusCode.FailedPrecondition)
             .ToString(CultureInfo.InvariantCulture);
         context.Response.Headers["grpc-message"] = Uri.EscapeDataString(
-            "The server database is not ready.");
-        context.Response.Headers[GrpcFailureCodes.TrailerKey] = databaseFailure;
+            "The server cannot complete this operation. Try again later.");
+        context.Response.Headers[GrpcFailureCodes.TrailerKey] = GrpcFailureCodes.ServerUnavailable;
         return;
     }
     await next(context);

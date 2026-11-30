@@ -106,6 +106,7 @@ public sealed class LoginVerificationDialogViewModelTests
     [TestMethod]
     [DataRow(GrpcFailureCodes.DatabaseSchemaMissing)]
     [DataRow(GrpcFailureCodes.DatabaseUnavailable)]
+    [DataRow(GrpcFailureCodes.ServerUnavailable)]
     public async Task ConfirmCommand_DatabaseFailure_ShowsDiagnosticAndClearsCodeAsync(string code)
     {
         var failure = new RpcException(new Status(StatusCode.FailedPrecondition, "Private detail"),

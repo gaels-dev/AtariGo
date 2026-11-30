@@ -124,7 +124,7 @@ public sealed class GrpcAuthenticationClient : IAuthenticationClient
             };
         }
         catch (Exception exception) when ((exception is RpcException or OperationCanceledException)
-            && !GrpcClientFailures.IsDatabaseFailure(exception))
+            && !GrpcClientFailures.IsServerFailure(exception))
         {
             Trace.TraceWarning("Login was not confirmed. Error type: {0}.",
                 exception.GetType().Name);

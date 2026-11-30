@@ -71,6 +71,7 @@ public sealed class PasswordRecoveryDialogViewModelTests
     [TestMethod]
     [DataRow(GrpcFailureCodes.DatabaseSchemaMissing)]
     [DataRow(GrpcFailureCodes.DatabaseUnavailable)]
+    [DataRow(GrpcFailureCodes.ServerUnavailable)]
     public async Task ResetCommand_DatabaseFailure_ShowsDiagnosticAndClearsSecretsAsync(string code)
     {
         var failure = new RpcException(new Status(StatusCode.FailedPrecondition, "Private detail"),

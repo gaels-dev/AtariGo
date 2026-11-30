@@ -54,6 +54,9 @@ public sealed class ClientFailureMessagesTests
     [DataRow(GrpcFailureCodes.DatabaseUnavailable, "Database_Err_Unavailable", "es")]
     [DataRow(GrpcFailureCodes.DatabaseUnavailable, "Database_Err_Unavailable", "en")]
     [DataRow(GrpcFailureCodes.DatabaseUnavailable, "Database_Err_Unavailable", "de")]
+    [DataRow(GrpcFailureCodes.ServerUnavailable, "Server_Err_Unavailable", "es")]
+    [DataRow(GrpcFailureCodes.ServerUnavailable, "Server_Err_Unavailable", "en")]
+    [DataRow(GrpcFailureCodes.ServerUnavailable, "Server_Err_Unavailable", "de")]
     public void GetMessage_ConfirmedDatabaseFailure_UsesLocalizedSafeMessage(
         string code, string key, string cultureName)
     {
@@ -78,8 +81,8 @@ public sealed class ClientFailureMessagesTests
             Assert.IsFalse(message.Contains("PRIVATE_SQL_DETAIL", StringComparison.Ordinal));
             if (cultureName == "es" && code == GrpcFailureCodes.DatabaseSchemaMissing)
             {
-                Assert.AreEqual("La base de datos del servidor no tiene la estructura necesaria. "
-                    + "No se puede realizar la operación.", message);
+                Assert.AreEqual("No se pudo completar la operación por un problema del servidor. "
+                    + "Inténtalo más tarde.", message);
             }
         }
         finally
@@ -105,7 +108,7 @@ public sealed class ClientFailureMessagesTests
             trailers);
 
         // Act
-        bool databaseFailure = GrpcClientFailures.IsDatabaseFailure(failure);
+        bool databaseFailure = GrpcClientFailures.IsServerFailure(failure);
 
         // Assert
         Assert.IsFalse(databaseFailure);

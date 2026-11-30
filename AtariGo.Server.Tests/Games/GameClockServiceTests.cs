@@ -161,8 +161,7 @@ public sealed class GameClockServiceTests
         ClockTimeProvider clockTime = new ClockTimeProvider(database.Time);
         CycleRegistry registry = new CycleRegistry(database.Registry);
         ErrorRecordingLogger logger = new ErrorRecordingLogger();
-        IServiceScopeFactory scopes = database.Services.GetRequiredService<IServiceScopeFactory>();
-        using GameClockService clock = new GameClockService(scopes, database.Coordinator,
+        using GameClockService clock = new GameClockService(database.Coordinator,
             registry, clockTime, logger);
         await clock.StartAsync(CancellationToken.None);
         await clockTime.Ready.WaitAsync(completionTimeout);
@@ -191,8 +190,7 @@ public sealed class GameClockServiceTests
     private static GameClockService CreateClock(GameplayTestDatabase database,
         ClockTimeProvider clockTime, CycleRegistry registry)
     {
-        IServiceScopeFactory scopes = database.Services.GetRequiredService<IServiceScopeFactory>();
-        return new GameClockService(scopes, database.Coordinator, registry, clockTime,
+        return new GameClockService(database.Coordinator, registry, clockTime,
             NullLogger<GameClockService>.Instance);
     }
 

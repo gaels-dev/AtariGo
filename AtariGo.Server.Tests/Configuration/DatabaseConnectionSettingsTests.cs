@@ -1,7 +1,10 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging;
 
+using AtariGo.Contracts;
 using AtariGo.Server.Configuration;
+using AtariGo.Server.Tests.Games;
 
 namespace AtariGo.Server.Tests.Configuration
 {
@@ -10,6 +13,33 @@ namespace AtariGo.Server.Tests.Configuration
     public sealed class DatabaseConnectionSettingsTests
     {
         private const string ConnectionKey = "ConnectionStrings:AtariGoConnection";
+
+        [TestMethod]
+        public void ReportStartupFailure_WriteFailure_ExplainsStageWithoutLoggingSecrets()
+        {
+            // Arrange
+            using var logs = new GameStreamLogProvider();
+            using var factory = new LoggerFactory();
+            factory.AddProvider(logs);
+            var failure = new DbUpdateException("PRIVATE_PASSWORD_MARKER",
+                new InvalidOperationException("PRIVATE_CONNECTION_MARKER"));
+
+            // Act
+            string code = DatabaseConnectionSettings.ReportStartupFailure(failure,
+                factory.CreateLogger("Startup"), "recovering interrupted games");
+
+            // Assert
+            Assert.AreEqual(GrpcFailureCodes.DatabaseUnavailable, code);
+            (LogLevel Level, string Message, Exception? Exception) entry = logs.Entries.Single();
+            Assert.AreEqual(LogLevel.Error, entry.Level);
+            Assert.IsTrue(entry.Message.Contains("recovering interrupted games",
+                StringComparison.Ordinal));
+            Assert.IsTrue(entry.Message.Contains("restart the server", StringComparison.Ordinal));
+            Assert.IsTrue(entry.Message.Contains(nameof(DbUpdateException),
+                StringComparison.Ordinal));
+            Assert.IsFalse(entry.Message.Contains("PRIVATE_", StringComparison.Ordinal));
+            Assert.IsNull(entry.Exception);
+        }
 
         [TestMethod]
         [DataRow(null)]
@@ -68,10 +98,18 @@ namespace AtariGo.Server.Tests.Configuration
             IConfiguration configuration = CreateConfiguration("PRIVATE_TEST_MARKER");
 
             // Act
-            bool valid = DatabaseConnectionSettings.Validate(configuration, NullLogger.Instance);
+            using var logs = new GameStreamLogProvider();
+            using var factory = new LoggerFactory();
+            factory.AddProvider(logs);
+            bool valid = DatabaseConnectionSettings.Validate(configuration,
+                factory.CreateLogger("Startup"));
 
             // Assert
             Assert.IsFalse(valid);
+            string message = logs.Entries.Single().Message;
+            Assert.IsTrue(message.Contains("invalid database configuration",
+                StringComparison.Ordinal));
+            Assert.IsFalse(message.Contains("PRIVATE_TEST_MARKER", StringComparison.Ordinal));
         }
 
         private static IConfiguration CreateConfiguration(string? connectionString)

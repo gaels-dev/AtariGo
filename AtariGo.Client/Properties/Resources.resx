@@ -59,10 +59,10 @@
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
   <data name="Database_Err_SchemaMissing" xml:space="preserve">
-    <value>The server database does not have the required structure. The operation cannot be performed.</value>
+    <value>The operation could not be completed because of a server problem. Try again later.</value>
   </data>
   <data name="Database_Err_Unavailable" xml:space="preserve">
-    <value>The server could not connect to its database. The operation cannot be performed.</value>
+    <value>The operation could not be completed because of a server problem. Try again later.</value>
   </data>
   <data name="Lang_Btn_Accept" xml:space="preserve">
     <value>Accept</value>
@@ -1062,6 +1062,9 @@
   </data>
   <data name="GameBoard_Exit_Confirm" xml:space="preserve">
     <value>Abandon</value>
+  </data>
+  <data name="Server_Err_Unavailable" xml:space="preserve">
+    <value>The operation could not be completed because of a server problem. Try again later.</value>
   </data>
   <data name="Connection_Err_CredentialRevoked" xml:space="preserve">
     <value>Your access credential was revoked. Sign in again.</value>

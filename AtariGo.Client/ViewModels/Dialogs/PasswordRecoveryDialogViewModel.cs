@@ -223,7 +223,7 @@ public sealed class PasswordRecoveryDialogViewModel : ViewModelBase, IDisposable
         {
             _isFinished = true;
             ClearSecrets();
-            StatusMessage = GrpcClientFailures.IsDatabaseFailure(exception)
+            StatusMessage = GrpcClientFailures.IsServerFailure(exception)
                 ? ClientFailureMessages.GetMessage(exception)
                 : AuthenticationMessages.GetText("Recovery_Result_Unconfirmed");
             SetBusy(false);
