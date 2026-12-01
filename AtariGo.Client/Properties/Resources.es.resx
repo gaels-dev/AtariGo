@@ -206,7 +206,7 @@
     <value>Conexión de emparejamiento cerrada</value>
   </data>
   <data name="SearchingOpponent_Err_ConnectionClosed" xml:space="preserve">
-    <value>La conexión de emparejamiento se cerró inesperadamente.</value>
+    <value>No se pudo completar la búsqueda. Revisa tu conexión y vuelve a seleccionar «Jugar Multijugador».</value>
   </data>
   <data name="SearchingOpponent_Btn_Cancel" xml:space="preserve">
     <value>Cancelar</value>
@@ -702,7 +702,7 @@
     <value>La solicitud se canceló antes de recibir una respuesta.</value>
   </data>
   <data name="Connection_Err_RequestFailed" xml:space="preserve">
-    <value>No se pudo completar la solicitud. Inténtalo de nuevo; si el problema continúa, avisa al responsable del servidor.</value>
+    <value>No se pudo completar la solicitud.</value>
   </data>
   <data name="Connection_Err_SessionExpired" xml:space="preserve">
     <value>No se pudo validar tu acceso. Vuelve a ingresar al sistema.</value>
@@ -711,7 +711,7 @@
     <value>El servidor no respondió en 10 segundos. Comprueba tu conexión e inténtalo de nuevo.</value>
   </data>
   <data name="Connection_Err_Unavailable" xml:space="preserve">
-    <value>No se pudo comunicar con el servidor. Revisa la red, la dirección del servidor y la confianza del certificado.</value>
+    <value>No se pudo comunicar con el servidor. Revisa tu conexión de red.</value>
   </data>
   <data name="Registration_Err_Unconfirmed" xml:space="preserve">
     <value>No pudimos confirmar si tu cuenta se creó. Intenta iniciar sesión antes de volver a registrarte.</value>

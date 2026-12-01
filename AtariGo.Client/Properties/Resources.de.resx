@@ -206,7 +206,7 @@
     <value>Verbindung zur Spielersuche getrennt</value>
   </data>
   <data name="SearchingOpponent_Err_ConnectionClosed" xml:space="preserve">
-    <value>Die Verbindung zur Spielersuche wurde unerwartet getrennt.</value>
+    <value>Die Spielersuche konnte nicht abgeschlossen werden. Prüfe deine Verbindung und wähle erneut „Mehrspieler spielen“.</value>
   </data>
   <data name="SearchingOpponent_Btn_Cancel" xml:space="preserve">
     <value>Abbrechen</value>
@@ -702,7 +702,7 @@
     <value>Die Anfrage wurde vor dem Empfang einer Antwort abgebrochen.</value>
   </data>
   <data name="Connection_Err_RequestFailed" xml:space="preserve">
-    <value>Die Anfrage konnte nicht abgeschlossen werden. Versuche es erneut und informiere bei weiteren Fehlern den Serverbetreiber.</value>
+    <value>Die Anfrage konnte nicht abgeschlossen werden.</value>
   </data>
   <data name="Connection_Err_SessionExpired" xml:space="preserve">
     <value>Dein Zugang konnte nicht bestätigt werden. Melde dich erneut an.</value>
@@ -711,7 +711,7 @@
     <value>Der Server hat nicht innerhalb von 10 Sekunden geantwortet. Prüfe deine Verbindung und versuche es erneut.</value>
   </data>
   <data name="Connection_Err_Unavailable" xml:space="preserve">
-    <value>Die Verbindung zum Server ist fehlgeschlagen. Prüfe das Netzwerk, die Serveradresse und das Vertrauen des Zertifikats.</value>
+    <value>Die Verbindung zum Server ist fehlgeschlagen. Prüfe deine Netzwerkverbindung.</value>
   </data>
   <data name="Registration_Err_Unconfirmed" xml:space="preserve">
     <value>Die Kontoerstellung konnte nicht bestätigt werden. Versuche vor einer neuen Registrierung, dich anzumelden.</value>

@@ -124,8 +124,10 @@ public sealed class SearchingOpponentViewModel : ViewModelBase, IDisposable
 
     private async Task SearchPublicMatchAsync(CancellationToken cancellationToken)
     {
+        await Task.Yield();
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
             await foreach (MatchmakingEvent matchmakingEvent in
                 _matchmakingClient.SearchPublicMatchAsync(cancellationToken))
             {
@@ -142,22 +144,14 @@ public sealed class SearchingOpponentViewModel : ViewModelBase, IDisposable
                 ReturnToLobby(GetLocalizedMessage("SearchingOpponent_Err_ConnectionClosed"));
             }
         }
-        catch (OperationCanceledException)
-            when (cancellationToken.IsCancellationRequested)
-        {
-            StopCountdown();
-            Trace.TraceInformation("Public matchmaking search was cancelled.");
-        }
-        catch (Exception exception)
-            when (GrpcCallPolicy.IsRequestedCancellation(
-                exception,
-                cancellationToken))
-        {
-            StopCountdown();
-            Trace.TraceInformation("Public matchmaking stream was cancelled.");
-        }
         catch (Exception exception) when (GrpcClientFailures.IsTransportFailure(exception))
         {
+            if (cancellationToken.IsCancellationRequested)
+            {
+                StopCountdown();
+                Trace.TraceInformation("Public matchmaking search was cancelled.");
+                return;
+            }
             HandleSearchFailure(exception);
         }
     }
@@ -278,17 +272,24 @@ public sealed class SearchingOpponentViewModel : ViewModelBase, IDisposable
 
     private void HandleSearchFailure(Exception exception)
     {
-        string message = ClientFailureMessages.GetGameAccessMessage(exception);
-        if (GrpcClientFailures.GetReason(exception) is ClientFailureReason.Unavailable
-            or ClientFailureReason.Timeout)
+        ClientFailureReason reason = GrpcClientFailures.GetReason(exception);
+        string? resourceKey = reason switch
         {
-            ReturnToLobby(message);
-            return;
+            ClientFailureReason.Unavailable or ClientFailureReason.Timeout =>
+                "Connection_Err_Unavailable",
+            ClientFailureReason.Cancelled or ClientFailureReason.RequestFailed =>
+                "SearchingOpponent_Err_ConnectionClosed",
+            _ => null
+        };
+        if (resourceKey is null)
+        {
+            ReturnToLobby(ClientFailureMessages.GetGameAccessMessage(exception));
         }
-        StopCountdown();
-        DiscardPreparation();
-        CountdownSeconds = 0;
-        StatusMessage = message;
+        else
+        {
+            Trace.TraceWarning("Public matchmaking search failed. Reason: {0}.", reason);
+            ReturnToLobby(GetLocalizedMessage(resourceKey));
+        }
     }
 
     private void ReturnToLobby(string message)

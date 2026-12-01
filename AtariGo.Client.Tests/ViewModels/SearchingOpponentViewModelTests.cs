@@ -9,6 +9,7 @@ using AtariGo.Client.Properties;
 using AtariGo.Client.Services;
 using AtariGo.Client.Tests.Services;
 using AtariGo.Client.ViewModels;
+using AtariGo.Client.ViewModels.Dialogs;
 using AtariGo.Contracts;
 
 namespace AtariGo.Client.Tests.ViewModels;
@@ -113,26 +114,36 @@ public sealed class SearchingOpponentViewModelTests
     }
 
     [TestMethod]
-    public async Task SearchTask_TransportUnavailable_ReturnsToLobbyWithErrorAsync()
+    [DataRow(StatusCode.Unavailable, "Connection_Err_Unavailable")]
+    [DataRow(StatusCode.DeadlineExceeded, "Connection_Err_Unavailable")]
+    [DataRow(StatusCode.Cancelled, "SearchingOpponent_Err_ConnectionClosed")]
+    [DataRow(StatusCode.Unknown, "SearchingOpponent_Err_ConnectionClosed")]
+    [DataRow(StatusCode.OK, "SearchingOpponent_Err_ConnectionClosed")]
+    public async Task SearchTask_CountdownStreamEnds_ReturnsToLobbyWithAlertAsync(
+        StatusCode status, string messageKey)
     {
         // Arrange
         INavigationService navigation =
             DispatchProxy.Create<INavigationService, RecordingNavigationProxy>();
         using SearchingOpponentViewModel viewModel = new SearchingOpponentViewModel(
-            navigation, new UnavailableMatchmakingClient(),
+            navigation, new EndedMatchmakingClient(status),
             CreateSearchContext("Player"));
 
         // Act
-        await viewModel.SearchTask;
+        await viewModel.SearchTask.WaitAsync(TimeSpan.FromSeconds(TestTimeoutSeconds));
 
         // Assert
-        Assert.AreEqual(Resources.ResourceManager.GetString(
-            "Connection_Err_Unavailable", CultureInfo.CurrentUICulture),
-            viewModel.StatusMessage);
+        RecordingNavigationProxy recorder = (RecordingNavigationProxy)navigation;
         Assert.AreEqual(0, viewModel.CountdownSeconds);
         CollectionAssert.AreEqual(new[] { nameof(INavigationService.NavigateToMainMenu),
-            nameof(INavigationService.OpenDialog) },
-            ((RecordingNavigationProxy)navigation).Calls.ToArray());
+            nameof(INavigationService.OpenDialog) }, recorder.Calls.ToArray());
+        GameOverDialogViewModel dialog = Assert.IsInstanceOfType<GameOverDialogViewModel>(
+            recorder.LastNavigationArgument);
+        string? title = Resources.ResourceManager.GetString(
+            "SearchingOpponent_Title_ConnectionClosed", CultureInfo.CurrentUICulture);
+        Assert.AreEqual(title, dialog.Title);
+        Assert.AreEqual(Resources.ResourceManager.GetString(messageKey,
+            CultureInfo.CurrentUICulture), dialog.Message);
     }
 
     private static PublicMatchSearchContext CreateSearchContext(string playerName)
@@ -141,16 +152,34 @@ public sealed class SearchingOpponentViewModelTests
             () => throw new AssertFailedException("The game should not be prepared."));
     }
 
-    private sealed class UnavailableMatchmakingClient : IMatchmakingClient
+    private sealed class EndedMatchmakingClient : IMatchmakingClient
     {
+        private readonly StatusCode _status;
+
+        public EndedMatchmakingClient(StatusCode status)
+        {
+            _status = status;
+        }
+
         public async IAsyncEnumerable<MatchmakingEvent> SearchPublicMatchAsync(
             [EnumeratorCancellation] CancellationToken cancellationToken)
         {
             await Task.Yield();
             cancellationToken.ThrowIfCancellationRequested();
-            yield return new MatchmakingEvent { SearchQueued = new SearchQueued() };
-            throw new RpcException(new Status(StatusCode.Unavailable,
-                "Matchmaking service unavailable."));
+            yield return new MatchmakingEvent
+            {
+                MatchCountdownStarted = new MatchCountdownStarted
+                {
+                    OpponentName = "Opponent",
+                    CountdownEndsAtUnixMilliseconds = DateTimeOffset.UtcNow
+                        .Add(testCountdownDuration)
+                        .ToUnixTimeMilliseconds()
+                }
+            };
+            if (_status != StatusCode.OK)
+            {
+                throw new RpcException(new Status(_status, "PRIVATE_MATCHMAKING_DETAIL"));
+            }
         }
     }
 

@@ -207,7 +207,7 @@
     <value>Matchmaking connection closed</value>
   </data>
   <data name="SearchingOpponent_Err_ConnectionClosed" xml:space="preserve">
-    <value>The matchmaking connection closed unexpectedly.</value>
+    <value>Could not complete the search. Check your connection and select “Play Multiplayer” again.</value>
   </data>
   <data name="SearchingOpponent_Btn_Cancel" xml:space="preserve">
     <value>Cancel</value>
@@ -703,7 +703,7 @@
     <value>The request was cancelled before a response was received.</value>
   </data>
   <data name="Connection_Err_RequestFailed" xml:space="preserve">
-    <value>The request could not be completed. Try again; if it continues to fail, contact the server operator.</value>
+    <value>The request could not be completed.</value>
   </data>
   <data name="Connection_Err_SessionExpired" xml:space="preserve">
     <value>Your access could not be validated. Sign in again.</value>
@@ -712,7 +712,7 @@
     <value>The server did not respond within 10 seconds. Check your connection and try again.</value>
   </data>
   <data name="Connection_Err_Unavailable" xml:space="preserve">
-    <value>Could not communicate with the server. Check the network, server address, and certificate trust.</value>
+    <value>Could not communicate with the server. Check your network connection.</value>
   </data>
   <data name="Registration_Err_Unconfirmed" xml:space="preserve">
     <value>We could not confirm whether your account was created. Try signing in before registering again.</value>

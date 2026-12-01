@@ -2,12 +2,15 @@ using System.Runtime.CompilerServices;
 
 using Grpc.Core;
 
+using AtariGo.Client.Models;
 using AtariGo.Contracts;
 
 namespace AtariGo.Client.Services;
 
 public sealed class GrpcMatchmakingClient : IGuestIdentityClient, IMatchmakingClient
 {
+    private const int InitialResponseTimeoutSeconds = 3;
+
     private readonly Matchmaking.MatchmakingClient _client;
     private readonly string? _sessionToken;
     private readonly string? _guestCredential;
@@ -71,10 +74,37 @@ public sealed class GrpcMatchmakingClient : IGuestIdentityClient, IMatchmakingCl
             cancellationToken: cancellationToken);
         using AsyncServerStreamingCall<MatchmakingEvent> call =
             _client.SearchPublicMatch(new SearchPublicMatchRequest(), options);
-        while (await GrpcCallPolicy.ExecuteAsync(
-            () => call.ResponseStream.MoveNext(cancellationToken)))
+        if (!await ReadInitialEventAsync(call.ResponseStream, cancellationToken))
+        {
+            yield break;
+        }
+        do
         {
             yield return call.ResponseStream.Current;
         }
+        while (await ReadNextEventAsync(call.ResponseStream, cancellationToken));
+    }
+
+    private static async Task<bool> ReadInitialEventAsync(
+        IAsyncStreamReader<MatchmakingEvent> reader, CancellationToken cancellationToken)
+    {
+        using CancellationTokenSource firstRead =
+            CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        firstRead.CancelAfter(TimeSpan.FromSeconds(InitialResponseTimeoutSeconds));
+        try
+        {
+            return await ReadNextEventAsync(reader, firstRead.Token);
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested
+            && GrpcCallPolicy.IsRequestedCancellation(exception, firstRead.Token))
+        {
+            throw new ClientRequestException(ClientFailureReason.Timeout, string.Empty, exception);
+        }
+    }
+
+    private static Task<bool> ReadNextEventAsync(IAsyncStreamReader<MatchmakingEvent> reader,
+        CancellationToken cancellationToken)
+    {
+        return GrpcCallPolicy.ExecuteAsync(() => reader.MoveNext(cancellationToken));
     }
 }
