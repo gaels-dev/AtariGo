@@ -74,6 +74,17 @@ El log identifica la operación, la causa del rechazo y la IP disponible de la c
 no imprime credenciales ni cabeceras completas. Las cabeceras de IP enviadas por el cliente
 no sustituyen la dirección de la conexión para limitar solicitudes de acceso y recuperación.
 
+La validación de sesiones registra en el servidor si la credencial es desconocida, la sesión
+está revocada, está marcada como `Expired`, venció sin presencia activa o la cuenta no está
+activa. Los estados de sesión no reconocidos también se rechazan. La consulta conserva el
+registro encontrado para diagnosticar el motivo sin otra consulta ni renovar una sesión
+rechazada. Se mantiene la vigencia por presencia activa para sesiones en estado `Active`.
+El log incluye la operación, los identificadores disponibles y el vencimiento en UTC;
+no incluye tokens ni hashes. Los fallos de BD conservan su manejo técnico independiente.
+Para invitados, se registra una expiración al encontrarla y una revocación cuando se realiza.
+Tras eliminar la identidad, una consulta posterior queda registrada como desconocida;
+no se conserva un historial adicional de credenciales. El mensaje público sigue siendo general.
+
 La verificación reutiliza el SMTP y `PasswordRecovery:HmacKey` configurados con
 `scripts/Configure-RecoveryEmail.ps1`. El cliente y el servidor deben actualizarse juntos.
 La ausencia de correo o de una clave válida impide el acceso registrado, sin omitir el código.

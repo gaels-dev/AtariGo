@@ -18,6 +18,11 @@ public sealed class SessionTokenProvider : ISessionTokenProvider
 
     public string Hash(string token)
     {
+        return ComputeHash(token);
+    }
+
+    internal static string ComputeHash(string token)
+    {
         ArgumentException.ThrowIfNullOrWhiteSpace(token);
 
         return Convert.ToHexString(

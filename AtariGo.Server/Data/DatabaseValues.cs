@@ -19,6 +19,7 @@ public static class DatabaseValues
     public static class SessionStates
     {
         public const string Active = "Active";
+        public const string Expired = "Expired";
         public const string Revoked = "Revoked";
     }
 

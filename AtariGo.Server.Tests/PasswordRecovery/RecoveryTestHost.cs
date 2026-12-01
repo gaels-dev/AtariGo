@@ -31,12 +31,14 @@ internal sealed class RecoveryTestHost : IAsyncDisposable
     public const string OriginalPassword = "OriginalSecret8";
     public const string NewPassword = " NewSecret9 ";
     private const int RequestTimeoutSeconds = 30;
+    private readonly ILoggerProvider? _logs;
     private WebApplication? _application;
     private GrpcChannel? _channel;
 
-    private RecoveryTestHost(SqlServerTestDatabase database)
+    private RecoveryTestHost(SqlServerTestDatabase database, ILoggerProvider? logs)
     {
         Database = database;
+        _logs = logs;
     }
 
     public SqlServerTestDatabase Database
@@ -55,9 +57,9 @@ internal sealed class RecoveryTestHost : IAsyncDisposable
     public Contracts.PasswordRecovery.PasswordRecoveryClient Client =>
         new Contracts.PasswordRecovery.PasswordRecoveryClient(Channel);
 
-    public static async Task<RecoveryTestHost> CreateAsync()
+    public static async Task<RecoveryTestHost> CreateAsync(ILoggerProvider? logs = null)
     {
-        var host = new RecoveryTestHost(await SqlServerTestDatabase.CreateAsync());
+        var host = new RecoveryTestHost(await SqlServerTestDatabase.CreateAsync(), logs);
         try
         {
             await host.SeedAsync();
@@ -120,6 +122,10 @@ internal sealed class RecoveryTestHost : IAsyncDisposable
         WebApplicationBuilder builder = WebApplication.CreateBuilder();
         builder.Configuration.Sources.Clear();
         builder.Logging.ClearProviders();
+        if (_logs is not null)
+        {
+            builder.Logging.AddProvider(_logs);
+        }
         builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, 0,
             endpoint => endpoint.Protocols = HttpProtocols.Http2));
         builder.Services.AddGrpc();

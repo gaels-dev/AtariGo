@@ -14,26 +14,26 @@ public sealed class SessionService : ISessionService
         TimeSpan.FromHours(1);
 
     private readonly AtariGoDbContext _dbContext;
-    private readonly ISessionTokenProvider _tokenProvider;
+    private readonly ILogger<SessionService> _logger;
     private readonly ISessionConnectionRegistry _connectionRegistry;
     private readonly TimeProvider _timeProvider;
     private readonly RecoverySessionRevoker _revoker;
 
     public SessionService(
         AtariGoDbContext dbContext,
-        ISessionTokenProvider tokenProvider,
+        ILogger<SessionService> logger,
         ISessionConnectionRegistry connectionRegistry,
         TimeProvider timeProvider,
         RecoverySessionRevoker revoker)
     {
         ArgumentNullException.ThrowIfNull(dbContext);
-        ArgumentNullException.ThrowIfNull(tokenProvider);
+        ArgumentNullException.ThrowIfNull(logger);
         ArgumentNullException.ThrowIfNull(connectionRegistry);
         ArgumentNullException.ThrowIfNull(timeProvider);
         ArgumentNullException.ThrowIfNull(revoker);
 
         _dbContext = dbContext;
-        _tokenProvider = tokenProvider;
+        _logger = logger;
         _connectionRegistry = connectionRegistry;
         _timeProvider = timeProvider;
         _revoker = revoker;
@@ -43,34 +43,35 @@ public sealed class SessionService : ISessionService
         string sessionToken,
         CancellationToken cancellationToken)
     {
-        Session? session = await ActiveSessions(sessionToken)
+        Session? session = await SessionsByToken(sessionToken)
             .AsNoTracking()
             .SingleOrDefaultAsync(cancellationToken);
-        if (session is null || !IsSessionValid(session, _timeProvider.GetUtcNow().UtcDateTime))
+        if (RejectSession(session, nameof(ValidateSessionAsync),
+            _timeProvider.GetUtcNow().UtcDateTime))
         {
             return null;
         }
 
-        return new SessionIdentity(session.UserId, session.User.UserName);
+        return new SessionIdentity(session!.UserId, session.User.UserName);
     }
 
     public async Task<SessionConnectionInfo?> OpenConnectionAsync(
         string sessionToken,
         CancellationToken cancellationToken)
     {
-        Session? session = await FindActiveSessionAsync(
+        Session? session = await FindSessionForConnectionAsync(
             sessionToken,
             cancellationToken);
         DateTime now = _timeProvider.GetUtcNow().UtcDateTime;
-        if (session is null || !IsSessionValid(session, now))
+        if (RejectSession(session, nameof(OpenConnectionAsync), now))
         {
             return null;
         }
 
-        ExtendSession(session, now);
+        ExtendSession(session!, now);
         await _dbContext.SaveChangesAsync(cancellationToken);
         IReadOnlyList<FriendPresenceEntry> friends =
-            await FindFriendsAsync(session.UserId, cancellationToken);
+            await FindFriendsAsync(session!.UserId, cancellationToken);
 
         return new SessionConnectionInfo(session.SessionId, session.UserId, session.User.UserName)
         {
@@ -123,7 +124,7 @@ public sealed class SessionService : ISessionService
         await _revoker.DisconnectAsync(session.UserId, new[] { session.SessionId });
     }
 
-    private Task<Session?> FindActiveSessionAsync(
+    private Task<Session?> FindSessionForConnectionAsync(
         string sessionToken,
         CancellationToken cancellationToken)
     {
@@ -132,16 +133,15 @@ public sealed class SessionService : ISessionService
             return Task.FromResult<Session?>(null);
         }
 
-        return ActiveSessions(sessionToken).SingleOrDefaultAsync(cancellationToken);
+        return SessionsByToken(sessionToken).SingleOrDefaultAsync(cancellationToken);
     }
 
-    private IQueryable<Session> ActiveSessions(string sessionToken)
+    private IQueryable<Session> SessionsByToken(string sessionToken)
     {
-        string tokenHash = _tokenProvider.Hash(sessionToken);
+        string tokenHash = SessionTokenProvider.ComputeHash(sessionToken);
         return _dbContext.Sessions
             .Include(candidate => candidate.User)
-            .Where(candidate => candidate.SessionTokenHash == tokenHash
-                && candidate.State == DatabaseValues.SessionStates.Active);
+            .Where(candidate => candidate.SessionTokenHash == tokenHash);
     }
 
     private Task<Session?> FindSessionByTokenAsync(
@@ -153,18 +153,54 @@ public sealed class SessionService : ISessionService
             return Task.FromResult<Session?>(null);
         }
 
-        string tokenHash = _tokenProvider.Hash(sessionToken);
+        string tokenHash = SessionTokenProvider.ComputeHash(sessionToken);
         return _dbContext.Sessions.SingleOrDefaultAsync(
             candidate => candidate.SessionTokenHash == tokenHash,
             cancellationToken);
     }
 
-    private bool IsSessionValid(Session session, DateTime now)
+    private bool RejectSession(Session? session, string operation, DateTime now)
     {
-        bool isWithinIdleLifetime = session.ExpiresAt > now
-            || _connectionRegistry.IsSessionConnected(session.SessionId);
-        return isWithinIdleLifetime
-            && session.User.State == DatabaseValues.AccountStates.Active;
+        string? reason = GetRejectionReason(session, now);
+        if (reason is null)
+        {
+            return false;
+        }
+        DateTime? expiration = session is null ? null
+            : DateTime.SpecifyKind(session.ExpiresAt, DateTimeKind.Utc);
+        _logger.LogWarning("Session access rejected. Operation: {Operation}. Reason: {Reason} "
+            + "SessionId: {SessionId}; UserId: {UserId}; ExpiresAtUtc: {ExpiresAtUtc:O}.",
+            operation, reason, session?.SessionId, session?.UserId, expiration);
+        return true;
+    }
+
+    private string? GetRejectionReason(Session? session, DateTime now)
+    {
+        if (session is null)
+        {
+            return "The credential does not match a stored session.";
+        }
+        if (session.State == DatabaseValues.SessionStates.Revoked)
+        {
+            return "The session was revoked.";
+        }
+        if (session.State == DatabaseValues.SessionStates.Expired)
+        {
+            return "The session is marked as expired.";
+        }
+        if (session.State != DatabaseValues.SessionStates.Active)
+        {
+            return "The session has an unsupported state.";
+        }
+        if (session.User.State != DatabaseValues.AccountStates.Active)
+        {
+            return "The account is inactive.";
+        }
+        if (session.ExpiresAt <= now && !_connectionRegistry.IsSessionConnected(session.SessionId))
+        {
+            return "The session expired and has no active presence connection.";
+        }
+        return null;
     }
 
     private void ExtendSession(Session session, DateTime now)

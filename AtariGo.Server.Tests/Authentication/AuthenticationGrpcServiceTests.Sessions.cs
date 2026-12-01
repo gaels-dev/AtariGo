@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 using Grpc.Core;
 
@@ -8,11 +9,114 @@ using AtariGo.Server.Application.Sessions;
 using AtariGo.Server.Application.Games;
 using AtariGo.Server.Data;
 using AtariGo.Server.Tests.PasswordRecovery;
+using AtariGo.Server.Tests.Games;
+using AtariGo.Server.Security;
+using StoredSession = AtariGo.Server.Data.Entities.Session;
 
 namespace AtariGo.Server.Tests.Authentication;
 
 public sealed partial class AuthenticationGrpcServiceTests
 {
+    private const string SessionProbeToken = "PRIVATE_SESSION_TOKEN";
+
+    [TestMethod]
+    [DataRow(false, "unknown", "does not match a stored session")]
+    [DataRow(true, "unknown", "does not match a stored session")]
+    [DataRow(false, "revoked", "session was revoked")]
+    [DataRow(true, "revoked", "session was revoked")]
+    [DataRow(false, "expired-state", "marked as expired")]
+    [DataRow(true, "expired-state", "marked as expired")]
+    [DataRow(false, "idle-expired", "no active presence connection")]
+    [DataRow(true, "idle-expired", "no active presence connection")]
+    [DataRow(false, "inactive", "account is inactive")]
+    [DataRow(true, "inactive", "account is inactive")]
+    [DataRow(false, "unsupported", "unsupported state")]
+    [DataRow(true, "unsupported", "unsupported state")]
+    public async Task SessionAccess_RejectedState_LogsCauseWithoutRenewingAsync(
+        bool openConnection, string scenario, string expectedReason)
+    {
+        using var logs = new GameStreamLogProvider();
+        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync(logs);
+        (DateTime expiration, string tokenHash) = await PrepareRejectedSessionAsync(host, scenario);
+        using IServiceScope scope = host.Services.CreateScope();
+        ISessionService sessions = scope.ServiceProvider.GetRequiredService<ISessionService>();
+        if (openConnection)
+        {
+            RpcException failure = await Assert.ThrowsAsync<RpcException>(async () =>
+            {
+                using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> call =
+                    await ConnectAsync(host, SessionProbeToken);
+            });
+            Assert.AreEqual(StatusCode.Unauthenticated, failure.StatusCode);
+            Assert.AreEqual("The access could not be validated. Sign in again.",
+                failure.Status.Detail);
+            Assert.IsNull(failure.Trailers.GetValue(GrpcFailureCodes.TrailerKey));
+        }
+        else
+        {
+            Assert.IsNull(await sessions.ValidateSessionAsync(SessionProbeToken,
+                CancellationToken.None));
+        }
+        (LogLevel level, string message, Exception? exception) = logs.Entries.Single(entry =>
+            entry.Message.StartsWith("Session access rejected.", StringComparison.Ordinal));
+        Assert.AreEqual(LogLevel.Warning, level);
+        Assert.IsTrue(message.Contains(expectedReason, StringComparison.Ordinal));
+        string operation = openConnection ? "OpenConnectionAsync" : "ValidateSessionAsync";
+        Assert.IsTrue(message.Contains(operation, StringComparison.Ordinal));
+        Assert.IsFalse(message.Contains(SessionProbeToken, StringComparison.Ordinal));
+        Assert.IsFalse(message.Contains(tokenHash, StringComparison.Ordinal));
+        Assert.IsNull(exception);
+        await using AtariGoDbContext context = host.Database.CreateContext();
+        StoredSession stored = await context.Sessions.AsNoTracking()
+            .SingleAsync(row => row.UserId == 1);
+        Assert.AreEqual(expiration, stored.ExpiresAt);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task SessionAccess_ExpiryBoundary_RespectsActivePresenceAsync(bool connected)
+    {
+        using var logs = new GameStreamLogProvider();
+        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync(logs);
+        await using AtariGoDbContext context = host.Database.CreateContext();
+        StoredSession stored = await context.Sessions.SingleAsync(row => row.UserId == 1);
+        ISessionConnectionRegistry registry = host.Services
+            .GetRequiredService<ISessionConnectionRegistry>();
+        using SessionConnectionLease? presence = connected
+            ? registry.Register(new SessionConnectionInfo(stored.SessionId, 1, "Owner")) : null;
+        host.Clock.Advance(TimeSpan.FromHours(1));
+        using IServiceScope scope = host.Services.CreateScope();
+        ISessionService sessions = scope.ServiceProvider.GetRequiredService<ISessionService>();
+        SessionIdentity? identity = await sessions.ValidateSessionAsync("Owner",
+            CancellationToken.None);
+        SessionConnectionInfo? opened = await sessions.OpenConnectionAsync("Owner",
+            CancellationToken.None);
+        Assert.AreEqual(connected, identity is not null);
+        Assert.AreEqual(connected, opened is not null);
+        StoredSession after = await context.Sessions.AsNoTracking()
+            .SingleAsync(row => row.UserId == 1);
+        Assert.AreEqual(connected ? host.Clock.GetUtcNow().UtcDateTime.AddHours(1)
+            : stored.ExpiresAt, after.ExpiresAt);
+        Assert.AreEqual(connected ? 0 : 2, logs.Entries.Count(entry =>
+            entry.Message.StartsWith("Session access rejected.", StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
+    public async Task SessionAccess_DatabaseFailure_DoesNotReportUnknownCredentialAsync()
+    {
+        using var logs = new GameStreamLogProvider();
+        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync(logs);
+        await using AtariGoDbContext context = host.Database.CreateContext();
+        await context.Database.ExecuteSqlRawAsync("DROP TABLE dbo.Sessions");
+        using IServiceScope scope = host.Services.CreateScope();
+        ISessionService sessions = scope.ServiceProvider.GetRequiredService<ISessionService>();
+        await Assert.ThrowsAsync<Microsoft.Data.SqlClient.SqlException>(() =>
+            sessions.ValidateSessionAsync(SessionProbeToken, CancellationToken.None));
+        Assert.IsFalse(logs.Entries.Any(entry => entry.Message.StartsWith(
+            "Session access rejected.", StringComparison.Ordinal)));
+    }
+
     [TestMethod]
     public async Task Logout_ActiveSession_RevokesPresenceAndGamesWithoutAffectingOtherUserAsync()
     {
@@ -235,6 +339,40 @@ public sealed partial class AuthenticationGrpcServiceTests
         await context.Database.ExecuteSqlRawAsync("DROP TRIGGER dbo.FailSession;");
         LoginResponse confirmed = await VerifyAsync(host, pending.ChallengeToken, code);
         Assert.AreEqual(LoginResult.Success, confirmed.Result);
+    }
+
+    private static async Task<(DateTime Expiration, string TokenHash)> PrepareRejectedSessionAsync(
+        RecoveryTestHost host, string scenario)
+    {
+        await using AtariGoDbContext context = host.Database.CreateContext();
+        StoredSession session = await context.Sessions.Include(row => row.User)
+            .SingleAsync(row => row.UserId == 1);
+        if (scenario != "unknown")
+        {
+            session.SessionTokenHash = new SessionTokenProvider().Hash(SessionProbeToken);
+        }
+        switch (scenario)
+        {
+            case "revoked":
+                session.State = DatabaseValues.SessionStates.Revoked;
+                break;
+            case "expired-state":
+                session.State = DatabaseValues.SessionStates.Expired;
+                break;
+            case "idle-expired":
+                host.Clock.Advance(TimeSpan.FromHours(1));
+                break;
+            case "inactive":
+                session.User.State = DatabaseValues.AccountStates.Inactive;
+                break;
+            case "unsupported":
+                await context.Database.ExecuteSqlRawAsync(
+                    "ALTER TABLE dbo.Sessions DROP CONSTRAINT CK_Sessions_State");
+                session.State = "Unsupported";
+                break;
+        }
+        await context.SaveChangesAsync();
+        return (session.ExpiresAt, session.SessionTokenHash);
     }
 
     private static async Task<AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent>>

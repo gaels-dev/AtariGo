@@ -16,13 +16,17 @@ public sealed class GuestIdentityRegistry : IGuestIdentityRegistry
         new Dictionary<string, GuestIdentity>(StringComparer.Ordinal);
     private readonly TimeProvider _timeProvider;
     private readonly IGameSessionRegistry _games;
+    private readonly ILogger<GuestIdentityRegistry> _logger;
 
-    public GuestIdentityRegistry(TimeProvider timeProvider, IGameSessionRegistry games)
+    public GuestIdentityRegistry(TimeProvider timeProvider, IGameSessionRegistry games,
+        ILogger<GuestIdentityRegistry> logger)
     {
         ArgumentNullException.ThrowIfNull(timeProvider);
         ArgumentNullException.ThrowIfNull(games);
+        ArgumentNullException.ThrowIfNull(logger);
         _timeProvider = timeProvider;
         _games = games;
+        _logger = logger;
     }
 
     public IssuedGuestIdentity Create(string displayName)
@@ -45,30 +49,36 @@ public sealed class GuestIdentityRegistry : IGuestIdentityRegistry
     {
         if (string.IsNullOrWhiteSpace(credential))
         {
+            ReportRejection(null, "The guest credential is empty.");
             return null;
         }
 
         string credentialHash = Hash(credential);
+        GuestIdentity? identity;
+        string reason;
         lock (_sync)
         {
-            if (!_identities.TryGetValue(credentialHash, out GuestIdentity? identity))
+            if (!_identities.TryGetValue(credentialHash, out identity))
             {
-                return null;
+                reason = "The credential does not match a stored guest identity.";
             }
-
-            if (identity.ExpiresAt <= _timeProvider.GetUtcNow())
+            else if (identity.ExpiresAt <= _timeProvider.GetUtcNow())
             {
                 _identities.Remove(credentialHash);
-                return null;
+                reason = "The guest identity expired.";
             }
-
-            GuestIdentity renewedIdentity = identity with
+            else
             {
-                ExpiresAt = _timeProvider.GetUtcNow().Add(identityLifetime)
-            };
-            _identities[credentialHash] = renewedIdentity;
-            return renewedIdentity;
+                GuestIdentity renewedIdentity = identity with
+                {
+                    ExpiresAt = _timeProvider.GetUtcNow().Add(identityLifetime)
+                };
+                _identities[credentialHash] = renewedIdentity;
+                return renewedIdentity;
+            }
         }
+        ReportRejection(identity, reason);
+        return null;
     }
 
     public async Task<bool> RevokeAsync(string credential)
@@ -87,8 +97,17 @@ public sealed class GuestIdentityRegistry : IGuestIdentityRegistry
         {
             return false;
         }
+        _logger.LogInformation("Guest identity revoked. Operation: {Operation}. "
+            + "GuestId: {GuestId}.", nameof(RevokeAsync), identity.GuestId);
         await _games.DisconnectGuestAsync(identity.GuestId);
         return true;
+    }
+
+    private void ReportRejection(GuestIdentity? identity, string reason)
+    {
+        _logger.LogWarning("Guest access rejected. Operation: {Operation}. Reason: {Reason} "
+            + "GuestId: {GuestId}; ExpiresAtUtc: {ExpiresAtUtc:O}.", nameof(Find), reason,
+            identity?.GuestId, identity?.ExpiresAt.ToUniversalTime());
     }
 
     private string CreateCredential(GuestIdentity identity)

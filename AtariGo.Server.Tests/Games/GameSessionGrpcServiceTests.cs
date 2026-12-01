@@ -47,7 +47,8 @@ public sealed class GameSessionGrpcServiceTests
         using var logs = new GameStreamLogProvider();
         using var factory = new LoggerFactory();
         factory.AddProvider(logs);
-        var identities = new GuestIdentityRegistry(TimeProvider.System, database.Registry);
+        var identities = new GuestIdentityRegistry(
+            TimeProvider.System, database.Registry, NullLogger<GuestIdentityRegistry>.Instance);
         var service = new GameSessionGrpcService(new GameSessionCatalog(context),
             database.Coordinator, identities, new TestRoomSessionService(),
             factory.CreateLogger<GameSessionGrpcService>());
@@ -83,7 +84,8 @@ public sealed class GameSessionGrpcServiceTests
     {
         await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
         using AtariGoDbContext context = database.CreateContext();
-        var identities = new GuestIdentityRegistry(TimeProvider.System, database.Registry);
+        var identities = new GuestIdentityRegistry(
+            TimeProvider.System, database.Registry, NullLogger<GuestIdentityRegistry>.Instance);
         IssuedGuestIdentity identity = identities.Create("Black");
         await AssignGuestAsync(context, identity);
         GameSessionGrpcService service = CreateService(context, database, identities);
@@ -383,8 +385,8 @@ public sealed class GameSessionGrpcServiceTests
         // Arrange
         await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
         using AtariGoDbContext context = database.CreateContext();
-        GuestIdentityRegistry identities = new GuestIdentityRegistry(TimeProvider.System,
-            database.Registry);
+        GuestIdentityRegistry identities = new GuestIdentityRegistry(
+            TimeProvider.System, database.Registry, NullLogger<GuestIdentityRegistry>.Instance);
         IssuedGuestIdentity identity = identities.Create("Black");
         await AssignGuestAsync(context, identity);
         GameSessionGrpcService service = CreateService(context, database, identities);
@@ -410,8 +412,8 @@ public sealed class GameSessionGrpcServiceTests
         // Arrange
         await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
         using AtariGoDbContext context = database.CreateContext();
-        GuestIdentityRegistry identities = new GuestIdentityRegistry(TimeProvider.System,
-            database.Registry);
+        GuestIdentityRegistry identities = new GuestIdentityRegistry(
+            TimeProvider.System, database.Registry, NullLogger<GuestIdentityRegistry>.Instance);
         IssuedGuestIdentity identity = identities.Create("Black");
         await AssignGuestAsync(context, identity);
         GameSessionGrpcService service = CreateService(context, database, identities);
@@ -439,8 +441,8 @@ public sealed class GameSessionGrpcServiceTests
         // Arrange
         await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
         using AtariGoDbContext context = database.CreateContext();
-        GuestIdentityRegistry identities = new GuestIdentityRegistry(TimeProvider.System,
-            database.Registry);
+        GuestIdentityRegistry identities = new GuestIdentityRegistry(
+            TimeProvider.System, database.Registry, NullLogger<GuestIdentityRegistry>.Instance);
         IssuedGuestIdentity identity = identities.Create("Black");
         await AssignGuestAsync(context, identity);
         GameStreamLogProvider logs = new GameStreamLogProvider();
@@ -480,8 +482,8 @@ public sealed class GameSessionGrpcServiceTests
         // Arrange
         await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
         using AtariGoDbContext context = database.CreateContext();
-        GuestIdentityRegistry identities = new GuestIdentityRegistry(TimeProvider.System,
-            database.Registry);
+        GuestIdentityRegistry identities = new GuestIdentityRegistry(
+            TimeProvider.System, database.Registry, NullLogger<GuestIdentityRegistry>.Instance);
         IssuedGuestIdentity identity = identities.Create("Black");
         await AssignGuestAsync(context, identity);
         GameSessionGrpcService service = CreateService(context, database, identities);
