@@ -188,7 +188,8 @@ namespace AtariGo.Client.Services
 
         private void ShowMainWindow(ClientSessionContext context)
         {
-            var mainWindow = new MainWindow(new MainViewModel(context, this));
+            AudioPlaybackService? audio = (Application.Current as App)?.AudioPlayback;
+            var mainWindow = new MainWindow(new MainViewModel(context, this), audio);
             Application.Current.MainWindow = mainWindow;
             mainWindow.Show();
             CloseLoginWindow();
@@ -336,6 +337,7 @@ namespace AtariGo.Client.Services
 
         private void ReplaceMainWindowWithLogin(ClientFailureReason reason)
         {
+            (Application.Current as App)?.AudioPlayback.SetGameMusic(isInGame: false);
             LoginView loginView = new LoginView();
             if (reason != ClientFailureReason.None
                 && loginView.DataContext is LoginViewModel loginViewModel)

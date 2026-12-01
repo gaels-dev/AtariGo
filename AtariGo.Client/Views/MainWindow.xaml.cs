@@ -3,12 +3,15 @@ using System.Diagnostics;
 using System.Windows;
 
 using AtariGo.Client.Models;
+using AtariGo.Client.Services;
 using AtariGo.Client.ViewModels;
 
 namespace AtariGo.Client.Views
 {
     public partial class MainWindow : Window
     {
+        private readonly AudioPlaybackService? _audioPlayback;
+        private GameBoardViewModel? _audioBoard;
         private bool _allowClose;
         private bool _closePending;
 
@@ -16,13 +19,62 @@ namespace AtariGo.Client.Views
         {
         }
 
-        public MainWindow(MainViewModel viewModel)
+        public MainWindow(MainViewModel viewModel, AudioPlaybackService? audioPlayback = null)
         {
+            ArgumentNullException.ThrowIfNull(viewModel);
+            _audioPlayback = audioPlayback;
             InitializeComponent();
             DataContext = viewModel;
             viewModel.LanguageChanged += OnLanguageChanged;
+            ConnectAudio(viewModel);
             Closing += OnClosing;
             Closed += OnClosed;
+        }
+
+        private void ConnectAudio(MainViewModel viewModel)
+        {
+            if (_audioPlayback is null)
+            {
+                return;
+            }
+            viewModel.SetAudioOptions(_audioPlayback.IsMusicEnabled,
+                _audioPlayback.IsSoundEffectsEnabled);
+            viewModel.AudioOptionsChanged += OnAudioOptionsChanged;
+            viewModel.PropertyChanged += OnViewModelPropertyChanged;
+            UpdateBoardAudio(viewModel);
+        }
+
+        private void OnAudioOptionsChanged(bool musicEnabled, bool soundEffectsEnabled)
+        {
+            _audioPlayback?.SetOptions(musicEnabled, soundEffectsEnabled);
+        }
+
+        private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs eventArgs)
+        {
+            if (eventArgs.PropertyName == nameof(MainViewModel.CurrentViewModel)
+                && sender is MainViewModel viewModel)
+            {
+                UpdateBoardAudio(viewModel);
+            }
+        }
+
+        private void UpdateBoardAudio(MainViewModel viewModel)
+        {
+            if (_audioBoard is not null)
+            {
+                _audioBoard.StonePlaced -= OnStonePlaced;
+            }
+            _audioBoard = viewModel.CurrentViewModel as GameBoardViewModel;
+            if (_audioBoard is not null)
+            {
+                _audioBoard.StonePlaced += OnStonePlaced;
+            }
+            _audioPlayback?.SetGameMusic(_audioBoard is not null);
+        }
+
+        private void OnStonePlaced()
+        {
+            _audioPlayback?.PlayStoneSound();
         }
 
         private void OnLanguageChanged()
@@ -40,7 +92,7 @@ namespace AtariGo.Client.Views
                         SessionToken = oldVm.SessionToken,
                         GuestCredential = oldVm.GuestCredential
                     });
-                var newWindow = new MainWindow(newVm)
+                var newWindow = new MainWindow(newVm, _audioPlayback)
                 {
                     Left = Left,
                     Top = Top,
@@ -108,8 +160,15 @@ namespace AtariGo.Client.Views
 
         private void OnClosed(object? sender, EventArgs eventArgs)
         {
+            if (_audioBoard is not null)
+            {
+                _audioBoard.StonePlaced -= OnStonePlaced;
+            }
             if (DataContext is MainViewModel viewModel)
             {
+                viewModel.LanguageChanged -= OnLanguageChanged;
+                viewModel.AudioOptionsChanged -= OnAudioOptionsChanged;
+                viewModel.PropertyChanged -= OnViewModelPropertyChanged;
                 viewModel.Dispose();
             }
         }

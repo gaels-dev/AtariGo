@@ -238,7 +238,8 @@ public partial class GameBoardViewModel
     {
         string actionButtonText = GetLocalizedMessage("GameBoard_GameOver_Action");
 
-        GameOverDialogViewModel dialog = new GameOverDialogViewModel(title, message, actionButtonText);
+        GameOverDialogViewModel dialog =
+            new GameOverDialogViewModel(title, message, actionButtonText);
         dialog.DialogClosed += OnGameEndDialogClosed;
         _navigationService.OpenDialog(dialog);
     }
@@ -415,6 +416,10 @@ public partial class GameBoardViewModel
         }
         _hasPendingAction = update.HasPendingAction;
         _isSessionConnected = update.State == GameplayConnectionState.Connected;
+        if (!_isSessionConnected || update.ConnectionStarted)
+        {
+            _hasSoundBaseline = false;
+        }
         ApplyConnectionAlertUpdate(update);
         IsChatEnabled = _isSessionConnected && !_isGuest;
         if (update.ConnectionStarted)

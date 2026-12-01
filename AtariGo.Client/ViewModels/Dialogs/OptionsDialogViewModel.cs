@@ -12,10 +12,11 @@ namespace AtariGo.Client.ViewModels.Dialogs
         private string? _selectedLanguage;
         private string _languageErrorMessage = string.Empty;
 
-        public OptionsDialogViewModel() : base("Options")
+        public OptionsDialogViewModel(bool musicEnabled = true, bool soundEffectsEnabled = true)
+            : base("Options")
         {
-            _isMusicEnabled = true;
-            _isSoundEffectsEnabled = true;
+            _isMusicEnabled = musicEnabled;
+            _isSoundEffectsEnabled = soundEffectsEnabled;
 
             string currentCulture = Thread.CurrentThread.CurrentUICulture.TwoLetterISOLanguageName;
             _selectedLanguage = currentCulture switch

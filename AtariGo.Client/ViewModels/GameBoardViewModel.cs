@@ -37,6 +37,7 @@ namespace AtariGo.Client.ViewModels
         private int _maximumChatMessageLength;
         private bool _isDisposed;
         private bool _isBoardInitialized;
+        private bool _hasSoundBaseline;
 
         public GameBoardViewModel(
             INavigationService navigationService,
@@ -84,6 +85,8 @@ namespace AtariGo.Client.ViewModels
                 _session.Updated += HandleSessionUpdate;
             }
         }
+
+        public event Action? StonePlaced;
 
         public long? GameId
         {
@@ -468,17 +471,36 @@ namespace AtariGo.Client.ViewModels
 
         private void ApplyGameSnapshot(GameSessionSnapshot snapshot)
         {
+            bool placedStone = HasNewStone(snapshot);
+            _hasSoundBaseline = true;
             ApplyPlayerInformation(snapshot);
             ApplyBoardCells(snapshot);
             MaximumChatMessageLength = snapshot.MaximumChatMessageLength;
             LoadChatHistory(snapshot);
             IsChatEnabled = !_isGuest;
 
+            if (placedStone)
+            {
+                StonePlaced?.Invoke();
+            }
             ApplyGameplaySnapshot(snapshot);
             if (!_isDisposed)
             {
                 IsBoardInitialized = true;
             }
+        }
+
+        private bool HasNewStone(GameSessionSnapshot snapshot)
+        {
+            if (!_hasSoundBaseline || !snapshot.HasLastMove)
+            {
+                return false;
+            }
+            int index = snapshot.LastMoveRow * GameRules.BoardSize + snapshot.LastMoveColumn;
+            return Cells[index].Stone == StoneColor.None
+                && snapshot.Cells.Any(cell => cell.Row == snapshot.LastMoveRow
+                    && cell.Column == snapshot.LastMoveColumn
+                    && cell.Stone != GameStoneState.Empty);
         }
 
         private void LoadChatHistory(GameSessionSnapshot snapshot)

@@ -19,6 +19,9 @@
 
   <ItemGroup>
     <Resource Include="Assets\Avatars\avatar_*.png" />
+    <Content Include="Assets\Audio\**\*"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

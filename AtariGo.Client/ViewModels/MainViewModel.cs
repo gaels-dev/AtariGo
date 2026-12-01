@@ -27,6 +27,8 @@ namespace AtariGo.Client.ViewModels
         private string _presenceStatusResourceKey = string.Empty;
         private bool _isDisposed;
         private bool _guestCredentialRevoked;
+        private bool _isMusicEnabled = true;
+        private bool _isSoundEffectsEnabled = true;
 
         public MainViewModel(
             ClientSessionContext? sessionContext = null,
@@ -62,6 +64,8 @@ namespace AtariGo.Client.ViewModels
         }
 
         public event Action? LanguageChanged;
+
+        public event Action<bool, bool>? AudioOptionsChanged;
 
         public RoomInvitationsViewModel? RoomInvitations
         {
@@ -303,19 +307,17 @@ namespace AtariGo.Client.ViewModels
             CurrentViewModel = gameBoard;
         }
 
+        public void SetAudioOptions(bool musicEnabled, bool soundEffectsEnabled)
+        {
+            _isMusicEnabled = musicEnabled;
+            _isSoundEffectsEnabled = soundEffectsEnabled;
+            AudioOptionsChanged?.Invoke(musicEnabled, soundEffectsEnabled);
+        }
+
         public void OpenOptionsDialog()
         {
-            OptionsDialogViewModel dialog =
-                new OptionsDialogViewModel();
-
-            dialog.DialogClosed += result =>
-            {
-                if (result == true)
-                {
-                    ApplyLanguage(dialog.SelectedCultureCode);
-                }
-            };
-
+            var dialog = new OptionsDialogViewModel(_isMusicEnabled, _isSoundEffectsEnabled);
+            dialog.DialogClosed += result => ApplyOptions(dialog, result);
             OpenDialog(dialog);
         }
 
@@ -335,6 +337,21 @@ namespace AtariGo.Client.ViewModels
             {
                 dialog.DialogClosed -= OnDialogClosed;
                 (dialog as IDisposable)?.Dispose();
+            }
+        }
+
+        private void ApplyOptions(OptionsDialogViewModel dialog, bool? result)
+        {
+            if (result == true)
+            {
+                SetAudioOptions(dialog.IsMusicEnabled, dialog.IsSoundEffectsEnabled);
+                if (dialog.SelectedCultureCode
+                    == CultureInfo.CurrentUICulture.TwoLetterISOLanguageName)
+                {
+                    CloseDialog();
+                    return;
+                }
+                ApplyLanguage(dialog.SelectedCultureCode);
             }
         }
 

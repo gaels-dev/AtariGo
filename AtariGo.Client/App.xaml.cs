@@ -13,6 +13,8 @@ namespace AtariGo.Client
         private ClientDiagnostics? _diagnostics;
         private GrpcClientConnection? _grpcConnection;
 
+        public AudioPlaybackService AudioPlayback { get; } = new AudioPlaybackService();
+
         private static string GetLocalizedMessage(string resourceKey)
         {
             return AtariGo.Client.Properties.Resources.ResourceManager.GetString(
@@ -38,6 +40,7 @@ namespace AtariGo.Client
                 return;
             }
 
+            AudioPlayback.SetGameMusic(isInGame: false);
             base.OnStartup(e);
         }
 
@@ -45,6 +48,7 @@ namespace AtariGo.Client
         {
             try
             {
+                AudioPlayback.Dispose();
                 _grpcConnection?.Dispose();
             }
             finally
