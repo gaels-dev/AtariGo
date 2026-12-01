@@ -1,3 +1,4 @@
+using AtariGo.Client.Services;
 using AtariGo.Contracts;
 
 namespace AtariGo.Client.Models;
@@ -5,4 +6,7 @@ namespace AtariGo.Client.Models;
 public sealed record PublicMatchNavigationContext(
     PublicGameStarted Game,
     bool IsGuest,
-    string PlayerName);
+    string PlayerName)
+{
+    public GameplaySession? PreparedSession { get; init; }
+}

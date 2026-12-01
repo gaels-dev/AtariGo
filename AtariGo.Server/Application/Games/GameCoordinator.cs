@@ -102,6 +102,24 @@ public sealed class GameCoordinator : IDisposable, IAsyncDisposable
         Publish(result);
     }
 
+    public async Task ConfirmPublicEntryAsync(GameSessionConnection connection,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        using AsyncOperationLease lease = await _operations.EnterAsync(
+            connection.GameId, cancellationToken);
+        if (!_registry.IsCurrent(connection))
+        {
+            return;
+        }
+        using IServiceScope scope = _scopeFactory.CreateScope();
+        GameCommandService commands =
+            scope.ServiceProvider.GetRequiredService<GameCommandService>();
+        GameOperationContext operation = await commands.LoadAsync(
+            connection.GameId, cancellationToken);
+        Publish(await commands.ConfirmPublicEntryAsync(operation, connection));
+    }
+
     public async Task DisconnectAsync(GameSessionConnection connection)
     {
         ArgumentNullException.ThrowIfNull(connection);
@@ -201,7 +219,20 @@ public sealed class GameCoordinator : IDisposable, IAsyncDisposable
         if (result.Progress is not null)
         {
             _registry.PublishProgress(result.GameId, result.Progress, result.Version);
+            CompletePublicEntry(result);
         }
+    }
+
+    private void CompletePublicEntry(GameOperationResult result)
+    {
+        if (result.Progress is not { PublicEntry: PublicGameEntry entry } progress
+            || progress.Status == GameRuntimeState.Waiting || entry.Completion.IsCompleted)
+        {
+            return;
+        }
+        GameConnectionPresence presence = entry.GetConfirmedPlayers(_registry.IsCurrent);
+        entry.Complete(new PublicGameEntryResult(progress.Status == GameRuntimeState.Playing,
+            presence));
     }
 
     private void LogConnection(GameSessionDefinition definition, GameRuntimeState previous)

@@ -45,6 +45,7 @@ public sealed class InMemoryPublicMatchmakingQueue
         ArgumentNullException.ThrowIfNull(ticket);
         lock (_sync)
         {
+            ticket.IsDisconnected = true;
             if (ticket.QueueNode is not null)
             {
                 _waiting.Remove(ticket.QueueNode);
@@ -54,59 +55,82 @@ public sealed class InMemoryPublicMatchmakingQueue
                 return;
             }
 
-            if (ticket.Match is not null && !ticket.Match.IsStarting
-                && !ticket.Match.IsCompleted)
+            if (ticket.Match is { IsCompleted: false } match)
             {
-                CancelCountdown(ticket.Match, ticket);
-                return;
+                if (!match.IsPreparing)
+                {
+                    CancelCountdown(match, ticket);
+                    return;
+                }
+                match.Entry.Cancel();
             }
 
             ticket.Notifications.Writer.TryComplete();
         }
     }
 
-    public bool TryClaimStart(PublicMatchState match)
+    public bool TryClaimPreparation(PublicMatchState match)
     {
         ArgumentNullException.ThrowIfNull(match);
         lock (_sync)
         {
-            if (match.IsStarting || match.IsCompleted
-                || _timeProvider.GetUtcNow() < match.CountdownEndsAt)
+            if (match.IsPreparing || match.IsCompleted
+                || _timeProvider.GetUtcNow() < match.CountdownEndsAt.AddSeconds(
+                    -PublicGameRules.PreparationLeadSeconds))
             {
                 return false;
             }
 
-            match.IsStarting = true;
+            match.IsPreparing = true;
             return true;
         }
     }
 
-    public void CompleteStart(PublicMatchState match, long gameId)
+    public void PrepareGame(PublicMatchState match, long gameId)
     {
         ArgumentNullException.ThrowIfNull(match);
         lock (_sync)
         {
-            match.IsCompleted = true;
-            match.GameCompletion.TrySetResult(gameId);
-            PublishGameStarted(match, gameId);
-            RemovePlayer(match.BlackTicket);
-            RemovePlayer(match.WhiteTicket);
-            match.BlackTicket.Notifications.Writer.TryComplete();
-            match.WhiteTicket.Notifications.Writer.TryComplete();
+            var prepared = new PublicGamePreparedNotification(gameId, match);
+            match.BlackTicket.Notifications.Writer.TryWrite(prepared);
+            match.WhiteTicket.Notifications.Writer.TryWrite(prepared);
+            match.PreparationFinished.TrySetResult();
         }
     }
 
-    public void FailStart(PublicMatchState match, Exception? failure = null)
+    public void CompleteEntry(PublicGamePreparedNotification preparation,
+        PublicGameEntryResult result)
+    {
+        ArgumentNullException.ThrowIfNull(preparation);
+        lock (_sync)
+        {
+            PublicMatchState match = preparation.Match;
+            if (match.IsCompleted)
+            {
+                return;
+            }
+            if (result.Started)
+            {
+                PublishGameStarted(match, preparation.GameId);
+                FinishMatch(match);
+                return;
+            }
+            MatchmakingTicket? remaining = FindRemainingPlayer(match, result.Presence);
+            if (remaining is null)
+            {
+                FinishMatch(match);
+                return;
+            }
+            CancelCountdown(match, GetOtherTicket(match, remaining));
+        }
+    }
+
+    public void FailPreparation(PublicMatchState match, Exception failure)
     {
         ArgumentNullException.ThrowIfNull(match);
         lock (_sync)
         {
-            match.IsCompleted = true;
-            match.GameCompletion.TrySetResult(0);
-            RemovePlayer(match.BlackTicket);
-            RemovePlayer(match.WhiteTicket);
-            match.BlackTicket.Notifications.Writer.TryComplete(failure);
-            match.WhiteTicket.Notifications.Writer.TryComplete(failure);
+            FinishMatch(match, failure);
         }
     }
 
@@ -136,9 +160,9 @@ public sealed class InMemoryPublicMatchmakingQueue
     private static void PublishCountdown(PublicMatchState match)
     {
         MatchCountdownStartedNotification blackEvent = new MatchCountdownStartedNotification(
-            match.WhiteTicket.Player.DisplayName, match.CountdownEndsAt);
+            match.WhiteTicket.Player.DisplayName, match.CountdownEndsAt) { Match = match };
         MatchCountdownStartedNotification whiteEvent = new MatchCountdownStartedNotification(
-            match.BlackTicket.Player.DisplayName, match.CountdownEndsAt);
+            match.BlackTicket.Player.DisplayName, match.CountdownEndsAt) { Match = match };
         match.BlackTicket.Notifications.Writer.TryWrite(blackEvent);
         match.WhiteTicket.Notifications.Writer.TryWrite(whiteEvent);
     }
@@ -154,7 +178,7 @@ public sealed class InMemoryPublicMatchmakingQueue
         _activeTickets.Remove(cancellingTicket.Player.PlayerKey);
         cancellingTicket.Notifications.Writer.TryComplete();
         remainingTicket.Match = null;
-        match.GameCompletion.TrySetResult(0);
+        match.PreparationFinished.TrySetResult();
         remainingTicket.Notifications.Writer.TryWrite(
             new MatchCountdownCancelledNotification());
         remainingTicket.Notifications.Writer.TryWrite(
@@ -173,6 +197,30 @@ public sealed class InMemoryPublicMatchmakingQueue
         }
 
         return match.BlackTicket;
+    }
+
+    private static MatchmakingTicket? FindRemainingPlayer(PublicMatchState match,
+        GameConnectionPresence presence)
+    {
+        bool blackConfirmed = !match.BlackTicket.IsDisconnected
+            && (presence.BlackConnected || match.WhiteTicket.IsDisconnected);
+        bool whiteConfirmed = !match.WhiteTicket.IsDisconnected
+            && (presence.WhiteConnected || match.BlackTicket.IsDisconnected);
+        if (blackConfirmed == whiteConfirmed)
+        {
+            return null;
+        }
+        return blackConfirmed ? match.BlackTicket : match.WhiteTicket;
+    }
+
+    private void FinishMatch(PublicMatchState match, Exception? failure = null)
+    {
+        match.IsCompleted = true;
+        match.PreparationFinished.TrySetResult();
+        RemovePlayer(match.BlackTicket);
+        RemovePlayer(match.WhiteTicket);
+        match.BlackTicket.Notifications.Writer.TryComplete(failure);
+        match.WhiteTicket.Notifications.Writer.TryComplete(failure);
     }
 
     private static void PublishGameStarted(PublicMatchState match, long gameId)

@@ -31,4 +31,6 @@ public sealed class MatchmakingTicket
     {
         get; set;
     }
+
+    internal bool IsDisconnected { get; set; }
 }

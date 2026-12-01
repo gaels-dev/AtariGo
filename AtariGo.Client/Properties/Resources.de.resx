@@ -199,6 +199,12 @@
   <data name="SearchingOpponent_Msg_OpponentDisconnected" xml:space="preserve">
     <value>Dein Gegner hat die Verbindung getrennt. Suche nach einem anderen Spieler...</value>
   </data>
+  <data name="SearchingOpponent_Lbl_Confirming" xml:space="preserve">
+    <value>Die Verbindung beider Spieler wird bestätigt…</value>
+  </data>
+  <data name="SearchingOpponent_Title_ConnectionClosed" xml:space="preserve">
+    <value>Verbindung zur Spielersuche getrennt</value>
+  </data>
   <data name="SearchingOpponent_Err_ConnectionClosed" xml:space="preserve">
     <value>Die Verbindung zur Spielersuche wurde unerwartet getrennt.</value>
   </data>

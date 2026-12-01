@@ -236,21 +236,18 @@ namespace AtariGo.Client.ViewModels
             CurrentViewModel = new SearchingOpponentViewModel(
                 _navigationService,
                 new GrpcMatchmakingClient(SessionToken, GuestCredential),
-                new ClientSessionContext
+                new PublicMatchSearchContext(new ClientSessionContext
                 {
                     IsGuest = _isGuest,
-                    PlayerName = _playerName,
-                    SessionToken = SessionToken,
-                    GuestCredential = GuestCredential
-                });
+                    PlayerName = _playerName
+                }, CreatePublicGameplaySession));
         }
 
         public void NavigateToPublicGame(PublicMatchNavigationContext navigationContext)
         {
             ArgumentNullException.ThrowIfNull(navigationContext);
             GameBoardViewModelContext boardContext = new GameBoardViewModelContext(
-                new GameplaySession(new GrpcGameSessionClient(SessionToken, GuestCredential),
-                    !GrpcClientConnection.Shared.ServerAddress.IsLoopback),
+                navigationContext.PreparedSession ?? CreatePublicGameplaySession(),
                 navigationContext.IsGuest,
                 navigationContext.PlayerName)
             {
@@ -338,6 +335,12 @@ namespace AtariGo.Client.ViewModels
                 dialog.DialogClosed -= OnDialogClosed;
                 (dialog as IDisposable)?.Dispose();
             }
+        }
+
+        private GameplaySession CreatePublicGameplaySession()
+        {
+            return new GameplaySession(new GrpcGameSessionClient(SessionToken, GuestCredential),
+                !GrpcClientConnection.Shared.ServerAddress.IsLoopback);
         }
 
         private void ApplyOptions(OptionsDialogViewModel dialog, bool? result)

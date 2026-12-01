@@ -38,6 +38,7 @@ namespace AtariGo.Client.ViewModels
         private bool _isDisposed;
         private bool _isBoardInitialized;
         private bool _hasSoundBaseline;
+        private bool _awaitingPreparedGameStart;
 
         public GameBoardViewModel(
             INavigationService navigationService,
@@ -304,7 +305,14 @@ namespace AtariGo.Client.ViewModels
             IsChatEnabled = false;
             OnPropertyChanged(nameof(GameIdentifier));
             OnPropertyChanged(nameof(CanReportPlayer));
+            _awaitingPreparedGameStart = navigationContext.PreparedSession is not null;
             StartGameSession(game.GameId);
+            GameplaySessionUpdate? snapshot =
+                navigationContext.PreparedSession?.GetCurrentSnapshot();
+            if (snapshot is not null)
+            {
+                HandleSessionUpdate(snapshot);
+            }
         }
 
         public void Dispose()
@@ -471,6 +479,11 @@ namespace AtariGo.Client.ViewModels
 
         private void ApplyGameSnapshot(GameSessionSnapshot snapshot)
         {
+            if (_awaitingPreparedGameStart && snapshot.Status == "Waiting")
+            {
+                return;
+            }
+            _awaitingPreparedGameStart = false;
             bool placedStone = HasNewStone(snapshot);
             _hasSoundBaseline = true;
             ApplyPlayerInformation(snapshot);

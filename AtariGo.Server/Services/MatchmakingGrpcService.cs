@@ -104,6 +104,10 @@ public sealed class MatchmakingGrpcService : Matchmaking.MatchmakingBase
             {
                 MatchCountdownCancelled = new MatchCountdownCancelled()
             },
+            PublicGamePreparedNotification prepared => new MatchmakingEvent
+            {
+                PublicGamePrepared = new PublicGamePrepared { GameId = prepared.GameId }
+            },
             PublicGameStartedNotification started => new MatchmakingEvent
             {
                 PublicGameStarted = MapGameStarted(started)

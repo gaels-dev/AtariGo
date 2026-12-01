@@ -1,3 +1,4 @@
+using AtariGo.Server.Application.Games;
 using AtariGo.Server.Application.Matchmaking;
 using AtariGo.Server.Tests.RoomInvitations;
 
@@ -40,6 +41,9 @@ public sealed class PublicMatchmakingServiceTests
         await ReadCountdownAsync(reader);
         _lifecycle.Completion.SetResult(42);
         // Act
+        Assert.IsTrue(await reader.MoveNextAsync());
+        Assert.IsInstanceOfType<PublicGamePreparedNotification>(reader.Current);
+        ConfirmBothPlayers();
         bool receivedGame = await reader.MoveNextAsync();
         // Assert
         Assert.IsTrue(receivedGame);
@@ -67,6 +71,11 @@ public sealed class PublicMatchmakingServiceTests
         _lifecycle.Completion.SetResult(42);
         bool[] received = await Task.WhenAll(blackReading, whiteReading)
             .WaitAsync(completionTimeout);
+        Assert.IsInstanceOfType<PublicGamePreparedNotification>(black.Current);
+        Assert.IsInstanceOfType<PublicGamePreparedNotification>(white.Current);
+        ConfirmBothPlayers();
+        Assert.IsTrue(await black.MoveNextAsync());
+        Assert.IsTrue(await white.MoveNextAsync());
         // Assert
         Assert.IsTrue(waitedForCreation);
         Assert.IsTrue(received.All(hasEvent => hasEvent));
@@ -145,7 +154,7 @@ public sealed class PublicMatchmakingServiceTests
     }
 
     [TestMethod]
-    public async Task ReadEventsAsync_CancelledAfterClaim_CompletesCreationForOpponentAsync()
+    public async Task ReadEventsAsync_CancelledDuringPreparation_RequeuesOpponentAsync()
     {
         // Arrange
         MatchmakingTicket blackTicket = Join("Black");
@@ -166,13 +175,49 @@ public sealed class PublicMatchmakingServiceTests
         _lifecycle.Completion.SetResult(42);
         await Assert.ThrowsAsync<OperationCanceledException>(() => blackReading.WaitAsync(
             completionTimeout));
-        bool receivedGame = await whiteReading.WaitAsync(completionTimeout);
+        Assert.IsTrue(await whiteReading.WaitAsync(completionTimeout));
+        Assert.IsInstanceOfType<PublicGamePreparedNotification>(white.Current);
+        Assert.IsTrue(_lifecycle.Request!.Entry!.IsCancelled);
+        _lifecycle.Request.Entry.Complete(new PublicGameEntryResult(false, default));
+        bool requeued = await white.MoveNextAsync().AsTask().WaitAsync(completionTimeout);
         // Assert
         Assert.IsTrue(continuedCreation);
-        Assert.IsTrue(receivedGame);
-        Assert.AreEqual(42, ((PublicGameStartedNotification)white.Current).GameId);
+        Assert.IsTrue(requeued);
+        Assert.IsInstanceOfType<MatchCountdownCancelledNotification>(white.Current);
         Assert.IsFalse(_lifecycle.CreationCancellation.CanBeCanceled);
         Assert.AreEqual(1, _lifecycle.CreationCount);
+    }
+
+    [TestMethod]
+    public async Task ReadEventsAsync_EntryTimeout_RequeuesOnlyConfirmedPlayerAsync()
+    {
+        // Arrange
+        MatchmakingTicket blackTicket = Join("Black");
+        MatchmakingTicket whiteTicket = Join("White");
+        await using IAsyncEnumerator<MatchmakingNotification> black = CreateReader(blackTicket);
+        await using IAsyncEnumerator<MatchmakingNotification> white = CreateReader(whiteTicket);
+        await ReadCountdownAsync(black);
+        await ReadCountdownAsync(white);
+        _time.Advance(TimeSpan.FromSeconds(PublicGameRules.CountdownSeconds));
+        _lifecycle.Completion.SetResult(42);
+        Assert.IsTrue(await black.MoveNextAsync());
+        Assert.IsTrue(await white.MoveNextAsync());
+        Join("Next");
+
+        // Act
+        _lifecycle.Request!.Entry!.Complete(new PublicGameEntryResult(false,
+            new GameConnectionPresence(true, false)));
+
+        // Assert
+        Assert.IsTrue(await black.MoveNextAsync().AsTask().WaitAsync(completionTimeout));
+        Assert.IsInstanceOfType<MatchCountdownCancelledNotification>(black.Current);
+        Assert.IsTrue(await black.MoveNextAsync());
+        Assert.IsInstanceOfType<SearchQueuedNotification>(black.Current);
+        Assert.IsTrue(await black.MoveNextAsync());
+        var next = (MatchCountdownStartedNotification)black.Current;
+        Assert.AreEqual("Next", next.OpponentName);
+        Assert.IsFalse(await white.MoveNextAsync());
+        Assert.IsNotNull(Join("White"));
     }
 
     [TestMethod]
@@ -217,6 +262,12 @@ public sealed class PublicMatchmakingServiceTests
             GuestName = name
         });
         return ticket ?? throw new InvalidOperationException("The test player was not queued.");
+    }
+
+    private void ConfirmBothPlayers()
+    {
+        _lifecycle.Request!.Entry!.Complete(new PublicGameEntryResult(true,
+            new GameConnectionPresence(true, true)));
     }
 
     private IAsyncEnumerator<MatchmakingNotification> CreateReader(MatchmakingTicket ticket,

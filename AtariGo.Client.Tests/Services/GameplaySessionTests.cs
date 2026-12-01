@@ -101,6 +101,33 @@ public sealed class GameplaySessionTests
     }
 
     [TestMethod]
+    public async Task RunAsync_EntryConfirmationRequested_ConfirmsOnceOnPreparedStreamAsync()
+    {
+        // Arrange
+        StubGameSessionStream stream = new StubGameSessionStream();
+        await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
+        await context.StartAsync();
+        GameSessionSnapshot waiting = GameSessionTestData.Snapshot(2);
+        waiting.Status = "Waiting";
+        waiting.EntryConfirmationRequired = true;
+
+        // Act
+        stream.Publish(new GameSessionServerEvent { Snapshot = waiting });
+        stream.Publish(new GameSessionServerEvent { Snapshot = waiting.Clone() });
+        stream.Publish(new GameSessionServerEvent
+        {
+            Snapshot = GameSessionTestData.Snapshot(3)
+        });
+        await GameplaySessionTestContext.WaitUntilAsync(() =>
+            context.Session.GetCurrentSnapshot()?.ServerEvent?.Snapshot.Version == 3);
+        _ = context.Session.RunAsync(1, CancellationToken.None);
+
+        // Assert
+        Assert.AreEqual(1, context.Client.ConnectCount);
+        Assert.IsNotNull(stream.Sent.Single().ConfirmGameEntry);
+    }
+
+    [TestMethod]
     public async Task RunAsync_PendingOpponentTurn_DoesNotSendAcknowledgementAsync()
     {
         // Arrange

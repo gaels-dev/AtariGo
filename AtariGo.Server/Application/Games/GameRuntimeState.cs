@@ -19,6 +19,7 @@ public sealed record GameRuntimeState
         get; init;
     }
     public string EndReason { get; init; } = string.Empty;
+    public PublicGameEntry? PublicEntry { get; init; }
     public long? PausedTurnRemainingMilliseconds { get; init; }
     public DateTime? BlackReconnectDeadlineUtc { get; init; }
     public DateTime? WhiteReconnectDeadlineUtc { get; init; }

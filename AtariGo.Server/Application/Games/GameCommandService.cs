@@ -51,8 +51,12 @@ public sealed class GameCommandService
             await _store.SaveAsync(game, available, CancellationToken.None);
             return CreateResult(game, available);
         }
-        int seconds = game.GameConfiguration.TurnTimeSeconds;
+        if (runtime.Status == GameRuntimeState.Waiting && runtime.PublicEntry is not null)
+        {
+            return await AdvancePublicEntryAsync(operation, now);
+        }
         GameConnectionPresence presence = _registry.GetPresence(game.GameId);
+        int seconds = game.GameConfiguration.TurnTimeSeconds;
         GameRuntimeState confirmation = GameTurnConfirmationRules.Expire(runtime, now);
         GameRuntimeState resolved = GameConnectionRules.Resolve(confirmation, now, presence);
         GameRuntimeState next = GameClock.Advance(resolved, now, seconds);
@@ -82,6 +86,19 @@ public sealed class GameCommandService
         {
             throw new TimeoutException("The reconnection grace period expired.");
         }
+    }
+
+    internal Task<GameOperationResult> ConfirmPublicEntryAsync(GameOperationContext operation,
+        GameSessionConnection connection)
+    {
+        GameRuntimeState runtime = operation.Progress;
+        if (runtime.Status != GameRuntimeState.Waiting || runtime.PublicEntry is null)
+        {
+            return Task.FromResult(CreateResult(operation.Game, runtime));
+        }
+        DateTime now = _timeProvider.GetUtcNow().UtcDateTime;
+        runtime.PublicEntry.Confirm(connection, now);
+        return AdvancePublicEntryAsync(operation, now);
     }
 
     public Task<GameOperationResult> PlayerConnectedAsync(GameOperationContext operation,
@@ -150,6 +167,29 @@ public sealed class GameCommandService
             outcome = await ProcessNewActionAsync(operation, context);
         }
         return outcome;
+    }
+
+    private async Task<GameOperationResult> AdvancePublicEntryAsync(GameOperationContext operation,
+        DateTime now)
+    {
+        Game game = operation.Game;
+        GameRuntimeState runtime = operation.Progress;
+        PublicGameEntry entry = runtime.PublicEntry!;
+        GameConnectionPresence presence = entry.GetConfirmedPlayers(_registry.IsCurrent);
+        GameRuntimeState next = runtime;
+        if (entry.IsCancelled || now >= entry.ExpiresAtUtc)
+        {
+            next = GameClock.CancelWaiting(runtime);
+        }
+        else if (now >= entry.StartsAtUtc && presence.BlackConnected && presence.WhiteConnected)
+        {
+            next = GameStateTransitions.Start(runtime, now, game.GameConfiguration.TurnTimeSeconds);
+        }
+        if (next != runtime)
+        {
+            await _store.SaveAsync(game, next, CancellationToken.None);
+        }
+        return CreateResult(game, next);
     }
 
     private GameRuntimeState ResolveAvailability(GameOperationContext operation)

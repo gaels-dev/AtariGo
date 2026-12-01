@@ -27,6 +27,7 @@ public sealed partial class GameplaySession : IGameplaySession
     private IGameSessionStream? _stream;
     private CancellationTokenSource? _attempt;
     private GameSessionClientEvent? _pendingAction;
+    private GameSessionServerEvent? _lastSnapshot;
     private Task? _runTask;
     private long _gameId;
     private long _version = UninitializedVersion;
@@ -46,6 +47,18 @@ public sealed partial class GameplaySession : IGameplaySession
     }
 
     public event Action<GameplaySessionUpdate>? Updated;
+
+    public GameplaySessionUpdate? GetCurrentSnapshot()
+    {
+        lock (_sync)
+        {
+            if (_state != GameplayConnectionState.Connected || _lastSnapshot is null)
+            {
+                return null;
+            }
+            return CreateUpdate() with { ServerEvent = _lastSnapshot.Clone() };
+        }
+    }
 
     public Task RunAsync(long gameId, CancellationToken cancellationToken)
     {
@@ -356,24 +369,28 @@ public sealed partial class GameplaySession : IGameplaySession
             _stream = stream;
         }
         bool restored = false;
+        bool confirmedEntry = false;
         await foreach (GameSessionServerEvent serverEvent in stream.ReadEventsAsync(
             cancellationToken)
             .ConfigureAwait(false))
         {
             cancellationToken.ThrowIfCancellationRequested();
             bool acceptedSnapshot = ApplyEvent(serverEvent);
-            if (acceptedSnapshot && serverEvent.Snapshot.TurnConfirmationPending
-                && IsPlayersTurn(serverEvent.Snapshot))
+            if (!acceptedSnapshot)
             {
+                continue;
+            }
+            GameSessionSnapshot snapshot = serverEvent.Snapshot;
+            if (!confirmedEntry && snapshot.EntryConfirmationRequired)
+            {
+                confirmedEntry = true;
                 await stream.SendEventAsync(new GameSessionClientEvent
                 {
-                    AcknowledgeTurn = new AcknowledgeGameTurn
-                    {
-                        Version = serverEvent.Snapshot.TurnConfirmationVersion
-                    }
+                    ConfirmGameEntry = new ConfirmGameEntry()
                 }, cancellationToken).ConfigureAwait(false);
             }
-            if (!restored && acceptedSnapshot)
+            await AcknowledgeTurnAsync(stream, snapshot, cancellationToken).ConfigureAwait(false);
+            if (!restored)
             {
                 restored = true;
                 await SendPendingAsync(cancellationToken).ConfigureAwait(false);
@@ -387,6 +404,19 @@ public sealed partial class GameplaySession : IGameplaySession
             }
         }
         throw new IOException("The game stream ended before the session was closed.");
+    }
+
+    private static async Task AcknowledgeTurnAsync(IGameSessionStream stream,
+        GameSessionSnapshot snapshot, CancellationToken cancellationToken)
+    {
+        if (!snapshot.TurnConfirmationPending || !IsPlayersTurn(snapshot))
+        {
+            return;
+        }
+        await stream.SendEventAsync(new GameSessionClientEvent
+        {
+            AcknowledgeTurn = new AcknowledgeGameTurn { Version = snapshot.TurnConfirmationVersion }
+        }, cancellationToken).ConfigureAwait(false);
     }
 
     private static bool IsPlayersTurn(GameSessionSnapshot snapshot)
@@ -415,6 +445,7 @@ public sealed partial class GameplaySession : IGameplaySession
             if (isSnapshot)
             {
                 ApplySnapshotState(serverEvent.Snapshot);
+                _lastSnapshot = serverEvent.Clone();
             }
             bool matching = IsMatchingResult(serverEvent);
             bool surrender = matching && _pendingAction?.Surrender is not null;

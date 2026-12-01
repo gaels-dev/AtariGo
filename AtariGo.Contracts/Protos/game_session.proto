@@ -15,6 +15,7 @@ message GameSessionClientEvent {
     SubmitGameMove submit_move = 3;
     SurrenderGame surrender = 4;
     AcknowledgeGameTurn acknowledge_turn = 5;
+    ConfirmGameEntry confirm_game_entry = 6;
   }
 }
 
@@ -24,6 +25,9 @@ message JoinGame {
 
 message AcknowledgeGameTurn {
   int64 version = 1;
+}
+
+message ConfirmGameEntry {
 }
 
 message SendChatMessage {
@@ -73,6 +77,7 @@ message GameSessionSnapshot {
   int64 opponent_reconnect_deadline_unix_milliseconds = 31;
   bool turn_confirmation_pending = 32;
   int64 turn_confirmation_version = 33;
+  bool entry_confirmation_required = 34;
 }
 
 message GameChatMessage {

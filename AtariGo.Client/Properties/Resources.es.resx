@@ -199,6 +199,12 @@
   <data name="SearchingOpponent_Msg_OpponentDisconnected" xml:space="preserve">
     <value>Tu oponente se desconectó. Buscando otro jugador...</value>
   </data>
+  <data name="SearchingOpponent_Lbl_Confirming" xml:space="preserve">
+    <value>Confirmando la conexión de ambos jugadores…</value>
+  </data>
+  <data name="SearchingOpponent_Title_ConnectionClosed" xml:space="preserve">
+    <value>Conexión de emparejamiento cerrada</value>
+  </data>
   <data name="SearchingOpponent_Err_ConnectionClosed" xml:space="preserve">
     <value>La conexión de emparejamiento se cerró inesperadamente.</value>
   </data>

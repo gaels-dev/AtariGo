@@ -113,7 +113,7 @@ public sealed class GameLifecycleService : IGameLifecycleService
         _dbContext.Games.Add(game);
         game.State = GameRuntimeState.Waiting;
         await _dbContext.SaveChangesAsync(cancellationToken);
-        RegisterProgress(game, now);
+        RegisterProgress(game, now, request.Entry);
         return game.GameId;
     }
 
@@ -200,10 +200,14 @@ public sealed class GameLifecycleService : IGameLifecycleService
         };
     }
 
-    private void RegisterProgress(Game game, DateTime now)
+    private void RegisterProgress(Game game, DateTime now, PublicGameEntry? entry = null)
     {
         GameRuntimeState progress = GameRuntimeState.CreateInitial(
             game.GameConfiguration.CaptureGoal, now);
+        if (entry is not null)
+        {
+            progress = progress with { PublicEntry = entry, DeadlineUtc = entry.ExpiresAtUtc };
+        }
         _registry.StoreProgress(game.GameId, progress, game.StateVersion);
     }
 

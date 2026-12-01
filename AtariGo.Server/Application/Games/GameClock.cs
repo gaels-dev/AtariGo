@@ -14,11 +14,7 @@ public static class GameClock
         }
         if (runtime.Status == GameRuntimeState.Waiting)
         {
-            return runtime with
-            {
-                Status = GameRuntimeState.Cancelled,
-                EndReason = "ConnectionTimeout"
-            };
+            return CancelWaiting(runtime);
         }
         long elapsedTicks = now.Ticks - runtime.DeadlineUtc.Ticks;
         long periodTicks = TimeSpan.FromSeconds(seconds).Ticks;
@@ -37,6 +33,15 @@ public static class GameClock
                 TurnNumber = checked(runtime.Board.TurnNumber + (int)skipped)
             },
             DeadlineUtc = runtime.DeadlineUtc.AddTicks(skipped * periodTicks)
+        };
+    }
+
+    internal static GameRuntimeState CancelWaiting(GameRuntimeState runtime)
+    {
+        return runtime with
+        {
+            Status = GameRuntimeState.Cancelled,
+            EndReason = "ConnectionTimeout"
         };
     }
 }

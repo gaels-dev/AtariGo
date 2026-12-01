@@ -212,6 +212,10 @@ public sealed class MatchmakingGrpcServiceTests
         MatchmakingEvent whiteQueued = await ReadNextEventAsync(white, timeout.Token);
         MatchmakingEvent whiteCountdown = await ReadNextEventAsync(white, timeout.Token);
         // Act
+        MatchmakingEvent blackPrepared = await ReadNextEventAsync(black, timeout.Token);
+        MatchmakingEvent whitePrepared = await ReadNextEventAsync(white, timeout.Token);
+        lifecycle.Request!.Entry!.Complete(new PublicGameEntryResult(true,
+            new GameConnectionPresence(true, true)));
         MatchmakingEvent blackStarted = await ReadNextEventAsync(black, timeout.Token);
         MatchmakingEvent whiteStarted = await ReadNextEventAsync(white, timeout.Token);
         // Assert
@@ -219,6 +223,8 @@ public sealed class MatchmakingGrpcServiceTests
         Assert.AreEqual(MatchmakingEvent.EventOneofCase.SearchQueued, whiteQueued.EventCase);
         AssertCountdown(blackCountdown, "Guest-White", expectedCountdownEnd);
         AssertCountdown(whiteCountdown, "Guest-Black", expectedCountdownEnd);
+        Assert.AreEqual(42, blackPrepared.PublicGamePrepared.GameId);
+        Assert.AreEqual(42, whitePrepared.PublicGamePrepared.GameId);
         Assert.AreEqual(MatchmakingEvent.EventOneofCase.PublicGameStarted, blackStarted.EventCase);
         Assert.AreEqual(MatchmakingEvent.EventOneofCase.PublicGameStarted, whiteStarted.EventCase);
         Assert.AreEqual(42, blackStarted.PublicGameStarted.GameId);

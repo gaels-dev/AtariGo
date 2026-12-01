@@ -41,13 +41,16 @@ public sealed class PublicMatchmakingService
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 yield return notification;
-                if (notification is MatchCountdownStartedNotification)
+                if (notification is MatchCountdownStartedNotification
+                    { Match: PublicMatchState match })
                 {
-                    PublicMatchState? match = ticket.Match;
-                    if (match is not null)
-                    {
-                        await CompleteCountdownAsync(match, cancellationToken);
-                    }
+                    await PrepareMatchAsync(match, cancellationToken);
+                }
+                if (notification is PublicGamePreparedNotification prepared)
+                {
+                    PublicGameEntryResult result = await prepared.Match.Entry.Completion
+                        .WaitAsync(cancellationToken);
+                    _queue.CompleteEntry(prepared, result);
                 }
                 if (notification is PublicGameStartedNotification)
                 {
@@ -61,29 +64,31 @@ public sealed class PublicMatchmakingService
         }
     }
 
-    private async Task CompleteCountdownAsync(PublicMatchState match,
+    private async Task PrepareMatchAsync(PublicMatchState match,
         CancellationToken cancellationToken)
     {
-        bool countdownCompleted = await WaitForCountdownAsync(match, cancellationToken);
-        if (!countdownCompleted)
+        bool readyToPrepare = await WaitForPreparationAsync(match, cancellationToken);
+        if (!readyToPrepare)
         {
             return;
         }
         cancellationToken.ThrowIfCancellationRequested();
-        if (_queue.TryClaimStart(match))
+        if (_queue.TryClaimPreparation(match))
         {
-            await PersistAndPublishGameAsync(match);
+            await PersistGamePreparationAsync(match);
         }
         else
         {
-            await match.GameCompletion.Task.WaitAsync(cancellationToken);
+            await match.PreparationFinished.Task.WaitAsync(cancellationToken);
         }
     }
 
-    private async Task<bool> WaitForCountdownAsync(PublicMatchState match,
+    private async Task<bool> WaitForPreparationAsync(PublicMatchState match,
         CancellationToken cancellationToken)
     {
-        TimeSpan remaining = match.CountdownEndsAt - _timeProvider.GetUtcNow();
+        DateTimeOffset prepareAt = match.CountdownEndsAt.AddSeconds(
+            -PublicGameRules.PreparationLeadSeconds);
+        TimeSpan remaining = prepareAt - _timeProvider.GetUtcNow();
         if (remaining <= TimeSpan.Zero)
         {
             return true;
@@ -99,7 +104,7 @@ public sealed class PublicMatchmakingService
                 TimeSpan delay = remaining < minimumCountdownDelay
                     ? minimumCountdownDelay : remaining;
                 await Task.Delay(delay, _timeProvider, delayCancellation.Token);
-                remaining = match.CountdownEndsAt - _timeProvider.GetUtcNow();
+                remaining = prepareAt - _timeProvider.GetUtcNow();
             }
         }
         catch (OperationCanceledException)
@@ -110,21 +115,21 @@ public sealed class PublicMatchmakingService
         return completed;
     }
 
-    private async Task PersistAndPublishGameAsync(PublicMatchState match)
+    private async Task PersistGamePreparationAsync(PublicMatchState match)
     {
         try
         {
             PublicMatchStartRequest request = new PublicMatchStartRequest(
                 match.BlackTicket.Player,
                 match.WhiteTicket.Player,
-                CreateGameConfiguration());
+                CreateGameConfiguration()) { Entry = match.Entry };
             long gameId = await _gameLifecycle.StartPublicGameAsync(
                 request, CancellationToken.None);
-            _queue.CompleteStart(match, gameId);
+            _queue.PrepareGame(match, gameId);
         }
         catch (Exception exception)
         {
-            _queue.FailStart(match, exception);
+            _queue.FailPreparation(match, exception);
             throw;
         }
     }

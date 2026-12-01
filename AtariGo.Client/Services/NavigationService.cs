@@ -40,7 +40,7 @@ namespace AtariGo.Client.Services
         public void NavigateToPublicGame(PublicMatchNavigationContext navigationContext)
         {
             ArgumentNullException.ThrowIfNull(navigationContext);
-            Dispatch(() => GetMainViewModel()?.NavigateToPublicGame(navigationContext));
+            Dispatch(() => OpenPreparedPublicGame(navigationContext));
         }
 
         public void NavigateToProfileCustomization()
@@ -145,6 +145,17 @@ namespace AtariGo.Client.Services
         private void ShowLoginAfterSignOut(ClientFailureReason reason)
         {
             Dispatch(() => ReplaceMainWindowWithLogin(reason));
+        }
+
+        private static void OpenPreparedPublicGame(PublicMatchNavigationContext context)
+        {
+            MainViewModel? main = GetMainViewModel();
+            if (main is null)
+            {
+                context.PreparedSession?.Dispose();
+                return;
+            }
+            main.NavigateToPublicGame(context);
         }
 
         private static MainViewModel? GetMainViewModel()

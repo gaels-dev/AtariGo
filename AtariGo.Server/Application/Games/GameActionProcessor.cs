@@ -54,6 +54,11 @@ public sealed class GameActionProcessor
         {
             return "Finished";
         }
+        if (context.Runtime.Status == GameRuntimeState.Waiting
+            && context.Runtime.PublicEntry is not null)
+        {
+            return "Waiting";
+        }
         if (context.Command.IsSurrender)
         {
             return string.Empty;

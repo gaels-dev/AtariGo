@@ -35,13 +35,27 @@ public sealed partial class GameSessionRegistry
         {
             lock (entry.Value.SyncRoot)
             {
-                if (!entry.Value.Progress.IsTerminal && entry.Value.Progress.DeadlineUtc <= now)
+                if (IsDue(entry.Value.Progress, now))
                 {
                     due.Add(entry.Key);
                 }
             }
         }
         return due;
+    }
+
+    private static bool IsDue(GameRuntimeState progress, DateTime now)
+    {
+        if (progress.IsTerminal)
+        {
+            return false;
+        }
+        if (progress.Status == GameRuntimeState.Waiting
+            && progress.PublicEntry is PublicGameEntry entry)
+        {
+            return entry.IsCancelled || entry.StartsAtUtc <= now;
+        }
+        return progress.DeadlineUtc <= now;
     }
 
     public GameActionResult? FindAction(GameActionContext context)

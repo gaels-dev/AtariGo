@@ -31,7 +31,7 @@ public sealed class SearchingOpponentViewModelTests
         using SearchingOpponentViewModel viewModel = new SearchingOpponentViewModel(
             navigation,
             matchmakingClient,
-            new ClientSessionContext { PlayerName = "Player" });
+            CreateSearchContext("Player"));
 
         // Act
         await matchmakingClient.Requeued.WaitAsync(
@@ -58,7 +58,7 @@ public sealed class SearchingOpponentViewModelTests
             testCountdownDuration);
         using SearchingOpponentViewModel viewModel = new SearchingOpponentViewModel(
             navigation, matchmakingClient,
-            new ClientSessionContext { PlayerName = "Player" });
+            CreateSearchContext("Player"));
         await matchmakingClient.Requeued.WaitAsync(
             TimeSpan.FromSeconds(TestTimeoutSeconds));
 
@@ -84,33 +84,43 @@ public sealed class SearchingOpponentViewModelTests
             OpponentName = "Opponent",
             StoneColor = "Black"
         };
+        StubGameSessionClient gameClient = new StubGameSessionClient();
+        gameClient.Streams.Enqueue(new StubGameSessionStream());
+        using GameplaySession prepared = new GameplaySession(gameClient);
+        StartedMatchmakingClient matchmaking = new StartedMatchmakingClient(game);
         using SearchingOpponentViewModel viewModel = new SearchingOpponentViewModel(
-            navigation, new StartedMatchmakingClient(game),
-            new ClientSessionContext { PlayerName = "Guest-Player", IsGuest = true });
+            navigation, matchmaking,
+            new PublicMatchSearchContext(
+                new ClientSessionContext { PlayerName = "Guest-Player", IsGuest = true },
+                () => prepared));
 
         // Act
+        await matchmaking.PreparationDelivered.WaitAsync(TimeSpan.FromSeconds(TestTimeoutSeconds));
+        RecordingNavigationProxy recorder = (RecordingNavigationProxy)navigation;
+        Assert.HasCount(0, recorder.Calls);
+        matchmaking.CompleteStart();
         await viewModel.SearchTask;
 
         // Assert
-        RecordingNavigationProxy recorder = (RecordingNavigationProxy)navigation;
         CollectionAssert.AreEqual(new[] { nameof(INavigationService.NavigateToPublicGame) },
             recorder.Calls.ToArray());
         PublicMatchNavigationContext context = Assert.IsInstanceOfType<
             PublicMatchNavigationContext>(recorder.LastNavigationArgument);
         Assert.AreSame(game, context.Game);
+        Assert.AreSame(prepared, context.PreparedSession);
         Assert.IsTrue(context.IsGuest);
         Assert.AreEqual("Guest-Player", context.PlayerName);
     }
 
     [TestMethod]
-    public async Task SearchTask_TransportUnavailable_ShowsErrorWithoutNavigatingAsync()
+    public async Task SearchTask_TransportUnavailable_ReturnsToLobbyWithErrorAsync()
     {
         // Arrange
         INavigationService navigation =
             DispatchProxy.Create<INavigationService, RecordingNavigationProxy>();
         using SearchingOpponentViewModel viewModel = new SearchingOpponentViewModel(
             navigation, new UnavailableMatchmakingClient(),
-            new ClientSessionContext { PlayerName = "Player" });
+            CreateSearchContext("Player"));
 
         // Act
         await viewModel.SearchTask;
@@ -120,7 +130,15 @@ public sealed class SearchingOpponentViewModelTests
             "Connection_Err_Unavailable", CultureInfo.CurrentUICulture),
             viewModel.StatusMessage);
         Assert.AreEqual(0, viewModel.CountdownSeconds);
-        Assert.HasCount(0, ((RecordingNavigationProxy)navigation).Calls);
+        CollectionAssert.AreEqual(new[] { nameof(INavigationService.NavigateToMainMenu),
+            nameof(INavigationService.OpenDialog) },
+            ((RecordingNavigationProxy)navigation).Calls.ToArray());
+    }
+
+    private static PublicMatchSearchContext CreateSearchContext(string playerName)
+    {
+        return new PublicMatchSearchContext(new ClientSessionContext { PlayerName = playerName },
+            () => throw new AssertFailedException("The game should not be prepared."));
     }
 
     private sealed class UnavailableMatchmakingClient : IMatchmakingClient
@@ -139,10 +157,21 @@ public sealed class SearchingOpponentViewModelTests
     private sealed class StartedMatchmakingClient : IMatchmakingClient
     {
         private readonly PublicGameStarted _game;
+        private readonly TaskCompletionSource _prepared = new(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _started = new(
+            TaskCreationOptions.RunContinuationsAsynchronously);
 
         public StartedMatchmakingClient(PublicGameStarted game)
         {
             _game = game;
+        }
+
+        public Task PreparationDelivered => _prepared.Task;
+
+        public void CompleteStart()
+        {
+            _started.TrySetResult();
         }
 
         public async IAsyncEnumerable<MatchmakingEvent> SearchPublicMatchAsync(
@@ -150,6 +179,12 @@ public sealed class SearchingOpponentViewModelTests
         {
             await Task.Yield();
             cancellationToken.ThrowIfCancellationRequested();
+            yield return new MatchmakingEvent
+            {
+                PublicGamePrepared = new PublicGamePrepared { GameId = _game.GameId }
+            };
+            _prepared.TrySetResult();
+            await _started.Task.WaitAsync(cancellationToken);
             yield return new MatchmakingEvent { PublicGameStarted = _game };
         }
     }

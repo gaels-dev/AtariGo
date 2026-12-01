@@ -232,6 +232,12 @@ public sealed class GameSessionGrpcService : GameSession.GameSessionBase
                 continue;
             }
 
+            if (clientEvent.EventCase == GameSessionClientEvent.EventOneofCase.ConfirmGameEntry)
+            {
+                await _coordinator.ConfirmPublicEntryAsync(connection, cancellationToken);
+                continue;
+            }
+
             GameActionCommand command = MapAction(clientEvent);
             await _coordinator.ProcessAsync(connection, command, cancellationToken);
         }
@@ -374,7 +380,8 @@ public sealed class GameSessionGrpcService : GameSession.GameSessionBase
             OpponentStoneColor = snapshot.Opponent.StoneColor,
             OpponentConnected = snapshot.OpponentConnected,
             OpponentDisconnected = snapshot.OpponentDisconnected,
-            MaximumChatMessageLength = snapshot.MaximumChatMessageLength
+            MaximumChatMessageLength = snapshot.MaximumChatMessageLength,
+            EntryConfirmationRequired = snapshot.RequiresEntryConfirmation
         };
         foreach (GameSessionBoardCell cell in snapshot.Cells)
         {

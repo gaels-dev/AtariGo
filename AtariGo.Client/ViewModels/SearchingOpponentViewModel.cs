@@ -3,10 +3,11 @@ using System.Globalization;
 using System.Windows.Input;
 using System.Windows.Threading;
 
-using AtariGo.Client.Models;
 using AtariGo.Client.Commands;
+using AtariGo.Client.Models;
 using AtariGo.Client.Properties;
 using AtariGo.Client.Services;
+using AtariGo.Client.ViewModels.Dialogs;
 using AtariGo.Contracts;
 
 namespace AtariGo.Client.ViewModels;
@@ -18,6 +19,7 @@ public sealed class SearchingOpponentViewModel : ViewModelBase, IDisposable
 
     private readonly INavigationService _navigationService;
     private readonly IMatchmakingClient _matchmakingClient;
+    private readonly Func<GameplaySession> _createGameplaySession;
     private readonly CancellationTokenSource _searchCancellation =
         new CancellationTokenSource();
     private readonly bool _isGuest;
@@ -31,19 +33,24 @@ public sealed class SearchingOpponentViewModel : ViewModelBase, IDisposable
     private DispatcherTimer? _countdownTimer;
     private bool _showingRequeueNotice;
     private bool _isDisposed;
+    private GameplaySession? _preparedSession;
+    private long _preparedGameId;
 
     public SearchingOpponentViewModel(
         INavigationService navigationService,
         IMatchmakingClient matchmakingClient,
-        ClientSessionContext sessionContext)
+        PublicMatchSearchContext context)
     {
         ArgumentNullException.ThrowIfNull(navigationService);
         ArgumentNullException.ThrowIfNull(matchmakingClient);
-        ArgumentNullException.ThrowIfNull(sessionContext);
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(context.Player);
+        ArgumentNullException.ThrowIfNull(context.CreateGameplaySession);
         _navigationService = navigationService;
         _matchmakingClient = matchmakingClient;
-        _isGuest = sessionContext.IsGuest;
-        _playerName = sessionContext.PlayerName;
+        _createGameplaySession = context.CreateGameplaySession;
+        _isGuest = context.Player.IsGuest;
+        _playerName = context.Player.PlayerName;
         _opponentName = GetLocalizedMessage("SearchingOpponent_Lbl_Searching");
         _statusMessage = GetLocalizedMessage("SearchingOpponent_Lbl_Searching");
         CancelCommand = new RelayCommand(CancelSearch);
@@ -110,6 +117,7 @@ public sealed class SearchingOpponentViewModel : ViewModelBase, IDisposable
 
         _isDisposed = true;
         StopCountdown();
+        DiscardPreparation();
         _searchCancellation.Cancel();
         _searchCancellation.Dispose();
     }
@@ -123,14 +131,15 @@ public sealed class SearchingOpponentViewModel : ViewModelBase, IDisposable
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 HandleMatchmakingEvent(matchmakingEvent);
+                if (matchmakingEvent.EventCase == MatchmakingEvent.EventOneofCase.PublicGameStarted)
+                {
+                    return;
+                }
             }
 
             if (!cancellationToken.IsCancellationRequested)
             {
-                StopCountdown();
-                CountdownSeconds = 0;
-                StatusMessage = GetLocalizedMessage(
-                    "SearchingOpponent_Err_ConnectionClosed");
+                ReturnToLobby(GetLocalizedMessage("SearchingOpponent_Err_ConnectionClosed"));
             }
         }
         catch (OperationCanceledException)
@@ -149,50 +158,49 @@ public sealed class SearchingOpponentViewModel : ViewModelBase, IDisposable
         }
         catch (Exception exception) when (GrpcClientFailures.IsTransportFailure(exception))
         {
-            StopCountdown();
-            CountdownSeconds = 0;
-            StatusMessage = ClientFailureMessages.GetGameAccessMessage(exception);
+            HandleSearchFailure(exception);
         }
     }
 
     private void HandleMatchmakingEvent(MatchmakingEvent matchmakingEvent)
     {
-        if (matchmakingEvent.EventCase
-            == MatchmakingEvent.EventOneofCase.SearchQueued)
+        switch (matchmakingEvent.EventCase)
         {
-            if (_showingRequeueNotice)
-            {
-                _showingRequeueNotice = false;
-            }
-            else
-            {
-                StatusMessage = GetLocalizedMessage("SearchingOpponent_Lbl_Searching");
-            }
+            case MatchmakingEvent.EventOneofCase.SearchQueued:
+                ShowSearchQueued();
+                break;
+            case MatchmakingEvent.EventOneofCase.MatchCountdownStarted:
+                StartCountdown(matchmakingEvent.MatchCountdownStarted);
+                break;
+            case MatchmakingEvent.EventOneofCase.MatchCountdownCancelled:
+                ResumeSearch();
+                break;
+            case MatchmakingEvent.EventOneofCase.PublicGamePrepared:
+                PrepareGame(matchmakingEvent.PublicGamePrepared.GameId);
+                break;
+            case MatchmakingEvent.EventOneofCase.PublicGameStarted:
+                OpenGame(matchmakingEvent.PublicGameStarted);
+                break;
         }
+    }
 
-        if (matchmakingEvent.EventCase
-            == MatchmakingEvent.EventOneofCase.MatchCountdownStarted)
+    private void ShowSearchQueued()
+    {
+        if (!_showingRequeueNotice)
         {
-            StartCountdown(matchmakingEvent.MatchCountdownStarted);
+            StatusMessage = GetLocalizedMessage("SearchingOpponent_Lbl_Searching");
         }
+        _showingRequeueNotice = false;
+    }
 
-        if (matchmakingEvent.EventCase
-            == MatchmakingEvent.EventOneofCase.MatchCountdownCancelled)
-        {
-            StopCountdown();
-            _showingRequeueNotice = true;
-            OpponentName = GetLocalizedMessage("SearchingOpponent_Lbl_Searching");
-            CountdownSeconds = 0;
-            StatusMessage = GetLocalizedMessage(
-                "SearchingOpponent_Msg_OpponentDisconnected");
-        }
-
-        if (matchmakingEvent.EventCase
-            == MatchmakingEvent.EventOneofCase.PublicGameStarted)
-        {
-            StopCountdown();
-            OpenGame(matchmakingEvent.PublicGameStarted);
-        }
+    private void ResumeSearch()
+    {
+        DiscardPreparation();
+        StopCountdown();
+        _showingRequeueNotice = true;
+        OpponentName = GetLocalizedMessage("SearchingOpponent_Lbl_Searching");
+        CountdownSeconds = 0;
+        StatusMessage = GetLocalizedMessage("SearchingOpponent_Msg_OpponentDisconnected");
     }
 
     private void StartCountdown(MatchCountdownStarted countdown)
@@ -208,8 +216,8 @@ public sealed class SearchingOpponentViewModel : ViewModelBase, IDisposable
         };
         countdownTimer.Tick += OnCountdownTimerTick;
         _countdownTimer = countdownTimer;
-        UpdateCountdownDisplay();
         countdownTimer.Start();
+        UpdateCountdownDisplay();
     }
 
     private void OnCountdownTimerTick(object? sender, EventArgs _)
@@ -224,6 +232,7 @@ public sealed class SearchingOpponentViewModel : ViewModelBase, IDisposable
         if (remaining <= TimeSpan.Zero)
         {
             StopCountdown();
+            StatusMessage = GetLocalizedMessage("SearchingOpponent_Lbl_Confirming");
         }
     }
 
@@ -241,11 +250,58 @@ public sealed class SearchingOpponentViewModel : ViewModelBase, IDisposable
 
     private void OpenGame(PublicGameStarted game)
     {
+        StopCountdown();
+        if (_preparedSession is null || _preparedGameId != game.GameId)
+        {
+            ReturnToLobby(GetLocalizedMessage("SearchingOpponent_Err_ConnectionClosed"));
+            return;
+        }
         var navigationContext = new PublicMatchNavigationContext(
-            game,
-            _isGuest,
-            _playerName);
+            game, _isGuest, _playerName) { PreparedSession = _preparedSession };
+        _preparedSession = null;
         _navigationService.NavigateToPublicGame(navigationContext);
+    }
+
+    private void PrepareGame(long gameId)
+    {
+        DiscardPreparation();
+        _preparedSession = _createGameplaySession();
+        _preparedGameId = gameId;
+        _ = _preparedSession.RunAsync(gameId, CancellationToken.None);
+    }
+
+    private void DiscardPreparation()
+    {
+        _preparedSession?.Dispose();
+        _preparedSession = null;
+    }
+
+    private void HandleSearchFailure(Exception exception)
+    {
+        string message = ClientFailureMessages.GetGameAccessMessage(exception);
+        if (GrpcClientFailures.GetReason(exception) is ClientFailureReason.Unavailable
+            or ClientFailureReason.Timeout)
+        {
+            ReturnToLobby(message);
+            return;
+        }
+        StopCountdown();
+        DiscardPreparation();
+        CountdownSeconds = 0;
+        StatusMessage = message;
+    }
+
+    private void ReturnToLobby(string message)
+    {
+        StopCountdown();
+        DiscardPreparation();
+        CountdownSeconds = 0;
+        StatusMessage = message;
+        _navigationService.NavigateToMainMenu();
+        var dialog = new GameOverDialogViewModel(
+            GetLocalizedMessage("SearchingOpponent_Title_ConnectionClosed"), message,
+            GetLocalizedMessage("ReportPlayer_Btn_Close"));
+        _navigationService.OpenDialog(dialog);
     }
 
     private void CancelSearch()
@@ -256,6 +312,7 @@ public sealed class SearchingOpponentViewModel : ViewModelBase, IDisposable
         }
 
         _searchCancellation.Cancel();
+        DiscardPreparation();
         _navigationService.NavigateToMainMenu();
     }
 

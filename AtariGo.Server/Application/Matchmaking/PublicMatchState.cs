@@ -1,3 +1,5 @@
+using AtariGo.Server.Application.Games;
+
 namespace AtariGo.Server.Application.Matchmaking;
 
 public sealed class PublicMatchState
@@ -13,8 +15,10 @@ public sealed class PublicMatchState
         BlackTicket = blackTicket;
         WhiteTicket = whiteTicket;
         CountdownEndsAt = countdownEndsAt;
+        Entry = new PublicGameEntry(countdownEndsAt.UtcDateTime,
+            countdownEndsAt.AddSeconds(PublicGameRules.EntryGraceSeconds).UtcDateTime);
         CountdownCancellation = new CancellationTokenSource();
-        GameCompletion = new TaskCompletionSource<long>(
+        PreparationFinished = new TaskCompletionSource(
             TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
@@ -43,12 +47,14 @@ public sealed class PublicMatchState
         get;
     }
 
-    public TaskCompletionSource<long> GameCompletion
+    public PublicGameEntry Entry { get; }
+
+    public TaskCompletionSource PreparationFinished
     {
         get;
     }
 
-    public bool IsStarting
+    public bool IsPreparing
     {
         get; set;
     }

@@ -75,4 +75,9 @@ public sealed record GameSessionSnapshot
         get; init;
     } =
         Array.Empty<GameSessionBoardCell>();
+
+    public bool RequiresEntryConfirmation => Progress is
+        { Status: GameRuntimeState.Waiting, PublicEntry: PublicGameEntry entry }
+        && ServerTimeUtc >= entry.StartsAtUtc && ServerTimeUtc < entry.ExpiresAtUtc
+        && !entry.IsCancelled;
 }

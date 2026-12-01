@@ -36,6 +36,7 @@ message MatchmakingEvent {
     MatchCountdownStarted match_countdown_started = 2;
     MatchCountdownCancelled match_countdown_cancelled = 3;
     PublicGameStarted public_game_started = 4;
+    PublicGamePrepared public_game_prepared = 5;
   }
 }
 
@@ -48,6 +49,10 @@ message MatchCountdownStarted {
 }
 
 message MatchCountdownCancelled {
+}
+
+message PublicGamePrepared {
+  int64 game_id = 1;
 }
 
 message PublicGameStarted {
