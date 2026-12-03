@@ -206,7 +206,7 @@
     <value>Verbindung zur Spielersuche getrennt</value>
   </data>
   <data name="SearchingOpponent_Err_ConnectionClosed" xml:space="preserve">
-    <value>Die Spielersuche konnte nicht abgeschlossen werden. Prüfe deine Verbindung und wähle erneut „Mehrspieler spielen“.</value>
+    <value>Die Spielersuche konnte nicht abgeschlossen werden. Prüfe deine Verbindung.</value>
   </data>
   <data name="SearchingOpponent_Btn_Cancel" xml:space="preserve">
     <value>Abbrechen</value>

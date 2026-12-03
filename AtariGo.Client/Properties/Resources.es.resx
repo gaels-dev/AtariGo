@@ -206,7 +206,7 @@
     <value>Conexión de emparejamiento cerrada</value>
   </data>
   <data name="SearchingOpponent_Err_ConnectionClosed" xml:space="preserve">
-    <value>No se pudo completar la búsqueda. Revisa tu conexión y vuelve a seleccionar «Jugar Multijugador».</value>
+    <value>No se pudo completar la búsqueda. Revisa tu conexión.</value>
   </data>
   <data name="SearchingOpponent_Btn_Cancel" xml:space="preserve">
     <value>Cancelar</value>

@@ -6,7 +6,7 @@ using AtariGo.Server.Application.Rooms;
 using AtariGo.Server.Application.Sessions;
 using AtariGo.Server.Configuration;
 
-namespace AtariGo.Server.Services;
+namespace AtariGo.Server.Services.Games;
 
 public sealed class GameLifecycleGrpcService : GameLifecycle.GameLifecycleBase
 {

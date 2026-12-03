@@ -15,6 +15,7 @@ using AtariGo.Server.Application.RoomInvitations;
 using AtariGo.Server.Application.Rooms;
 using AtariGo.Server.Application.Sessions;
 using AtariGo.Server.Services;
+using AtariGo.Server.Services.Games;
 using AtariGo.Server.Tests.Reports;
 
 namespace AtariGo.Server.Tests.Rooms;

@@ -207,7 +207,7 @@
     <value>Matchmaking connection closed</value>
   </data>
   <data name="SearchingOpponent_Err_ConnectionClosed" xml:space="preserve">
-    <value>Could not complete the search. Check your connection and select “Play Multiplayer” again.</value>
+    <value>Could not complete the search. Check your connection.</value>
   </data>
   <data name="SearchingOpponent_Btn_Cancel" xml:space="preserve">
     <value>Cancel</value>

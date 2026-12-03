@@ -2,9 +2,9 @@ using Grpc.Core;
 
 using AtariGo.Contracts;
 
-namespace AtariGo.Server.Services;
+namespace AtariGo.Server.Services.Games;
 
-public sealed class GameSessionStreamContext
+internal sealed class GameSessionStreamContext
 {
     public GameSessionStreamContext(
         IAsyncStreamReader<GameSessionClientEvent> requestStream,

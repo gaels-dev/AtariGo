@@ -11,7 +11,7 @@ using AtariGo.Server.Application.Games;
 using AtariGo.Server.Application.Matchmaking;
 using AtariGo.Server.Application.Sessions;
 using AtariGo.Server.Data;
-using AtariGo.Server.Services;
+using AtariGo.Server.Services.Games;
 using AtariGo.Server.Tests.Rooms;
 
 namespace AtariGo.Server.Tests.Games;
