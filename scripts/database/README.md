@@ -25,15 +25,10 @@ ASCII, incluidos ceros iniciales. El hash sigue ocupando 64 caracteres y se cons
 plazos y límites de intentos. Los códigos anteriores de 8 dígitos no se aceptan; se debe
 solicitar un correo nuevo después de actualizar cliente y servidor.
 
-Para la BD existente se entrega `Update-TextFieldLimits.sql` como archivo local, excluido de
-Git y sin referencias en los proyectos o pruebas. Detener el servidor y ejecutarlo completo
-contra la instancia correcta antes de usar esta versión. Comprueba los tamaños existentes,
-aplica las reducciones dentro de una transacción y conserva los índices y restricciones
-afectados. Se puede repetir y no trunca ni elimina contenido. La aplicación no lo ejecuta.
-
-```powershell
-sqlcmd -S "(localdb)\MSSQLLocalDB" -E -b -i .\scripts\database\Update-TextFieldLimits.sql
-```
+Una BD instalada puede conservar capacidades de texto mayores que las del modelo actual.
+No es necesario reducirlas: cliente y servidor mantienen sus validaciones de entrada.
+`Remove-LegacyGameplayColumns.sql` conserva esos tamaños. Para obtener la estructura exacta
+del archivo de instalación, `Align-InstalledDatabase.sql` sí aplica los tamaños de referencia.
 
 El diálogo de reportes muestra el contador y rechaza los detalles demasiado largos antes
 del envío. El servidor devuelve `DescriptionTooLong` si recibe más de 200, incluso desde
@@ -121,46 +116,143 @@ instalaciones nuevas ya reciben el rango 1–20 desde `Create-AtariGo.sql`. El s
 cuenta las victorias en partidas completadas antes de permitir un avatar del 6 al 20:
 el avatar 6 requiere 5 victorias y cada avatar siguiente requiere 5 más.
 
-## Actualización a movimientos relacionales
+## Alineación exacta de la BD instalada
 
-`Update-RelationalGameplay.sql` es un archivo local de actualización, excluido de Git.
-No forma parte de la compilación ni de las pruebas compartidas. Un clon del repositorio
-solo necesita `Create-AtariGo.sql` para crear el esquema actual desde cero.
+`Align-InstalledDatabase.sql` actualiza la estructura auditada de la BD existente para que
+coincida con `Create-AtariGo.sql`. Conserva las tablas, filas e IDs; retira las seis columnas
+históricas y ajusta tipos, tamaños, intercalaciones de texto y la intercalación predeterminada
+de la BD a `Latin1_General_100_CI_AI_SC`. Reconstruye claves únicas, claves foráneas, valores
+predeterminados, restricciones CHECK e índices con las definiciones de instalación.
+Este archivo sustituye la limpieza parcial cuando se busca la estructura exacta; no requiere
+ejecutar previamente `Remove-LegacyGameplayColumns.sql`.
 
-Para la BD de pruebas con el esquema JSON anterior, detener el servidor y ejecutar
-`Update-RelationalGameplay.sql` completo. Seleccionar la instancia correcta; el archivo usa
-`AtariGoDB`. Si la instalación tiene otro nombre, ajustar su instrucción `USE`.
+Respaldar la BD, detener el servidor y cerrar las demás conexiones a esa base. Abrir el
+archivo en SQL Server Management Studio, seleccionar la BD existente y ejecutarlo completo
+con una cuenta de mantenimiento que tenga `CONTROL` sobre ella. No ejecutarlo dentro de
+otra transacción ni interrumpirlo entre fases. El archivo no crea ni selecciona una BD.
 
-```powershell
-sqlcmd -S "(localdb)\MSSQLLocalDB" -E -b -i .\scripts\database\Update-RelationalGameplay.sql
-```
+Si existen códigos de sala de más de 10 bytes, ejecutar primero `Fix-LegacyRoomCodes.sql`
+con el servidor detenido y la misma BD seleccionada. Sustituye solamente esos códigos por
+valores aleatorios únicos de 6 caracteres, comprobando colisiones con la intercalación de
+referencia. Conserva salas, IDs, estados y relaciones. Muestra los IDs afectados y sus códigos
+nuevos; los códigos anteriores de esas salas dejan de servir. Puede repetirse sin volver a
+cambiar los códigos ya válidos y revierte todas sus sustituciones si falla una operación.
 
-El script aplica en una transacción los cambios de esquema y la sustitución autorizada de
-las partidas de prueba. Conserva los IDs de partidas y participantes, las cuentas, sesiones,
-reportes y sanciones. Reemplaza los movimientos y eventos anteriores de todas las partidas;
-asigna una meta de captura de 1 a sus configuraciones y deja todas completadas con victoria
-de negras. Esto también puede cambiar los conteos de victorias utilizados por los avatares.
-Cada partida recibe la misma secuencia válida, con coordenadas desde cero:
+Antes de cambiar la estructura, muestra las columnas con valores demasiado largos y los
+IDs de salas cuyos códigos superan 10 bytes. También rechaza colisiones de valores únicos
+con la nueva intercalación. No recorta textos, sustituye códigos ni elimina filas para
+resolver esos casos: los datos incompatibles deben resolverse antes de volver a ejecutarlo.
+Los hashes históricos más cortos conservan su contenido, con el relleno de espacios propio
+de `CHAR(64)`; esto no los regenera ni los convierte en códigos de autenticación válidos.
 
-| Turno | Jugador | Fila | Columna | Capturas |
-| --- | --- | --- | --- | --- |
-| 1 | Negras | 0 | 1 | 0 |
-| 2 | Blancas | 0 | 0 | 0 |
-| 3 | Negras | 1 | 0 | 1 |
+Primero ensaya la modificación y todas las restricciones dentro de una transacción que
+revierte. Si el ensayo pasa, confirma las modificaciones de tablas. SQL Server exige que
+`ALTER DATABASE ... COLLATE` se ejecute fuera de una transacción; por eso el cambio de la
+intercalación de BD y la restauración de CHECK e índices filtrados son fases posteriores.
+Si falla esa fase, restaura esas dependencias y avisa de que las tablas ya fueron actualizadas.
+Corregir el impedimento de acceso y volver a ejecutar el archivo completo; no asumir que
+todo el proceso se revirtió.
+Puede repetirse tras una ejecución correcta y verifica los conteos finales del esquema.
 
-La tercera jugada captura la ficha blanca de la esquina. `GamePlayers.Result` queda en
-`Won` para negras y `Lost` para blancas; sus capturas quedan en 1 y 0. Las fechas de los
-movimientos y la finalización se ordenan a partir del inicio de cada partida. Los nuevos
-eventos representan el inicio y la finalización por `CaptureGoal`.
+La alineación conserva los usuarios y permisos existentes. Los permisos de lectura de la
+cuenta del servidor se corrigen, cuando corresponda, con el archivo separado de permisos.
 
-Antes de cambiar datos se exige exactamente un participante negro y uno blanco por partida.
-Si falta alguno o hay participantes adicionales, se revierte toda la operación. La sustitución
-solo se realiza cuando existen columnas JSON antiguas; repetir una actualización completada
-no reinicia las partidas ni reemplaza sus movimientos. No es un migrador para conservar
-partidas reales: la sustitución de contenido es exclusiva de estos datos de prueba.
+## Creación y actualización de la cuenta del servidor
 
-`Update-Gameplay.sql` y `Update-Gameplay-Direct.sql` pertenecen al diseño anterior con JSON.
-No ejecutarlos sobre el esquema actual. La aplicación no modifica automáticamente el esquema.
+`Create-ServerDatabaseUser.sql` crea o actualiza el usuario de BD y el rol `AtariGoRuntime`.
+También crea el login si falta y se proporciona una contraseña local. El mismo archivo
+sirve para actualizar los permisos de una cuenta existente, sin cambiar su contraseña.
+La referencia es la cuenta `AtariGoApp` auditada en la instalación: 39 concesiones al rol,
+`CONNECT` al usuario y dos concesiones directas de lectura a `Invitations` y `UserPreferences`.
+
+Abrir el archivo en SQL Server Management Studio con una cuenta de mantenimiento y seleccionar
+la BD de la aplicación que ya contiene las tablas de `Create-AtariGo.sql`. Ajustar `@ServerUser`
+y `@ServerLogin` únicamente si la cuenta del servidor utiliza otros nombres. Para una instalación
+nueva sin login, establecer `@LoginPassword` solo en la copia local; no guardar contraseñas en
+Git. La cuenta de mantenimiento necesita permisos para administrar usuarios, el rol y las
+concesiones, impersonar al usuario para comprobarlas y, si falta el login, crearlo en la instancia.
+
+Ejecutar el archivo completo. Comprueba las tablas y el mapeo al login; aplica los cambios en
+una transacción y verifica los permisos efectivos de objetos y columnas. Si un `DENY` impide
+el acceso, revierte los cambios de esa ejecución y pide revisar los permisos existentes.
+Puede repetirse. Conserva otras concesiones y pertenencias a roles que ya tenga la cuenta.
+Después, reiniciar el servidor con esa misma instancia, BD y cuenta en su configuración privada.
+
+| Tablas | Permisos de la cuenta de referencia |
+| --- | --- |
+| `AuthenticationCodes`, `Credentials`, `GamePlayers`, `Games`, `Profiles`, `Sessions`, `Users` | `SELECT`, `INSERT`, `UPDATE` |
+| `FriendRequests`, `Friendships` | `SELECT`, `INSERT`, `DELETE` |
+| `GameConfigurations`, `GameEvents`, `Moves`, `Reports`, `Rooms`, `Sanctions` | `SELECT`, `INSERT` |
+| `Invitations`, `UserPreferences` | `SELECT` |
+
+Este archivo reproduce los permisos de la cuenta de referencia. La aplicación no lo ejecuta
+automáticamente ni modifica permisos al iniciar. El script parcial de lectura siguiente
+se conserva para reparar exclusivamente las dos lecturas adicionales.
+
+## Diagnóstico y permisos del servidor
+
+El servidor comprueba al iniciar que puede seleccionar las columnas del modelo con consultas
+`SELECT TOP (0)`: no lee registros ni modifica la estructura. Una estructura correcta sin
+registros es válida. Después recupera las partidas interrumpidas antes de aceptar operaciones.
+Si cualquiera de esas etapas falla, mantiene el servidor disponible para devolver un rechazo
+controlado y no inicia el reloj de partidas.
+
+El cliente recibe únicamente `server-unavailable` y un mensaje localizado de problema del
+servidor. La respuesta no identifica tablas, columnas, permisos ni el motivo interno.
+El log del servidor explica en inglés qué falló, en qué etapa y qué revisar antes de reiniciar.
+Incluye, cuando están disponibles, tabla, número SQL, estado, severidad, procedimiento, línea,
+tipo de excepción, mensaje de SQL Server y pila. Estas operaciones de arranque consultan
+estructura y recuperan partidas; no reciben contraseñas ni tokens de jugadores. El diagnóstico
+no vuelca cadenas de conexión ni objetos de solicitud.
+Esta comprobación no audita todos los permisos de escritura ni sustituye las restricciones
+SQL. Si falló la preparación inicial, corregir la BD o los permisos y reiniciar el servidor.
+
+Durante la ejecución, los fallos de conexión, estructura, permisos, consulta o escritura
+se traducen a un rechazo general `server-unavailable`; los detalles permanecen en el log.
+El diagnóstico identifica la operación y la causa, e incluye los códigos y campos técnicos
+seguros disponibles. Para estructura y permisos, identifica el objeto o columna cuando el
+mensaje de SQL permite extraer un identificador seguro. No imprime el mensaje SQL completo,
+contraseñas, tokens ni valores enviados por el jugador. Se omiten los eventos automáticos
+de error de EF que podrían duplicar el diagnóstico con una excepción sin sanear.
+Un fallo durante la ejecución no bloquea permanentemente las operaciones posteriores.
+No se repiten automáticamente las escrituras; ante un fallo de BD explícito en una partida,
+el cliente cierra ese intento sin reenviar la jugada pendiente. Si se perdió la conexión
+al confirmar una escritura, el rechazo no garantiza que la BD no la haya confirmado.
+
+`Grant-ServerDatabaseReadPermissions.sql` corrige la falta de lectura detectada en
+`Invitations` y `UserPreferences`. Abrirlo en SQL Server Management Studio, seleccionar la BD
+de la aplicación y reemplazar solamente el valor de `@ServerUser` por el usuario de BD usado
+por el servidor. Ejecutarlo con una cuenta de mantenimiento capaz de conceder los permisos
+y de impersonar ese usuario para comprobar el resultado. No crea usuarios, no concede
+escritura y no incorpora al servidor a roles administrativos. Si un `DENY` impide la lectura,
+revierte los permisos de esta ejecución e indica que hay que revisar el usuario y sus roles.
+
+## Limpieza de columnas antiguas
+
+`Remove-LegacyGameplayColumns.sql` elimina exclusivamente estas columnas históricas:
+
+- `Games.CurrentTurnGamePlayerId`, `Games.BoardStateJson`, `Games.TurnDeadlineUtc`.
+- `GameEvents.ActionId`, `GameEvents.ActionRequestJson`, `GameEvents.ActionResultJson`.
+
+Respaldar la BD, detener el servidor y seleccionar la base de la aplicación en SQL Server
+Management Studio antes de ejecutar el archivo completo. Usar una cuenta de mantenimiento
+con `VIEW DEFINITION` de la BD y permisos para alterar las tablas y dependencias afectadas.
+El script no selecciona una instancia ni una base por su cuenta y rechaza bases del sistema.
+
+Retira las claves foráneas, restricciones CHECK, valores predeterminados e índices que
+utilizan esas columnas. Si encuentra vistas, rutinas o columnas calculadas dependientes,
+se detiene para que se revisen; otros impedimentos SQL también revierten la transacción.
+Puede repetirse: las columnas ya retiradas no se vuelven a crear.
+
+No elimina filas ni cambia movimientos, resultados, cuentas, reportes o capacidades de
+texto. El contenido de las seis columnas retiradas y sus dependencias sí desaparece; el
+respaldo permite conservarlo. No reconstruye ni transforma partidas antiguas para adaptarlas
+a las reglas actuales. La aplicación vigente utiliza `Moves` para reconstruir el tablero.
+
+Para una instalación nueva, utilizar `Create-AtariGo.sql`. Para actualizar una BD existente,
+utilizar `Align-InstalledDatabase.sql`; si solo se requiere retirar las columnas antiguas,
+utilizar `Remove-LegacyGameplayColumns.sql`. Ninguno de estos scripts se ejecuta
+automáticamente al iniciar la aplicación.
 
 ## Estructura de la jugabilidad
 
@@ -303,37 +395,8 @@ dotnet test .\AtariGo.slnx --no-build
 Las pruebas `SqlServer` usan Windows y SQL Server LocalDB `(localdb)\MSSQLLocalDB`.
 Crean bases temporales `AtariGoGameplayTest_...` y las eliminan al terminar, sin utilizar
 la conexión privada de la aplicación. Comprueban la creación del esquema relacional desde
-`Create-AtariGo.sql` y los servicios que acceden a SQL Server. El script local de actualización
-no se ejecuta ni se copia como parte de estas pruebas. Las pruebas de persistencia restantes
+`Create-AtariGo.sql`, la limpieza de columnas y sus dependencias, los permisos de lectura y
+los servicios que acceden a SQL Server. Las pruebas de permisos crean un login y un usuario
+temporales, que retiran al terminar. Las pruebas de persistencia restantes
 usan SQLite aislado y las de dúplex HTTP/2
 usan loopback. Estas comprobaciones no sustituyen una prueba LAN entre computadoras.
-
-## Diagnóstico del arranque de BD
-
-El servidor comprueba al iniciar que puede seleccionar las columnas del modelo con consultas
-`SELECT TOP (0)`: no lee registros ni modifica la estructura. Una estructura correcta sin
-registros es válida. Después recupera las partidas interrumpidas antes de aceptar operaciones.
-Si cualquiera de esas etapas falla, mantiene el servidor disponible para devolver un rechazo
-controlado y no inicia el reloj de partidas.
-
-El cliente recibe únicamente `server-unavailable` y un mensaje localizado de problema del
-servidor. La respuesta no identifica tablas, columnas, permisos ni el motivo interno.
-El log del servidor explica en inglés qué falló, en qué etapa y qué revisar antes de reiniciar.
-Incluye, cuando están disponibles, tabla, número SQL, estado, severidad, procedimiento, línea,
-tipo de excepción, mensaje de SQL Server y pila. Estas operaciones de arranque consultan
-estructura y recuperan partidas; no reciben contraseñas ni tokens de jugadores. El diagnóstico
-no vuelca cadenas de conexión ni objetos de solicitud.
-Esta comprobación no audita todos los permisos de escritura ni sustituye las restricciones
-SQL. Si falló la preparación inicial, corregir la BD o los permisos y reiniciar el servidor.
-
-Durante la ejecución, los fallos de conexión, estructura, permisos, consulta o escritura
-se traducen a un rechazo general `server-unavailable`; los detalles permanecen en el log.
-El diagnóstico identifica la operación y la causa, e incluye los códigos y campos técnicos
-seguros disponibles. Para estructura y permisos, identifica el objeto o columna cuando el
-mensaje de SQL permite extraer un identificador seguro. No imprime el mensaje SQL completo,
-contraseñas, tokens ni valores enviados por el jugador. Se omiten los eventos automáticos
-de error de EF que podrían duplicar el diagnóstico con una excepción sin sanear.
-Un fallo durante la ejecución no bloquea permanentemente las operaciones posteriores.
-No se repiten automáticamente las escrituras; ante un fallo de BD explícito en una partida,
-el cliente cierra ese intento sin reenviar la jugada pendiente. Si se perdió la conexión
-al confirmar una escritura, el rechazo no garantiza que la BD no la haya confirmado.

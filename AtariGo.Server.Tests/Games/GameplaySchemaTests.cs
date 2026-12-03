@@ -199,9 +199,10 @@ public sealed class GameplaySchemaTests
                 CancellationToken.None, factory.CreateLogger("Startup"));
             Assert.IsTrue(logs.Entries.Single().Message.Contains(
                 "lacks a required database permission", StringComparison.Ordinal));
-            await ExecuteLoginSqlAsync(owner,
-                "GRANT SELECT ON OBJECT::dbo.Invitations TO {login}; "
-                + "GRANT SELECT ON OBJECT::dbo.UserPreferences TO {login};", login);
+            string grant = await ReadDatabaseScriptAsync("Grant-ServerDatabaseReadPermissions.sql");
+            await owner.Database.ExecuteSqlRawAsync(grant.Replace(
+                "DECLARE @ServerUser SYSNAME = N'REPLACE_WITH_SERVER_DATABASE_USER';",
+                "DECLARE @ServerUser SYSNAME = @TestUser;"), new SqlParameter("@TestUser", login));
             string? repaired = await DatabaseConnectionSettings.CheckDatabaseAsync(restricted,
                 CancellationToken.None);
 
@@ -214,6 +215,22 @@ public sealed class GameplaySchemaTests
             Assert.AreEqual(DatabaseConnectionSettings.PermissionDeniedFailure,
                 await DatabaseConnectionSettings.CheckDatabaseAsync(restricted,
                     CancellationToken.None));
+            await ExecuteLoginSqlAsync(owner,
+                "REVOKE SELECT ON OBJECT::dbo.Invitations FROM {login}; "
+                + "CREATE ROLE DeniedReader; ALTER ROLE DeniedReader ADD MEMBER {login}; "
+                + "DENY SELECT ON OBJECT::dbo.UserPreferences TO DeniedReader;", login);
+            SqlException deniedGrant = await Assert.ThrowsAsync<SqlException>(() =>
+                owner.Database.ExecuteSqlRawAsync(grant.Replace(
+                    "DECLARE @ServerUser SYSNAME = N'REPLACE_WITH_SERVER_DATABASE_USER';",
+                    "DECLARE @ServerUser SYSNAME = @TestUser;"),
+                    new SqlParameter("@TestUser", login)));
+            Assert.AreEqual(51000, deniedGrant.Number);
+            Assert.AreEqual(0, await owner.Database.SqlQuery<int>($"""
+                SELECT COUNT(*) AS Value FROM sys.database_permissions
+                WHERE grantee_principal_id = DATABASE_PRINCIPAL_ID({login})
+                    AND major_id = OBJECT_ID('dbo.Invitations')
+                    AND permission_name = 'SELECT' AND state = 'G'
+                """).SingleAsync());
         }
         finally
         {
@@ -221,6 +238,105 @@ public sealed class GameplaySchemaTests
             await ExecuteLoginSqlAsync(owner,
                 "DROP USER IF EXISTS {login}; DROP LOGIN {login};", login);
         }
+    }
+
+    [TestMethod]
+    public async Task Cleanup_LegacyColumns_RemovesDependenciesAndPreservesRowsAsync()
+    {
+        // Arrange
+        await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
+        await using AtariGoDbContext context = database.CreateContext();
+        await context.Database.ExecuteSqlRawAsync("""
+            INSERT INTO dbo.GameConfigurations (CaptureGoal, GameTimeSeconds, TurnTimeSeconds)
+            VALUES (1, 0, 30);
+            INSERT INTO dbo.Games (GameConfigurationId, GameType, State)
+            VALUES (SCOPE_IDENTITY(), 'Public', 'Waiting');
+            INSERT INTO dbo.GameEvents (GameId, EventType, Description)
+            VALUES (SCOPE_IDENTITY(), 'GameStarted', N'Preserved event');
+            ALTER TABLE dbo.Games ADD BoardStateJson nvarchar(max) NULL,
+                CurrentTurnGamePlayerId bigint NULL, TurnDeadlineUtc datetime2(3) NULL;
+            ALTER TABLE dbo.GameEvents ADD ActionId varchar(64) NULL,
+                ActionRequestJson nvarchar(max) NULL, ActionResultJson nvarchar(max) NULL;
+            """);
+        await context.Database.ExecuteSqlRawAsync("""
+            ALTER TABLE dbo.Games ADD CONSTRAINT CK_Test_Board CHECK
+                (BoardStateJson IS NULL OR ISJSON(BoardStateJson) = 1);
+            ALTER TABLE dbo.Games ADD CONSTRAINT CK_Test_Deadline CHECK
+                ((BoardStateJson IS NULL AND TurnDeadlineUtc IS NULL)
+                OR (BoardStateJson IS NOT NULL AND TurnDeadlineUtc IS NOT NULL));
+            ALTER TABLE dbo.Games ADD CONSTRAINT FK_Test_Turn FOREIGN KEY
+                (CurrentTurnGamePlayerId) REFERENCES dbo.GamePlayers(GamePlayerId);
+            ALTER TABLE dbo.GameEvents ADD CONSTRAINT DF_Test_Action DEFAULT NULL FOR ActionId;
+            ALTER TABLE dbo.GameEvents ADD CONSTRAINT CK_Test_Action CHECK
+                (ActionId IS NULL OR
+                    (ActionRequestJson IS NOT NULL AND ActionResultJson IS NOT NULL));
+            CREATE INDEX IX_Test_Deadline ON dbo.Games(State, TurnDeadlineUtc);
+            CREATE UNIQUE INDEX UX_Test_Action ON dbo.GameEvents(GameId, GamePlayerId, ActionId)
+                WHERE ActionId IS NOT NULL;
+            CREATE INDEX IX_Test_Filter ON dbo.GameEvents(EventType) WHERE ActionId IS NOT NULL;
+            """);
+        string script = await ReadDatabaseScriptAsync("Remove-LegacyGameplayColumns.sql");
+
+        // Act
+        await context.Database.ExecuteSqlRawAsync(script);
+        await context.Database.ExecuteSqlRawAsync(script);
+
+        // Assert
+        Assert.AreEqual(0, await CountLegacyColumnsAsync(context));
+        Assert.AreEqual(1, await context.Games.CountAsync());
+        Assert.AreEqual("Preserved event", await context.GameEvents.Select(
+            gameEvent => gameEvent.Description).SingleAsync());
+        Assert.IsNull(await DatabaseConnectionSettings.CheckDatabaseAsync(context,
+            CancellationToken.None));
+    }
+
+    [TestMethod]
+    public async Task Cleanup_UnexpectedDependency_RollsBackWithoutRemovingColumnsAsync()
+    {
+        // Arrange
+        await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
+        await using AtariGoDbContext context = database.CreateContext();
+        await context.Database.ExecuteSqlRawAsync(
+            "ALTER TABLE dbo.Games ADD BoardStateJson nvarchar(max) NULL;");
+        await context.Database.ExecuteSqlRawAsync(
+            "CREATE VIEW dbo.LegacyBoard AS SELECT BoardStateJson FROM dbo.Games;");
+        string script = await ReadDatabaseScriptAsync("Remove-LegacyGameplayColumns.sql");
+
+        // Act
+        SqlException failure = await Assert.ThrowsAsync<SqlException>(
+            () => context.Database.ExecuteSqlRawAsync(script));
+
+        // Assert
+        Assert.AreEqual(51000, failure.Number);
+        Assert.AreEqual(1, await CountLegacyColumnsAsync(context));
+    }
+
+    [TestMethod]
+    public async Task Cleanup_UnexpectedKey_RollsBackPreviouslyRemovedDependenciesAsync()
+    {
+        // Arrange
+        await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
+        await using AtariGoDbContext context = database.CreateContext();
+        await context.Database.ExecuteSqlRawAsync(
+            "ALTER TABLE dbo.GameEvents ADD ActionId varchar(64) NULL;");
+        await context.Database.ExecuteSqlRawAsync("""
+            ALTER TABLE dbo.GameEvents ADD CONSTRAINT UQ_Test_Action UNIQUE (ActionId);
+            ALTER TABLE dbo.GameEvents ADD CONSTRAINT DF_Test_Action DEFAULT NULL FOR ActionId;
+            CREATE INDEX IX_Test_Action ON dbo.GameEvents(ActionId);
+            """);
+        string script = await ReadDatabaseScriptAsync("Remove-LegacyGameplayColumns.sql");
+
+        // Act
+        await Assert.ThrowsAsync<SqlException>(() => context.Database.ExecuteSqlRawAsync(script));
+
+        // Assert
+        Assert.AreEqual(1, await CountLegacyColumnsAsync(context));
+        Assert.AreEqual(1, await context.Database.SqlQueryRaw<int>(
+            "SELECT COUNT(*) AS Value FROM sys.default_constraints "
+                + "WHERE name = 'DF_Test_Action'").SingleAsync());
+        Assert.AreEqual(1, await context.Database.SqlQueryRaw<int>(
+            "SELECT COUNT(*) AS Value FROM sys.indexes "
+                + "WHERE name = 'IX_Test_Action'").SingleAsync());
     }
 
     [TestMethod]
@@ -583,12 +699,27 @@ public sealed class GameplaySchemaTests
         }
     }
 
+    private static Task<string> ReadDatabaseScriptAsync(string name)
+    {
+        return File.ReadAllTextAsync(Path.Combine(
+            AppContext.BaseDirectory, "DatabaseScripts", name));
+    }
+
     private static Task<int> ExecuteLoginSqlAsync(
         AtariGoDbContext context, string sql, string login)
     {
         using var identifiers = new SqlCommandBuilder();
         return context.Database.ExecuteSqlRawAsync(
             sql.Replace("{login}", identifiers.QuoteIdentifier(login)));
+    }
+
+    private static Task<int> CountLegacyColumnsAsync(AtariGoDbContext context)
+    {
+        return context.Database.SqlQueryRaw<int>(
+            "SELECT COUNT(*) AS Value FROM sys.columns WHERE object_id IN "
+                + "(OBJECT_ID('dbo.Games'), OBJECT_ID('dbo.GameEvents')) AND name IN "
+                + "('BoardStateJson', 'ActionRequestJson', 'ActionResultJson', 'ActionId', "
+                + "'CurrentTurnGamePlayerId', 'TurnDeadlineUtc')").SingleAsync();
     }
 
     private static async Task<(Process Server, Uri Address, List<string> Logs)>
