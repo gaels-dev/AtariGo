@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 
+using AtariGo.Server.Application.Games.Sessions;
 using AtariGo.Server.Configuration;
 
 namespace AtariGo.Server.Application.Games;

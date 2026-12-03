@@ -1,4 +1,6 @@
 using AtariGo.GameLogic.Models;
+using AtariGo.Server.Application.Games.Persistence;
+using AtariGo.Server.Application.Games.Sessions;
 using AtariGo.Server.Data;
 using AtariGo.Server.Data.Entities;
 

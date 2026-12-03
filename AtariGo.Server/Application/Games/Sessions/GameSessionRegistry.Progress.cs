@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 
-namespace AtariGo.Server.Application.Games;
+namespace AtariGo.Server.Application.Games.Sessions;
 
 public sealed partial class GameSessionRegistry
 {

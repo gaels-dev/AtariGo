@@ -7,7 +7,7 @@ using Grpc.Core;
 
 using AtariGo.Contracts;
 using AtariGo.Server.Application.Authentication;
-using AtariGo.Server.Application.Games;
+using AtariGo.Server.Application.Games.Sessions;
 using AtariGo.Server.Application.PasswordRecovery;
 using AtariGo.Server.Application.Sessions;
 using AtariGo.Server.Data;

@@ -1,3 +1,5 @@
+using AtariGo.Server.Application.Games.Sessions;
+
 namespace AtariGo.Server.Application.Games;
 
 public sealed class PublicGameEntry

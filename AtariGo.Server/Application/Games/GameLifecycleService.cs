@@ -1,3 +1,4 @@
+using AtariGo.Server.Application.Games.Sessions;
 using AtariGo.Server.Application.Rooms;
 using AtariGo.Server.Application.Matchmaking;
 using AtariGo.Server.Application.Reports;

@@ -4,7 +4,7 @@ using AtariGo.GameLogic.Rules;
 using AtariGo.Server.Data;
 using AtariGo.Server.Data.Entities;
 
-namespace AtariGo.Server.Application.Games;
+namespace AtariGo.Server.Application.Games.Persistence;
 
 public sealed class GameReplayService
 {

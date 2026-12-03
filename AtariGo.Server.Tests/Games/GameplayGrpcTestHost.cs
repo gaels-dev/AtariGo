@@ -8,6 +8,8 @@ using Microsoft.Extensions.Logging;
 
 using AtariGo.GameLogic.Rules;
 using AtariGo.Server.Application.Games;
+using AtariGo.Server.Application.Games.Persistence;
+using AtariGo.Server.Application.Games.Sessions;
 using AtariGo.Server.Application.Matchmaking;
 using AtariGo.Server.Application.Sessions;
 using AtariGo.Server.Data;

@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 
 using AtariGo.GameLogic.Models;
 using AtariGo.Server.Application.Games;
+using AtariGo.Server.Application.Games.Sessions;
 using AtariGo.Server.Data;
 
 namespace AtariGo.Server.Tests.Games;

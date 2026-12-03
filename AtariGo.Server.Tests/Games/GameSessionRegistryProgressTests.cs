@@ -1,4 +1,5 @@
 using AtariGo.Server.Application.Games;
+using AtariGo.Server.Application.Games.Sessions;
 using AtariGo.Server.Data.Entities;
 
 namespace AtariGo.Server.Tests.Games;

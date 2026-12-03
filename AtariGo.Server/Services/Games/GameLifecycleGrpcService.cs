@@ -5,6 +5,7 @@ using AtariGo.Server.Application.Games;
 using AtariGo.Server.Application.Rooms;
 using AtariGo.Server.Application.Sessions;
 using AtariGo.Server.Configuration;
+using AtariGo.Server.Services.Rooms;
 
 namespace AtariGo.Server.Services.Games;
 
@@ -47,7 +48,7 @@ public sealed class GameLifecycleGrpcService : GameLifecycle.GameLifecycleBase
                 identity.UserId);
             RoomOperationResult result = await _gameLifecycle.StartGameAsync(
                 command, context.CancellationToken);
-            RoomSnapshot room = RoomsGrpcService.MapRoom(RoomsGrpcService.RequireRoom(result));
+            RoomSnapshot room = RoomGrpcMapping.MapRoom(result);
             var response = new StartGameResponse
             {
                 GameId = room.GameId,

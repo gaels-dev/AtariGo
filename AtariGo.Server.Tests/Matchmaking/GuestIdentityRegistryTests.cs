@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 using AtariGo.Server.Application.Matchmaking;
 using AtariGo.Server.Application.Games;
+using AtariGo.Server.Application.Games.Sessions;
 using AtariGo.Server.Tests.Games;
 using AtariGo.Server.Tests.RoomInvitations;
 using AtariGo.Server.Security;

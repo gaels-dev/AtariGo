@@ -1,7 +1,7 @@
 using System.Threading.Channels;
 
 
-namespace AtariGo.Server.Application.Games;
+namespace AtariGo.Server.Application.Games.Sessions;
 
 internal sealed class GameSessionState
 {

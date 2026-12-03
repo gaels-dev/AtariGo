@@ -3,8 +3,10 @@ using Grpc.Core;
 using AtariGo.Contracts;
 using AtariGo.GameLogic.Models;
 using AtariGo.Server.Application.Games;
-using DomainChatRejectionReason = AtariGo.Server.Application.Games.ChatMessageRejectionReason;
-using DomainSnapshot = AtariGo.Server.Application.Games.GameSessionSnapshot;
+using AtariGo.Server.Application.Games.Sessions;
+using DomainChatRejectionReason =
+    AtariGo.Server.Application.Games.Sessions.ChatMessageRejectionReason;
+using DomainSnapshot = AtariGo.Server.Application.Games.Sessions.GameSessionSnapshot;
 using ProtoChatRejectionReason = AtariGo.Contracts.ChatMessageRejectionReason;
 using ProtoSnapshot = AtariGo.Contracts.GameSessionSnapshot;
 

@@ -1,5 +1,5 @@
 
-namespace AtariGo.Server.Application.Games;
+namespace AtariGo.Server.Application.Games.Sessions;
 
 public sealed record GameSessionSnapshot
 {

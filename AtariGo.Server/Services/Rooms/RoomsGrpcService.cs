@@ -6,9 +6,9 @@ using AtariGo.Server.Application.Rooms;
 using AtariGo.Server.Application.Sessions;
 using AtariGo.Server.Configuration;
 
-namespace AtariGo.Server.Services;
+namespace AtariGo.Server.Services.Rooms;
 
-public sealed class RoomsGrpcService : Rooms.RoomsBase
+public sealed class RoomsGrpcService : AtariGo.Contracts.Rooms.RoomsBase
 {
     private readonly IRoomsService _roomsService;
     private readonly ISessionService _sessionService;
@@ -30,52 +30,6 @@ public sealed class RoomsGrpcService : Rooms.RoomsBase
         _sanctions = sanctions;
         ArgumentNullException.ThrowIfNull(logger);
         _logger = logger;
-    }
-
-    internal static PrivateRoom RequireRoom(RoomOperationResult result)
-    {
-        if (result.Status != RoomOperationStatus.Success)
-        {
-            throw CreateRoomFailure(result.Status);
-        }
-
-        return result.Room ?? throw new InvalidOperationException("Room result is missing.");
-    }
-
-    internal static RoomSnapshot MapRoom(PrivateRoom room)
-    {
-        var snapshot = new RoomSnapshot
-        {
-            RoomId = room.RoomId,
-            InvitationCode = room.InvitationCode,
-            Configuration = new RoomConfiguration
-            {
-                CaptureGoal = room.Configuration.CaptureGoal,
-                GameTimeSeconds = room.Configuration.GameTimeSeconds,
-                TurnTimeSeconds = room.Configuration.TurnTimeSeconds
-            },
-            Version = room.Version,
-            State = RoomState.Waiting
-        };
-
-        if (room.IsClosed)
-        {
-            snapshot.State = RoomState.Closed;
-        }
-
-        if (room.GameId is long gameId)
-        {
-            snapshot.GameId = gameId;
-            snapshot.State = RoomState.Started;
-        }
-
-        snapshot.Participants.Add(MapParticipant(room.Host, isHost: true));
-        if (room.Opponent is not null)
-        {
-            snapshot.Participants.Add(MapParticipant(room.Opponent, isHost: false));
-        }
-
-        return snapshot;
     }
 
     private async Task<LobbyParticipant> GetParticipantAsync(ServerCallContext context)
@@ -126,52 +80,6 @@ public sealed class RoomsGrpcService : Rooms.RoomsBase
         }
     }
 
-    private static RpcException CreateRoomFailure(RoomOperationStatus status)
-    {
-        return status switch
-        {
-            RoomOperationStatus.InvalidConfiguration => new RpcException(new Status(
-                StatusCode.InvalidArgument, "Invalid room configuration.")),
-            RoomOperationStatus.AlreadyHosting => new RpcException(new Status(
-                StatusCode.FailedPrecondition, "Close the existing room first.")),
-            RoomOperationStatus.NotFound => new RpcException(new Status(
-                StatusCode.NotFound, "Room not found.")),
-            RoomOperationStatus.VersionMismatch => new RpcException(new Status(
-                StatusCode.Aborted, "The room version has changed.")),
-            RoomOperationStatus.Full => new RpcException(new Status(
-                StatusCode.ResourceExhausted, "The room is full.")),
-            _ => CreateRoomStateFailure(status)
-        };
-    }
-
-    private static RpcException CreateRoomStateFailure(RoomOperationStatus status)
-    {
-        return status switch
-        {
-            RoomOperationStatus.HostRequired => new RpcException(new Status(
-                StatusCode.PermissionDenied, "Only the host can update the configuration.")),
-            RoomOperationStatus.NotMember => new RpcException(new Status(
-                StatusCode.PermissionDenied, "Room membership is required.")),
-            RoomOperationStatus.CannotStart => new RpcException(new Status(
-                StatusCode.FailedPrecondition, "Two participants are required.")),
-            RoomOperationStatus.AccountRestricted =>
-                AccountSanctionGrpcErrors.CreateParticipantSuspended(),
-            RoomOperationStatus.StartInProgress => new RpcException(new Status(
-                StatusCode.FailedPrecondition, "The room is starting or has started.")),
-            _ => new RpcException(new Status(StatusCode.Internal, "Room operation failed."))
-        };
-    }
-
-    private static RoomParticipant MapParticipant(LobbyParticipant participant, bool isHost)
-    {
-        return new RoomParticipant
-        {
-            UserId = participant.UserId,
-            UserName = participant.UserName,
-            IsHost = isHost
-        };
-    }
-
     public override async Task<CreatePrivateRoomResponse> CreatePrivateRoom(
         CreatePrivateRoomRequest request,
         ServerCallContext context)
@@ -188,9 +96,10 @@ public sealed class RoomsGrpcService : Rooms.RoomsBase
             request.Configuration.CaptureGoal,
             request.Configuration.GameTimeSeconds,
             request.Configuration.TurnTimeSeconds);
+        RoomOperationResult result = _roomsService.CreatePrivateRoom(host, configuration);
         return new CreatePrivateRoomResponse
         {
-            Room = MapRoom(RequireRoom(_roomsService.CreatePrivateRoom(host, configuration)))
+            Room = RoomGrpcMapping.MapRoom(result)
         };
     }
 
@@ -201,11 +110,12 @@ public sealed class RoomsGrpcService : Rooms.RoomsBase
         LobbyParticipant participant = await GetParticipantAsync(context);
         await EnsureGameAccessAsync(participant.UserId, context.CancellationToken);
         var locator = new RoomLocator(request.RoomId, request.InvitationCode);
-        PrivateRoom room = RequireRoom(_roomsService.JoinRoom(participant, locator));
+        RoomOperationResult result = _roomsService.JoinRoom(participant, locator);
+        PrivateRoom room = RoomGrpcMapping.RequireRoom(result);
         return new JoinRoomResponse
         {
-            Room = MapRoom(room),
-            AssignedParticipant = MapParticipant(
+            Room = RoomGrpcMapping.MapRoom(room),
+            AssignedParticipant = RoomGrpcMapping.MapParticipant(
                 participant, room.Host.UserId == participant.UserId)
         };
     }
@@ -215,10 +125,10 @@ public sealed class RoomsGrpcService : Rooms.RoomsBase
         ServerCallContext context)
     {
         LobbyParticipant participant = await GetParticipantAsync(context);
+        RoomOperationResult result = _roomsService.LeaveRoom(participant.UserId, request.RoomId);
         return new LeaveRoomResponse
         {
-            UpdatedRoom = MapRoom(RequireRoom(
-                _roomsService.LeaveRoom(participant.UserId, request.RoomId)))
+            UpdatedRoom = RoomGrpcMapping.MapRoom(result)
         };
     }
 
@@ -233,9 +143,10 @@ public sealed class RoomsGrpcService : Rooms.RoomsBase
         await foreach (RoomOperationResult result in _roomsService.WatchRoomAsync(
             observation, context.CancellationToken))
         {
-            PrivateRoom room = RequireRoom(result);
+            PrivateRoom room = RoomGrpcMapping.RequireRoom(result);
             await GetParticipantAsync(context);
-            await responseStream.WriteAsync(MapRoom(room), context.CancellationToken);
+            await responseStream.WriteAsync(
+                RoomGrpcMapping.MapRoom(room), context.CancellationToken);
         }
     }
 
@@ -261,6 +172,6 @@ public sealed class RoomsGrpcService : Rooms.RoomsBase
         _logger.LogInformation(
             "Room configuration request for room {RoomId} by user {UserId}: {Status}.",
             request.RoomId, participant.UserId, result.Status);
-        return new UpdateRoomConfigurationResponse { Room = MapRoom(RequireRoom(result)) };
+        return new UpdateRoomConfigurationResponse { Room = RoomGrpcMapping.MapRoom(result) };
     }
 }

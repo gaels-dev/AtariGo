@@ -18,6 +18,8 @@ using AtariGo.Server.Application.Friends;
 using AtariGo.Server.Application.Friendships;
 using AtariGo.Server.Application.GameHistory;
 using AtariGo.Server.Application.Games;
+using AtariGo.Server.Application.Games.Persistence;
+using AtariGo.Server.Application.Games.Sessions;
 using AtariGo.Server.Application.Leaderboard;
 using AtariGo.Server.Application.Matchmaking;
 using AtariGo.Server.Application.PasswordRecovery;
@@ -33,6 +35,7 @@ using AtariGo.Server.Data.Entities;
 using AtariGo.Server.Security;
 using AtariGo.Server.Services;
 using AtariGo.Server.Services.Games;
+using AtariGo.Server.Services.Rooms;
 
 const int ConfigurationFailureExitCode = 1;
 const int ConnectionProbeDelaySeconds = 10;

@@ -1,4 +1,4 @@
-namespace AtariGo.Server.Application.Games;
+namespace AtariGo.Server.Application.Games.Sessions;
 
 public enum ChatMessageSubmissionResult
 {

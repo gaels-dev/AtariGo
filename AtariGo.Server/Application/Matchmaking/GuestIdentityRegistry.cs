@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 
 using AtariGo.Contracts.Validation;
-using AtariGo.Server.Application.Games;
+using AtariGo.Server.Application.Games.Sessions;
 
 namespace AtariGo.Server.Application.Matchmaking;
 

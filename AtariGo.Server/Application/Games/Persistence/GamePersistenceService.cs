@@ -1,10 +1,11 @@
 using Microsoft.EntityFrameworkCore;
 
 using AtariGo.GameLogic.Models;
+using AtariGo.Server.Application.Games.Sessions;
 using AtariGo.Server.Data;
 using AtariGo.Server.Data.Entities;
 
-namespace AtariGo.Server.Application.Games;
+namespace AtariGo.Server.Application.Games.Persistence;
 
 public sealed class GamePersistenceService
 {

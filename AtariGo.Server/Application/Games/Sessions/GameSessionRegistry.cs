@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 
 using AtariGo.Server.Concurrency;
 
-namespace AtariGo.Server.Application.Games;
+namespace AtariGo.Server.Application.Games.Sessions;
 
 public sealed partial class GameSessionRegistry : IGameSessionRegistry
 {

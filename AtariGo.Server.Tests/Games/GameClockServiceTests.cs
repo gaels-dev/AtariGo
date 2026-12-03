@@ -8,6 +8,8 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 using AtariGo.Server.Application.Games;
+using AtariGo.Server.Application.Games.Persistence;
+using AtariGo.Server.Application.Games.Sessions;
 using AtariGo.Server.Data;
 using AtariGo.Server.Data.Entities;
 using AtariGo.Server.Tests.RoomInvitations;

@@ -1,6 +1,6 @@
 using AtariGo.GameLogic.Models;
 using AtariGo.GameLogic.Rules;
-using AtariGo.Server.Application.Games;
+using AtariGo.Server.Application.Games.Persistence;
 using AtariGo.Server.Data.Entities;
 
 namespace AtariGo.Server.Tests.Games;

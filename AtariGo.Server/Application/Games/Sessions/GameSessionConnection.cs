@@ -1,6 +1,6 @@
 using System.Threading.Channels;
 
-namespace AtariGo.Server.Application.Games;
+namespace AtariGo.Server.Application.Games.Sessions;
 
 public sealed class GameSessionConnection : IDisposable
 {
