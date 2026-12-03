@@ -8,9 +8,9 @@ using AtariGo.Server.Application.Reports;
 using AtariGo.Server.Application.Sessions;
 using AtariGo.Server.Configuration;
 
-namespace AtariGo.Server.Services;
+namespace AtariGo.Server.Services.Matchmaking;
 
-public sealed class MatchmakingGrpcService : Matchmaking.MatchmakingBase
+public sealed class MatchmakingGrpcService : AtariGo.Contracts.Matchmaking.MatchmakingBase
 {
     private readonly PublicMatchmakingService _matchmaking;
     private readonly IGuestIdentityRegistry _guestIdentityRegistry;

@@ -8,7 +8,7 @@ using AtariGo.Server.Application.Sessions;
 using AtariGo.Server.Application.Social;
 using AtariGo.Server.Configuration;
 
-namespace AtariGo.Server.Services;
+namespace AtariGo.Server.Services.Sessions;
 
 public sealed class SessionGrpcService : Session.SessionBase
 {
@@ -94,7 +94,8 @@ public sealed class SessionGrpcService : Session.SessionBase
 
     private async Task SendPresenceSnapshotAsync(
         SessionConnectionInfo connectionInfo,
-        IServerStreamWriter<SessionServerEvent> responseStream)
+        IServerStreamWriter<SessionServerEvent> responseStream,
+        CancellationToken cancellationToken)
     {
         IReadOnlyList<FriendPresenceEntry> friends =
             _connectionRegistry.CreatePresenceSnapshot(connectionInfo);
@@ -107,7 +108,7 @@ public sealed class SessionGrpcService : Session.SessionBase
         await responseStream.WriteAsync(new SessionServerEvent
         {
             FriendPresenceSnapshot = snapshot
-        });
+        }, cancellationToken);
     }
 
     private async Task RunDuplexStreamAsync(
@@ -227,6 +228,16 @@ public sealed class SessionGrpcService : Session.SessionBase
         };
     }
 
+    private RpcException TranslateDatabaseFailure(Exception exception, string operation)
+    {
+        DatabaseConnectionSettings.ReportOperationFailure(exception, _logger, operation);
+        return new RpcException(new Status(StatusCode.Unavailable,
+            DatabaseConnectionSettings.OperationFailureMessage), new Metadata
+            {
+                { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.ServerUnavailable }
+            });
+    }
+
     public override async Task Connect(
         IAsyncStreamReader<SessionClientEvent> requestStream,
         IServerStreamWriter<SessionServerEvent> responseStream,
@@ -243,7 +254,8 @@ public sealed class SessionGrpcService : Session.SessionBase
             {
                 await SendPresenceSnapshotAsync(
                     connection.ConnectionInfo,
-                    responseStream);
+                    responseStream,
+                    context.CancellationToken);
                 await RunDuplexStreamAsync(
                     new SessionDuplexStreams(requestStream, responseStream),
                     connection,
@@ -275,12 +287,7 @@ public sealed class SessionGrpcService : Session.SessionBase
         catch (Exception exception)
             when (DatabaseConnectionSettings.IsOperationFailure(exception))
         {
-            DatabaseConnectionSettings.ReportOperationFailure(exception, _logger, context.Method);
-            throw new RpcException(new Status(StatusCode.Unavailable,
-                DatabaseConnectionSettings.OperationFailureMessage), new Metadata
-                {
-                    { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.ServerUnavailable }
-                });
+            throw TranslateDatabaseFailure(exception, context.Method);
         }
     }
 
@@ -298,12 +305,7 @@ public sealed class SessionGrpcService : Session.SessionBase
         catch (Exception exception)
             when (DatabaseConnectionSettings.IsOperationFailure(exception))
         {
-            DatabaseConnectionSettings.ReportOperationFailure(exception, _logger, context.Method);
-            throw new RpcException(new Status(StatusCode.Unavailable,
-                DatabaseConnectionSettings.OperationFailureMessage), new Metadata
-                {
-                    { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.ServerUnavailable }
-                });
+            throw TranslateDatabaseFailure(exception, context.Method);
         }
     }
 }

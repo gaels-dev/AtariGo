@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Reflection;
 using System.Text.RegularExpressions;
 
 using Microsoft.Data.SqlClient;
@@ -18,6 +19,9 @@ namespace AtariGo.Server.Configuration
         public const string OperationFailureMessage =
             "The server cannot complete this operation. Try again later.";
         private const string TableContextKey = "AtariGo.DatabaseTable";
+        private const string UnidentifiedObjectName = "not identified";
+        private const int ProbeRowLimit = 0;
+        private const int ObjectNameMatchTimeoutMilliseconds = 100;
         private const int LoginRejectedError = 18456;
         private const int DatabaseOpenError = 4060;
         private const int SqlTimeoutError = -2;
@@ -39,6 +43,11 @@ namespace AtariGo.Server.Configuration
         private const int DuplicateKeyError = 2601;
         private const int UniqueConstraintError = 2627;
         private const int OutputWithTriggerError = 334;
+
+        private static readonly PropertyInfo[] tableSets = typeof(AtariGoDbContext).GetProperties()
+            .Where(property => property.PropertyType.IsGenericType
+                && property.PropertyType.GetGenericTypeDefinition() == typeof(DbSet<>))
+            .ToArray();
 
         public static async Task<string?> CheckDatabaseAsync(
             AtariGoDbContext context, CancellationToken cancellationToken, ILogger? logger = null)
@@ -88,7 +97,7 @@ namespace AtariGo.Server.Configuration
                 + "procedure: {SqlProcedure}; line: {SqlLine}; server: {SqlServer}. "
                 + "Details: {Details} Error type: {ErrorType}; inner type: {InnerType}. "
                 + "Stack trace: {StackTrace}", stage, cause,
-                exception.Data[TableContextKey] ?? "not identified", sql?.Number, sql?.State,
+                exception.Data[TableContextKey] ?? UnidentifiedObjectName, sql?.Number, sql?.State,
                 sql?.Class, sql?.Procedure, sql?.LineNumber, sql?.Server, details,
                 exception.GetType().Name, exception.InnerException?.GetType().Name,
                 exception.StackTrace);
@@ -197,10 +206,19 @@ namespace AtariGo.Server.Configuration
             if (exception?.Number is not (MissingTableError or MissingColumnError
                 or PermissionDeniedError or ColumnPermissionDeniedError))
             {
-                return "not identified";
+                return UnidentifiedObjectName;
             }
-            Match name = Regex.Match(exception.Message, @"'([A-Za-z_][A-Za-z0-9_.]{0,255})'");
-            return name.Success ? name.Groups[1].Value : "not identified";
+            try
+            {
+                Match name = Regex.Match(exception.Message, @"'([A-Za-z_][A-Za-z0-9_.]{0,255})'",
+                    RegexOptions.None,
+                    TimeSpan.FromMilliseconds(ObjectNameMatchTimeoutMilliseconds));
+                return name.Success ? name.Groups[1].Value : UnidentifiedObjectName;
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                return UnidentifiedObjectName;
+            }
         }
 
         private static DbException? FindDatabaseException(Exception exception)
@@ -251,26 +269,25 @@ namespace AtariGo.Server.Configuration
         private static async Task CheckTablesAsync(SqlConnection connection,
             AtariGoDbContext context, CancellationToken cancellationToken)
         {
-            using var identifiers = new SqlCommandBuilder();
-            foreach (ITable table in context.Model.GetRelationalModel().Tables)
+            DbContextOptions<AtariGoDbContext> options =
+                new DbContextOptionsBuilder<AtariGoDbContext>()
+                    .UseModel(context.Model)
+                    .UseSqlServer(connection, sql => sql.CommandTimeout(ProbeTimeoutSeconds))
+                    .Options;
+            await using var probeContext = new AtariGoDbContext(options);
+            foreach (PropertyInfo tableSet in tableSets)
             {
-                string columns = string.Join(", ", table.Columns.Select(
-                    column => identifiers.QuoteIdentifier(column.Name)));
-                string name = identifiers.QuoteIdentifier(table.Schema ?? "dbo") + "."
-                    + identifiers.QuoteIdentifier(table.Name);
-                await using var command = new SqlCommand(
-                    $"SELECT TOP (0) {columns} FROM {name}", connection)
-                {
-                    CommandTimeout = ProbeTimeoutSeconds
-                };
+                var query = (IQueryable<object>)tableSet.GetValue(probeContext)!;
                 try
                 {
-                    await using SqlDataReader reader = await command.ExecuteReaderAsync(
-                        cancellationToken);
+                    await query.AsNoTracking().Take(ProbeRowLimit).LoadAsync(cancellationToken);
                 }
                 catch (SqlException exception)
                 {
-                    exception.Data[TableContextKey] = name;
+                    IEntityType? entity = probeContext.Model.FindEntityType(query.ElementType);
+                    string schema = entity?.GetSchema() ?? "dbo";
+                    string table = entity?.GetTableName() ?? tableSet.Name;
+                    exception.Data[TableContextKey] = $"{schema}.{table}";
                     throw;
                 }
             }

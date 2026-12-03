@@ -1,6 +1,6 @@
 using AtariGo.GameLogic.Models;
 
-namespace AtariGo.Server.Application.Games;
+namespace AtariGo.Server.Application.Games.Transitions;
 
 public static class GameClock
 {

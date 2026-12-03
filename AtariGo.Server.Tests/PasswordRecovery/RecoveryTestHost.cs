@@ -22,6 +22,7 @@ using AtariGo.Server.Data;
 using AtariGo.Server.Data.Entities;
 using AtariGo.Server.Security;
 using AtariGo.Server.Services;
+using AtariGo.Server.Services.Sessions;
 using AtariGo.Server.Tests.Games;
 using AtariGo.Server.Tests.RoomInvitations;
 

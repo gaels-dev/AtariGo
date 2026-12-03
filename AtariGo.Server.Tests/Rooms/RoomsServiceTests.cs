@@ -174,6 +174,39 @@ public sealed class RoomsServiceTests
     }
 
     [TestMethod]
+    public void ReserveStart_SavedGameRetry_ProtectsCurrentReservation()
+    {
+        // Arrange
+        using var connections = new SessionConnectionRegistry();
+        var service = new RoomsService(TimeProvider.System, connections,
+            NullLogger<RoomsService>.Instance);
+        PrivateRoom room = CreateRoomWithOpponent(service);
+        var request = new RoomStartRequest(room.RoomId, room.Version, room.Host.UserId);
+        RoomStartReservation original = service.ReserveStart(request).Reservation!;
+        service.RecordSavedStart(original, SavedGameId);
+
+        // Act
+        RoomStartReservationResult active = service.ReserveStart(request);
+        service.CancelStart(original);
+        RoomStartReservation retry = service.ReserveStart(request).Reservation!;
+        service.CancelStart(original);
+        RoomStartReservationResult competing = service.ReserveStart(request);
+        RoomOperationResult stale = service.CompleteStart(original, SavedGameId);
+        RoomOperationResult wrongGame = service.CompleteStart(retry, SavedGameId + 1);
+        RoomOperationResult confirmed = service.CompleteStart(retry, SavedGameId);
+
+        // Assert
+        Assert.AreEqual(RoomOperationStatus.StartInProgress, active.Status);
+        Assert.AreEqual(SavedGameId, retry.SavedGameId);
+        Assert.AreNotEqual(original.ReservationId, retry.ReservationId);
+        Assert.AreEqual(RoomOperationStatus.StartInProgress, competing.Status);
+        Assert.AreEqual(RoomOperationStatus.StartInProgress, stale.Status);
+        Assert.AreEqual(RoomOperationStatus.StartInProgress, wrongGame.Status);
+        Assert.AreEqual(RoomOperationStatus.Success, confirmed.Status);
+        Assert.AreEqual(SavedGameId, confirmed.Room?.GameId);
+    }
+
+    [TestMethod]
     public async Task UpdateRoomConfiguration_Host_UpdatesBothObserversAndStartConfigurationAsync()
     {
         // Arrange

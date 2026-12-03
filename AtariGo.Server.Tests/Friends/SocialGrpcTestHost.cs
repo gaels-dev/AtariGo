@@ -16,6 +16,7 @@ using AtariGo.Server.Application.Sessions;
 using AtariGo.Server.Application.Social;
 using AtariGo.Server.Services;
 using AtariGo.Server.Services.Rooms;
+using AtariGo.Server.Services.Sessions;
 using AtariGo.Server.Tests.Reports;
 
 namespace AtariGo.Server.Tests.Friends;

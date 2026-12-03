@@ -32,7 +32,10 @@ public interface IRoomsService
 
     RoomStartReservationResult ReserveStart(RoomStartRequest startRequest);
 
-    RoomOperationResult CompleteStart(RoomStartReservation reservation, long gameId);
+    void RecordSavedStart(RoomStartReservation reservation, long gameId);
+
+    RoomOperationResult CompleteStart(RoomStartReservation reservation, long gameId,
+        Action? initializeGame = null);
 
     void CancelStart(RoomStartReservation reservation);
 

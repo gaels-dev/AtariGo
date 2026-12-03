@@ -1,19 +1,21 @@
 using AtariGo.GameLogic.Models;
 
-namespace AtariGo.Server.Application.Games;
+namespace AtariGo.Server.Application.Games.Transitions;
 
 public static class GameTurnConfirmationRules
 {
-    public static GameRuntimeState Begin(GameRuntimeState state, long version,
-        DateTime now, int turnSeconds)
+    public static GameRuntimeState Begin(GameRuntimeState state,
+        GameTurnConfirmationContext confirmation)
     {
         ArgumentNullException.ThrowIfNull(state);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(turnSeconds);
-        DateTime deadline = now.AddSeconds(GameRuntimeState.TurnConfirmationSeconds);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(confirmation.TurnTimeSeconds);
+        DateTime deadline = confirmation.NowUtc.AddSeconds(
+            GameRuntimeState.TurnConfirmationSeconds);
+        TimeSpan turnDuration = TimeSpan.FromSeconds(confirmation.TurnTimeSeconds);
         return state with
         {
-            PausedTurnRemainingMilliseconds = checked(turnSeconds * 1000L),
-            PendingTurnVersion = version,
+            PausedTurnRemainingMilliseconds = (long)turnDuration.TotalMilliseconds,
+            PendingTurnVersion = confirmation.Version,
             TurnConfirmationDeadlineUtc = deadline,
             DeadlineUtc = deadline
         };
@@ -32,14 +34,15 @@ public static class GameTurnConfirmationRules
     }
 
     public static GameRuntimeState Acknowledge(GameRuntimeState state, StoneColor color,
-        long version, DateTime now, int turnSeconds)
+        GameTurnConfirmationContext confirmation)
     {
         ArgumentNullException.ThrowIfNull(state);
         if (state.Status != GameRuntimeState.Playing
-            || state.PendingTurnVersion != version || state.Board.CurrentTurn != color)
+            || state.PendingTurnVersion != confirmation.Version || state.Board.CurrentTurn != color)
         {
             return state;
         }
+        DateTime now = confirmation.NowUtc;
         GameRuntimeState current = Expire(state, now);
         current = GameConnectionRules.Reconnect(current, color, now);
         DateTime? ownDeadline = color == StoneColor.Black
@@ -56,7 +59,7 @@ public static class GameTurnConfirmationRules
             TurnConfirmationDeadlineUtc = null,
             PausedTurnRemainingMilliseconds = otherDeadline.HasValue
                 ? current.PausedTurnRemainingMilliseconds : null,
-            DeadlineUtc = otherDeadline ?? now.AddSeconds(turnSeconds)
+            DeadlineUtc = otherDeadline ?? now.AddSeconds(confirmation.TurnTimeSeconds)
         };
     }
 }

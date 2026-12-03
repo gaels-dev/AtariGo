@@ -18,12 +18,17 @@ internal sealed class RoomEntry
         get; set;
     }
 
+    public long? SavedStartGameId
+    {
+        get; set;
+    }
+
     public Guid? CompletedStartReservationId
     {
         get; set;
     }
 
-    public bool IsStarting => StartReservationId is not null;
+    public bool IsStarting => StartReservationId is not null || SavedStartGameId is not null;
 
     public DateTimeOffset ExpiresAt
     {

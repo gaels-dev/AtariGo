@@ -1,4 +1,4 @@
-namespace AtariGo.Server.Application.Games;
+namespace AtariGo.Server.Application.Games.Transitions;
 
 public static class GameStateTransitions
 {

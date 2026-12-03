@@ -1,6 +1,7 @@
 using AtariGo.GameLogic.Models;
 using AtariGo.Server.Application.Games.Persistence;
 using AtariGo.Server.Application.Games.Sessions;
+using AtariGo.Server.Application.Games.Transitions;
 using AtariGo.Server.Data;
 using AtariGo.Server.Data.Entities;
 
@@ -69,7 +70,8 @@ public sealed class GameCommandService
         }
         if (next.Status == GameRuntimeState.Playing && turnChanged)
         {
-            next = GameTurnConfirmationRules.Begin(next, game.StateVersion + 1, now, seconds);
+            next = GameTurnConfirmationRules.Begin(next,
+                new GameTurnConfirmationContext(game.StateVersion + 1, now, seconds));
         }
         if (next != runtime)
         {
@@ -124,7 +126,7 @@ public sealed class GameCommandService
         DateTime now = _timeProvider.GetUtcNow().UtcDateTime;
         int seconds = operation.Game.GameConfiguration.TurnTimeSeconds;
         GameRuntimeState next = GameTurnConfirmationRules.Acknowledge(
-            operation.Progress, color, version, now, seconds);
+            operation.Progress, color, new GameTurnConfirmationContext(version, now, seconds));
         if (next != operation.Progress)
         {
             await _store.SaveAsync(operation.Game, next, CancellationToken.None);
@@ -273,8 +275,8 @@ public sealed class GameCommandService
             && context.Runtime.Status == GameRuntimeState.Playing)
         {
             context.Runtime = GameTurnConfirmationRules.Begin(context.Runtime,
-                operation.Version + 1, context.Now,
-                operation.Game.GameConfiguration.TurnTimeSeconds);
+                new GameTurnConfirmationContext(operation.Version + 1, context.Now,
+                    operation.Game.GameConfiguration.TurnTimeSeconds));
         }
         bool stateChanged = context.Runtime != operation.Progress;
         long nextVersion = operation.Version;

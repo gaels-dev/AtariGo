@@ -1,5 +1,6 @@
 using AtariGo.GameLogic.Models;
 using AtariGo.Server.Application.Games;
+using AtariGo.Server.Application.Games.Transitions;
 
 namespace AtariGo.Server.Tests.Games;
 
@@ -28,6 +29,40 @@ public sealed class GameConnectionRulesTests
         Assert.IsNull(restored.PausedTurnRemainingMilliseconds);
         Assert.AreEqual(returnedAt.AddSeconds(12), restored.DeadlineUtc);
         Assert.AreEqual(30000, restored.BlackGraceRemainingMilliseconds);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void Reconnect_OpponentStillDisconnected_PreservesPauseAndSchedulesEarliestDeadline(
+        bool confirmationPending)
+    {
+        // Arrange
+        const long PendingVersion = 1;
+        GameRuntimeState playing = CreatePlaying() with
+        {
+            PendingTurnVersion = confirmationPending ? PendingVersion : null
+        };
+        GameRuntimeState whiteLeft = GameConnectionRules.Disconnect(
+            playing, StoneColor.White, start);
+        GameRuntimeState bothLeft = GameConnectionRules.Disconnect(
+            whiteLeft, StoneColor.Black, start.AddSeconds(5));
+        DateTime returnedAt = start.AddSeconds(28);
+        DateTime? expectedConfirmation = confirmationPending
+            ? returnedAt.AddSeconds(GameRuntimeState.TurnConfirmationSeconds) : null;
+
+        // Act
+        GameRuntimeState restored = GameConnectionRules.Reconnect(
+            bothLeft, StoneColor.Black, returnedAt);
+
+        // Assert
+        Assert.IsNull(restored.BlackReconnectDeadlineUtc);
+        Assert.AreEqual(whiteLeft.WhiteReconnectDeadlineUtc, restored.WhiteReconnectDeadlineUtc);
+        Assert.AreEqual(whiteLeft.WhiteReconnectDeadlineUtc, restored.DeadlineUtc);
+        Assert.AreEqual(bothLeft.PausedTurnRemainingMilliseconds,
+            restored.PausedTurnRemainingMilliseconds);
+        Assert.AreEqual(playing.PendingTurnVersion, restored.PendingTurnVersion);
+        Assert.AreEqual(expectedConfirmation, restored.TurnConfirmationDeadlineUtc);
     }
 
     [TestMethod]

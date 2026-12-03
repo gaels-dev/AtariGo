@@ -1,6 +1,7 @@
 using AtariGo.GameLogic.Actions;
 using AtariGo.GameLogic.Models;
 using AtariGo.GameLogic.Rules;
+using AtariGo.Server.Application.Games.Transitions;
 
 namespace AtariGo.Server.Application.Games;
 

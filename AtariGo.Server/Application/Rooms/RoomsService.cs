@@ -354,14 +354,34 @@ public sealed class RoomsService : IRoomsService
 
             Guid reservationId = Guid.NewGuid();
             entry.StartReservationId = reservationId;
-            var reservation = new RoomStartReservation(reservationId, snapshot);
+            var reservation = new RoomStartReservation(reservationId, snapshot,
+                entry.SavedStartGameId);
             return new RoomStartReservationResult(status, snapshot, reservation);
+        }
+    }
+
+    public void RecordSavedStart(RoomStartReservation reservation, long gameId)
+    {
+        ArgumentNullException.ThrowIfNull(reservation);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(gameId);
+        lock (_roomLock)
+        {
+            if (!_rooms.TryGetValue(reservation.Room.RoomId, out RoomEntry? entry)
+                || !IsCurrentStart(entry, reservation)
+                || (entry.SavedStartGameId is long savedGameId && savedGameId != gameId))
+            {
+                throw new InvalidOperationException(
+                    "The saved game does not match the reservation.");
+            }
+
+            entry.SavedStartGameId = gameId;
         }
     }
 
     public RoomOperationResult CompleteStart(
         RoomStartReservation reservation,
-        long gameId)
+        long gameId,
+        Action? initializeGame = null)
     {
         ArgumentNullException.ThrowIfNull(reservation);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(gameId);
@@ -379,8 +399,8 @@ public sealed class RoomsService : IRoomsService
                 return new RoomOperationResult(RoomOperationStatus.Success, currentRoom);
             }
 
-            if (entry.StartReservationId != reservation.ReservationId
-                || currentRoom != reservation.Room)
+            if (!IsCurrentStart(entry, reservation)
+                || (entry.SavedStartGameId is long savedGameId && savedGameId != gameId))
             {
                 return new RoomOperationResult(RoomOperationStatus.StartInProgress, currentRoom);
             }
@@ -391,8 +411,10 @@ public sealed class RoomsService : IRoomsService
                 Version = currentRoom.Version + 1
             };
             _invitations.Invalidate(currentRoom.RoomId);
+            initializeGame?.Invoke();
             entry.CompletedStartReservationId = reservation.ReservationId;
             entry.StartReservationId = null;
+            entry.SavedStartGameId = null;
             entry.Publish(startedRoom);
             return new RoomOperationResult(RoomOperationStatus.Success, startedRoom);
         }
@@ -410,7 +432,7 @@ public sealed class RoomsService : IRoomsService
             }
 
             entry.StartReservationId = null;
-            if (entry.ExpiresAt <= _timeProvider.GetUtcNow())
+            if (entry.SavedStartGameId is null && entry.ExpiresAt <= _timeProvider.GetUtcNow())
             {
                 CloseRoom(entry);
             }
@@ -576,7 +598,7 @@ public sealed class RoomsService : IRoomsService
             return RoomOperationStatus.Success;
         }
 
-        if (entry.IsStarting)
+        if (entry.StartReservationId is not null)
         {
             return RoomOperationStatus.StartInProgress;
         }
@@ -592,6 +614,12 @@ public sealed class RoomsService : IRoomsService
         }
 
         return RoomOperationStatus.Success;
+    }
+
+    private static bool IsCurrentStart(RoomEntry entry, RoomStartReservation reservation)
+    {
+        return entry.StartReservationId == reservation.ReservationId
+            && entry.Snapshot == reservation.Room;
     }
 
     private static RoomOperationResult ReuseRoom(

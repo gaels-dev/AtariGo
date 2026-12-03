@@ -18,7 +18,7 @@ using AtariGo.Server.Application.RoomInvitations;
 using AtariGo.Server.Application.Rooms;
 using AtariGo.Server.Application.Sessions;
 using AtariGo.Server.Configuration;
-using AtariGo.Server.Services;
+using AtariGo.Server.Services.Matchmaking;
 using AtariGo.Server.Tests.Rooms;
 using AtariGo.Server.Tests.Reports;
 

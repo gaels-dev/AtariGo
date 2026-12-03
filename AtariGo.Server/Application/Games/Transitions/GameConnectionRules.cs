@@ -1,10 +1,11 @@
 using AtariGo.GameLogic.Models;
 
-namespace AtariGo.Server.Application.Games;
+namespace AtariGo.Server.Application.Games.Transitions;
 
 public static class GameConnectionRules
 {
-    public static GameRuntimeState Disconnect(GameRuntimeState state, StoneColor color, DateTime now)
+    public static GameRuntimeState Disconnect(GameRuntimeState state, StoneColor color,
+        DateTime now)
     {
         ArgumentNullException.ThrowIfNull(state);
         if (state.Status != GameRuntimeState.Playing || HasDeadline(state, color))
@@ -51,28 +52,7 @@ public static class GameConnectionRules
                 WhiteGraceRemainingMilliseconds =
                     GameRuntimeState.ReconnectionGraceMilliseconds
             };
-        if (updated.PendingTurnVersion.HasValue)
-        {
-            DateTime confirmationDeadline = now.AddSeconds(
-                GameRuntimeState.TurnConfirmationSeconds);
-            updated = updated with
-            {
-                TurnConfirmationDeadlineUtc = confirmationDeadline,
-                DeadlineUtc = confirmationDeadline
-            };
-        }
-        if (updated.BlackReconnectDeadlineUtc is null
-            && updated.WhiteReconnectDeadlineUtc is null
-            && updated.PausedTurnRemainingMilliseconds is long remaining
-            && !updated.PendingTurnVersion.HasValue)
-        {
-            updated = updated with
-            {
-                PausedTurnRemainingMilliseconds = null,
-                DeadlineUtc = now.AddMilliseconds(remaining)
-            };
-        }
-        return ScheduleGrace(updated);
+        return ScheduleGrace(RestoreTurnTiming(updated, now));
     }
 
     public static GameRuntimeState Resolve(GameRuntimeState state, DateTime now,
@@ -111,6 +91,31 @@ public static class GameConnectionRules
         ArgumentNullException.ThrowIfNull(state);
         return state.Status == GameRuntimeState.Playing
             && GetDeadline(state, color) is DateTime deadline && deadline <= now;
+    }
+
+    private static GameRuntimeState RestoreTurnTiming(GameRuntimeState state, DateTime now)
+    {
+        if (state.PendingTurnVersion.HasValue)
+        {
+            DateTime confirmationDeadline = now.AddSeconds(
+                GameRuntimeState.TurnConfirmationSeconds);
+            return state with
+            {
+                TurnConfirmationDeadlineUtc = confirmationDeadline,
+                DeadlineUtc = confirmationDeadline
+            };
+        }
+        if (state.BlackReconnectDeadlineUtc is null
+            && state.WhiteReconnectDeadlineUtc is null
+            && state.PausedTurnRemainingMilliseconds is long remaining)
+        {
+            return state with
+            {
+                PausedTurnRemainingMilliseconds = null,
+                DeadlineUtc = now.AddMilliseconds(remaining)
+            };
+        }
+        return state;
     }
 
     private static GameRuntimeState ExpireDeadlines(GameRuntimeState state, DateTime now)

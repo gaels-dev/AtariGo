@@ -58,6 +58,14 @@ public sealed class GameLifecycleGrpcService : GameLifecycle.GameLifecycleBase
             response.Players.AddRange(room.Participants);
             return response;
         }
+        catch (PrivateGameConfirmationException exception)
+        {
+            _logger.LogError(exception,
+                "Saved private game {GameId} could not be confirmed for room {RoomId}.",
+                exception.GameId, request.RoomId);
+            throw new RpcException(new Status(StatusCode.Unavailable,
+                "The game could not be started. Try again."));
+        }
         catch (Exception exception)
             when (DatabaseConnectionSettings.IsOperationFailure(exception))
         {

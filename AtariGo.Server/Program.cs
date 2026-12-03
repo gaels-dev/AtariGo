@@ -35,7 +35,9 @@ using AtariGo.Server.Data.Entities;
 using AtariGo.Server.Security;
 using AtariGo.Server.Services;
 using AtariGo.Server.Services.Games;
+using AtariGo.Server.Services.Matchmaking;
 using AtariGo.Server.Services.Rooms;
+using AtariGo.Server.Services.Sessions;
 
 const int ConfigurationFailureExitCode = 1;
 const int ConnectionProbeDelaySeconds = 10;
