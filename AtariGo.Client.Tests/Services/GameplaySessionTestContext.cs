@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 
 using AtariGo.Client.Models;
-using AtariGo.Client.Services;
+using AtariGo.Client.Services.Games;
 using AtariGo.Contracts;
 
 namespace AtariGo.Client.Tests.Services;

@@ -1,6 +1,6 @@
 using System.Globalization;
 
-using AtariGo.Client.Services;
+using AtariGo.Client.Services.Authentication;
 using AtariGo.Client.ViewModels.Dialogs;
 
 namespace AtariGo.Client.Tests.ViewModels;

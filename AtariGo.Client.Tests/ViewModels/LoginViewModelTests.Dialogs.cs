@@ -1,7 +1,8 @@
 using System.Reflection;
 
 using AtariGo.Client.Models;
-using AtariGo.Client.Services;
+using AtariGo.Client.Services.Authentication;
+using AtariGo.Client.Services.Navigation;
 using AtariGo.Client.Tests.Services;
 using AtariGo.Client.ViewModels;
 using AtariGo.Client.ViewModels.Dialogs;

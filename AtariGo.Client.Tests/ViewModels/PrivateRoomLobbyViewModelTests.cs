@@ -4,7 +4,8 @@ using System.Runtime.CompilerServices;
 using Grpc.Core;
 
 using AtariGo.Client.Models;
-using AtariGo.Client.Services;
+using AtariGo.Client.Services.Navigation;
+using AtariGo.Client.Services.Rooms;
 using AtariGo.Client.Tests.Services;
 using AtariGo.Client.ViewModels;
 using AtariGo.Contracts;

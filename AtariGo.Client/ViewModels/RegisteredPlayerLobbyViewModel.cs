@@ -9,6 +9,7 @@ using System.Windows.Input;
 using AtariGo.Client.Commands;
 using AtariGo.Client.Properties;
 using AtariGo.Client.Services;
+using AtariGo.Client.Services.Navigation;
 using AtariGo.Contracts;
 
 namespace AtariGo.Client.ViewModels
@@ -23,7 +24,9 @@ namespace AtariGo.Client.ViewModels
         private readonly Action<int>? _avatarLoaded;
         private readonly CancellationTokenSource _lifetimeCancellation =
             new CancellationTokenSource();
+        private readonly CancellationToken _lifetimeToken;
 
+        private Task? _initializationTask;
         private string _playerName;
         private int _playerWins;
         private int? _playerAvatarId;
@@ -40,6 +43,7 @@ namespace AtariGo.Client.ViewModels
             ArgumentNullException.ThrowIfNull(navigationService);
             ArgumentNullException.ThrowIfNull(leaderboardClient);
 
+            _lifetimeToken = _lifetimeCancellation.Token;
             _leaderboardClient = leaderboardClient;
             _profileClient = context?.ProfileClient;
             _avatarLoaded = context?.AvatarLoaded;
@@ -47,12 +51,8 @@ namespace AtariGo.Client.ViewModels
             _playerAvatarId = context?.InitialAvatarId;
             RoomInvitations = context?.RoomInvitations;
             Friends = context?.Friends ?? new ObservableCollection<FriendItemViewModel>();
-            FriendRemoval = new FriendRemovalViewModel(navigationService,
-                new FriendListNavigationContext
-                {
-                    SessionToken = context?.SessionToken,
-                    Friends = Friends
-                });
+            FriendRemoval = new FriendRemovalViewModel(navigationService, Friends,
+                context?.FriendshipsClient);
             FilteredFriends = CollectionViewSource.GetDefaultView(Friends);
             FilteredFriends.Filter = IsFriendVisible;
             Friends.CollectionChanged += HandleFriendsChanged;
@@ -62,12 +62,6 @@ namespace AtariGo.Client.ViewModels
 
             LeaderboardStatus = GetLocalizedMessage(
                 "Leaderboard_Msg_Loading");
-
-            _ = LoadLeaderboardAsync();
-            if (_profileClient is not null)
-            {
-                _ = LoadPlayerProfileAsync();
-            }
         }
 
         public ObservableCollection<LeaderboardEntry>
@@ -242,6 +236,17 @@ namespace AtariGo.Client.ViewModels
 
         public string GameHistoryLabel => GetLocalizedMessage("GameHistory_Lbl_Title");
 
+        public Task InitializeAsync()
+        {
+            if (_lifetimeToken.IsCancellationRequested)
+            {
+                return Task.CompletedTask;
+            }
+
+            return _initializationTask ??= Task.WhenAll(
+                LoadLeaderboardAsync(), LoadPlayerProfileAsync());
+        }
+
         public void Dispose()
         {
             FriendRemoval.Dispose();
@@ -250,7 +255,7 @@ namespace AtariGo.Client.ViewModels
             {
                 FilteredFriends.Filter = null;
             }
-            if (!_lifetimeCancellation.IsCancellationRequested)
+            if (!_lifetimeToken.IsCancellationRequested)
             {
                 _lifetimeCancellation.Cancel();
                 _lifetimeCancellation.Dispose();
@@ -319,7 +324,7 @@ namespace AtariGo.Client.ViewModels
 
         private async Task LoadLeaderboardAsync()
         {
-            if (IsLeaderboardLoading || _lifetimeCancellation.IsCancellationRequested)
+            if (IsLeaderboardLoading || _lifetimeToken.IsCancellationRequested)
             {
                 return;
             }
@@ -327,7 +332,7 @@ namespace AtariGo.Client.ViewModels
             IsLeaderboardLoading = true;
             LeaderboardStatus = GetLocalizedMessage(
                 "Leaderboard_Msg_Loading");
-            CancellationToken cancellationToken = _lifetimeCancellation.Token;
+            CancellationToken cancellationToken = _lifetimeToken;
 
             try
             {
@@ -344,36 +349,44 @@ namespace AtariGo.Client.ViewModels
             {
                 Trace.TraceInformation("Leaderboard refresh cancelled because its view was left.");
             }
-            catch (Exception exception) when (GrpcClientFailures.IsTransportFailure(exception))
+            catch (Exception exception)
             {
-                LeaderboardEntries.Clear();
-                LeaderboardStatus = ClientFailureMessages.GetMessage(exception);
+                HandleLeaderboardFailure(exception);
             }
             finally
             {
-                IsLeaderboardLoading = false;
+                if (!cancellationToken.IsCancellationRequested)
+                {
+                    IsLeaderboardLoading = false;
+                }
             }
         }
 
         private async Task LoadPlayerProfileAsync()
         {
-            CancellationToken cancellationToken = _lifetimeCancellation.Token;
+            if (_profileClient is null || _lifetimeToken.IsCancellationRequested)
+            {
+                return;
+            }
+
+            CancellationToken cancellationToken = _lifetimeToken;
             try
             {
-                UserProfile profile = await _profileClient!.GetProfileAsync(cancellationToken);
+                UserProfile profile = await _profileClient.GetProfileAsync(cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
                 PlayerWins = profile.Wins;
                 PlayerAvatarId = profile.AvatarId;
                 _avatarLoaded?.Invoke(profile.AvatarId);
             }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            catch (Exception exception)
+                when (GrpcCallPolicy.IsRequestedCancellation(exception, cancellationToken))
             {
                 Trace.TraceInformation("Lobby profile load was cancelled.");
             }
-            catch (Exception exception) when (GrpcClientFailures.IsTransportFailure(exception))
+            catch (Exception exception)
             {
-                Trace.TraceWarning("Lobby profile load failed with status {0}.",
-                    GrpcClientFailures.GetReason(exception));
+                Trace.TraceWarning("Lobby profile load failed. Error type: {0}. Reason: {1}.",
+                    exception.GetType().Name, GrpcClientFailures.GetReason(exception));
             }
         }
 
@@ -392,7 +405,14 @@ namespace AtariGo.Client.ViewModels
 
         private void HandleLeaderboardFailure(Exception exception)
         {
-            LeaderboardStatus = ClientFailureMessages.GetMessage(exception);
+            string message = ClientFailureMessages.GetMessage(exception);
+            if (_lifetimeToken.IsCancellationRequested)
+            {
+                return;
+            }
+
+            LeaderboardEntries.Clear();
+            LeaderboardStatus = message;
         }
 
         private void HandleSessionFailure(Exception exception)

@@ -3,7 +3,7 @@ using System.IO;
 using Grpc.Core;
 
 using AtariGo.Client.Models;
-using AtariGo.Client.Services;
+using AtariGo.Client.Services.Games;
 using AtariGo.Contracts;
 
 namespace AtariGo.Client.Tests.Services;
@@ -295,6 +295,7 @@ public sealed class GameplaySessionTests
     [DataRow(StatusCode.Unauthenticated, ClientFailureReason.CredentialRevoked, true)]
     [DataRow(StatusCode.Unavailable, ClientFailureReason.ServerUnavailable, true)]
     [DataRow(StatusCode.FailedPrecondition, ClientFailureReason.ServerUnavailable, true)]
+    [DataRow(StatusCode.FailedPrecondition, ClientFailureReason.ReconnectionExpired, false)]
     public async Task RunAsync_PermanentFailure_ReportsApplicationReasonAndStopsRetryingAsync(
         StatusCode statusCode, ClientFailureReason expected, bool codedFailure)
     {

@@ -2,6 +2,7 @@ using Grpc.Core;
 using Grpc.Core.Interceptors;
 
 using AtariGo.Client.Services;
+using AtariGo.Client.Services.Rooms;
 using AtariGo.Contracts;
 
 namespace AtariGo.Client.Tests.Services;

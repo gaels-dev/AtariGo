@@ -3,6 +3,7 @@ using Grpc.Core.Interceptors;
 
 using AtariGo.Client.Models;
 using AtariGo.Client.Services;
+using AtariGo.Client.Services.Authentication;
 using AtariGo.Contracts;
 
 namespace AtariGo.Client.Tests.Services;

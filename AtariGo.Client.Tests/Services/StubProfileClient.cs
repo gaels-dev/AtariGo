@@ -41,8 +41,14 @@ internal sealed class StubProfileClient : IProfileClient
         get; set;
     }
 
+    public int ProfileRequests { get; private set; }
+
+    public CancellationToken ProfileRequestToken { get; private set; }
+
     public Task<UserProfile> GetProfileAsync(CancellationToken cancellationToken)
     {
+        ProfileRequests++;
+        ProfileRequestToken = cancellationToken;
         return ProfileResponse ?? Task.FromResult(Profile);
     }
 

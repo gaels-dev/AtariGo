@@ -3,6 +3,7 @@ using System.Reflection;
 
 using AtariGo.Client.Models;
 using AtariGo.Client.Services;
+using AtariGo.Client.Services.Navigation;
 using AtariGo.Client.Tests.Services;
 using AtariGo.Client.ViewModels;
 using AtariGo.Client.ViewModels.Dialogs;
@@ -132,27 +133,21 @@ public sealed class MainViewModelTests
             new RegisteredPlayerLobbyViewModel(navigation, leaderboard, context);
         var session = new ClientSessionContext { PlayerName = "PlayerOne" };
         using var original = new MainViewModel(session, navigation);
-        ViewModelBase firstLobby = original.CurrentViewModel;
+        var firstLobby = (RegisteredPlayerLobbyViewModel)original.CurrentViewModel;
+        Task firstLoad = firstLobby.InitializeAsync();
 
         // Act
         original.NavigateToMainMenu();
-        ViewModelBase secondLobby = original.CurrentViewModel;
+        var secondLobby = (RegisteredPlayerLobbyViewModel)original.CurrentViewModel;
+        Task secondLoad = secondLobby.InitializeAsync();
         original.Dispose();
         using var replacement = new MainViewModel(session, navigation);
         var thirdLobby = (RegisteredPlayerLobbyViewModel)replacement.CurrentViewModel;
-        var loaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        thirdLobby.PropertyChanged += (_, args) =>
-        {
-            if (args.PropertyName == nameof(thirdLobby.IsLeaderboardLoading)
-                && !thirdLobby.IsLeaderboardLoading)
-            {
-                loaded.TrySetResult();
-            }
-        };
+        Task thirdLoad = thirdLobby.InitializeAsync();
         var response = new GetTopPlayersResponse();
         response.Entries.Add(new LeaderboardEntry { UserName = "TopPlayer" });
         leaderboard.Response.SetResult(response);
-        await loaded.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await Task.WhenAll(firstLoad, secondLoad, thirdLoad).WaitAsync(TimeSpan.FromSeconds(5));
 
         // Assert
         Assert.AreNotSame(firstLobby, secondLobby);

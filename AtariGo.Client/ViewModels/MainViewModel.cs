@@ -5,6 +5,10 @@ using System.Windows;
 
 using AtariGo.Client.Models;
 using AtariGo.Client.Services;
+using AtariGo.Client.Services.Games;
+using AtariGo.Client.Services.Matchmaking;
+using AtariGo.Client.Services.Navigation;
+using AtariGo.Client.Services.Rooms;
 using AtariGo.Client.ViewModels.Dialogs;
 using AtariGo.Contracts;
 
@@ -210,7 +214,6 @@ namespace AtariGo.Client.ViewModels
             var context = new RegisteredLobbyContext
             {
                 Friends = Friends,
-                SessionToken = SessionToken,
                 ProfileClient = string.IsNullOrWhiteSpace(SessionToken)
                     ? null : new GrpcProfileClient(SessionToken),
                 InitialAvatarId = PlayerAvatarId,
@@ -219,7 +222,7 @@ namespace AtariGo.Client.ViewModels
                 RoomInvitations = RoomInvitations
             };
             RegisteredPlayerLobbyViewModel lobby =
-                _navigationService.CreateRegisteredLobby(context);
+                _navigationService.CreateRegisteredLobby(context, SessionToken);
             lobby.PlayerName = _playerName;
             CurrentViewModel = lobby;
             SetPresenceStatus(_presenceStatusResourceKey);

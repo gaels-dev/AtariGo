@@ -1,17 +1,18 @@
 using System.Collections.ObjectModel;
 
 using AtariGo.Client.Services;
+using AtariGo.Client.Services.Friends;
 
 namespace AtariGo.Client.ViewModels
 {
-    public sealed class RegisteredLobbyContext
+    public sealed record RegisteredLobbyContext
     {
         public RoomInvitationsViewModel? RoomInvitations
         {
             get; init;
         }
 
-        public string? SessionToken
+        public IFriendshipsClient? FriendshipsClient
         {
             get; init;
         }

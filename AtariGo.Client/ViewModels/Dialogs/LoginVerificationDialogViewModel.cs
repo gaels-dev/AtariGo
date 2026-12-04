@@ -5,6 +5,7 @@ using AtariGo.Contracts.Validation;
 using AtariGo.Client.Commands;
 using AtariGo.Client.Models;
 using AtariGo.Client.Services;
+using AtariGo.Client.Services.Authentication;
 
 namespace AtariGo.Client.ViewModels.Dialogs;
 

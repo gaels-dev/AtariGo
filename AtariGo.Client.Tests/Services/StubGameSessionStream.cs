@@ -3,7 +3,7 @@ using System.IO;
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 
-using AtariGo.Client.Services;
+using AtariGo.Client.Services.Games;
 using AtariGo.Contracts;
 
 namespace AtariGo.Client.Tests.Services;

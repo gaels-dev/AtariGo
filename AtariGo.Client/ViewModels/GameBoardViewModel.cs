@@ -6,6 +6,8 @@ using System.Windows.Input;
 using AtariGo.Client.Commands;
 using AtariGo.Client.Models;
 using AtariGo.Client.Services;
+using AtariGo.Client.Services.Games;
+using AtariGo.Client.Services.Navigation;
 using AtariGo.Client.ViewModels.Dialogs;
 using AtariGo.Contracts;
 

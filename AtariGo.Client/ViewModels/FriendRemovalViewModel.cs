@@ -1,9 +1,12 @@
+using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Windows.Input;
 
 using AtariGo.Client.Commands;
 using AtariGo.Client.Properties;
 using AtariGo.Client.Services;
+using AtariGo.Client.Services.Friends;
+using AtariGo.Client.Services.Navigation;
 using AtariGo.Client.ViewModels.Dialogs;
 using AtariGo.Contracts;
 
@@ -12,7 +15,7 @@ namespace AtariGo.Client.ViewModels;
 public sealed class FriendRemovalViewModel : ViewModelBase, IDisposable
 {
     private readonly INavigationService _navigation;
-    private readonly FriendListNavigationContext _context;
+    private readonly ObservableCollection<FriendItemViewModel> _friends;
     private readonly IFriendshipsClient? _client;
     private readonly CancellationTokenSource _lifetime = new();
     private readonly CancellationToken _token;
@@ -22,16 +25,14 @@ public sealed class FriendRemovalViewModel : ViewModelBase, IDisposable
 
     public FriendRemovalViewModel(
         INavigationService navigation,
-        FriendListNavigationContext context,
-        IFriendshipsClient? client = null)
+        ObservableCollection<FriendItemViewModel> friends,
+        IFriendshipsClient? client)
     {
         ArgumentNullException.ThrowIfNull(navigation);
-        ArgumentNullException.ThrowIfNull(context);
-        ArgumentNullException.ThrowIfNull(context.Friends);
+        ArgumentNullException.ThrowIfNull(friends);
         _navigation = navigation;
-        _context = context;
-        _client = client ?? (string.IsNullOrWhiteSpace(context.SessionToken)
-            ? null : new GrpcFriendshipsClient(context.SessionToken));
+        _friends = friends;
+        _client = client;
         _token = _lifetime.Token;
         RemoveCommand = new AsyncRelayCommand(RemoveAsync, HandleFailure, _token);
     }
@@ -92,11 +93,11 @@ public sealed class FriendRemovalViewModel : ViewModelBase, IDisposable
             throw new InvalidOperationException("Unexpected friendship removal result.");
         }
 
-        FriendItemViewModel? current = _context.Friends.FirstOrDefault(
+        FriendItemViewModel? current = _friends.FirstOrDefault(
             candidate => candidate.UserId == friend.UserId);
         if (current is not null)
         {
-            _context.Friends.Remove(current);
+            _friends.Remove(current);
         }
 
         StatusMessage = Localize("FriendList_Msg_Removed");

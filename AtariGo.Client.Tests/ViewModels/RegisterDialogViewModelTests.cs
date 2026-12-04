@@ -2,7 +2,8 @@ using System.Reflection;
 
 using Grpc.Core;
 
-using AtariGo.Client.Services;
+using AtariGo.Client.Services.Authentication;
+using AtariGo.Client.Services.Navigation;
 using AtariGo.Client.Tests.Services;
 using AtariGo.Client.ViewModels.Dialogs;
 using AtariGo.Contracts;

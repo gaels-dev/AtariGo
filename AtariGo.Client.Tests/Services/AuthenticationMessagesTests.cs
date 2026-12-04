@@ -1,7 +1,7 @@
 using System.Globalization;
 
 using AtariGo.Client.Models;
-using AtariGo.Client.Services;
+using AtariGo.Client.Services.Authentication;
 
 namespace AtariGo.Client.Tests.Services;
 

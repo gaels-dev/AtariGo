@@ -1,4 +1,4 @@
-using AtariGo.Client.Services;
+using AtariGo.Client.Services.Friends;
 using AtariGo.Contracts;
 
 namespace AtariGo.Client.Tests.Services;

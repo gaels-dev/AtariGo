@@ -1,7 +1,7 @@
 using System.Windows.Input;
 
 using AtariGo.Client.Commands;
-using AtariGo.Client.Services;
+using AtariGo.Client.Services.Authentication;
 
 namespace AtariGo.Client.ViewModels.Dialogs
 {
