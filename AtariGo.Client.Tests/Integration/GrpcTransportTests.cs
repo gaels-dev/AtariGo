@@ -16,7 +16,7 @@ namespace AtariGo.Client.Tests.Integration
         [TestMethod]
         public async Task RunRealtimeAsync_CancellingOwner_StopsLongLivedStreamAsync()
         {
-            // Arrange
+
             using var cancellation = new CancellationTokenSource();
             var listener = new TcpListener(IPAddress.Loopback, DynamicPort);
             listener.Start();
@@ -40,12 +40,12 @@ namespace AtariGo.Client.Tests.Integration
                 using TcpClient acceptedClient = await acceptTask.WaitAsync(
                     TimeSpan.FromSeconds(TestCompletionSeconds));
 
-                // Act
+
                 cancellation.Cancel();
                 await streamTask.WaitAsync(
                     TimeSpan.FromSeconds(TestCompletionSeconds));
 
-                // Assert
+
                 Assert.IsTrue(streamTask.IsCompletedSuccessfully);
             }
             finally
