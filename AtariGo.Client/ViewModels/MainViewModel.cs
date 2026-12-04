@@ -207,22 +207,21 @@ namespace AtariGo.Client.ViewModels
                 return;
             }
 
-            CurrentViewModel = new RegisteredPlayerLobbyViewModel(
-                _navigationService,
-                context: new RegisteredLobbyContext
-                {
-                    Friends = Friends,
-                    SessionToken = SessionToken,
-                    ProfileClient = string.IsNullOrWhiteSpace(SessionToken)
-                        ? null : new GrpcProfileClient(SessionToken),
-                    InitialAvatarId = PlayerAvatarId,
-                    AvatarLoaded = UpdatePlayerAvatarId,
-                    SignOutAsync = SignOutAsync,
-                    RoomInvitations = RoomInvitations
-                })
+            var context = new RegisteredLobbyContext
             {
-                PlayerName = _playerName
+                Friends = Friends,
+                SessionToken = SessionToken,
+                ProfileClient = string.IsNullOrWhiteSpace(SessionToken)
+                    ? null : new GrpcProfileClient(SessionToken),
+                InitialAvatarId = PlayerAvatarId,
+                AvatarLoaded = UpdatePlayerAvatarId,
+                SignOutAsync = SignOutAsync,
+                RoomInvitations = RoomInvitations
             };
+            RegisteredPlayerLobbyViewModel lobby =
+                _navigationService.CreateRegisteredLobby(context);
+            lobby.PlayerName = _playerName;
+            CurrentViewModel = lobby;
             SetPresenceStatus(_presenceStatusResourceKey);
         }
 

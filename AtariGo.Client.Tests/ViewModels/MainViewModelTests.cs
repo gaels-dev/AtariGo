@@ -6,6 +6,7 @@ using AtariGo.Client.Services;
 using AtariGo.Client.Tests.Services;
 using AtariGo.Client.ViewModels;
 using AtariGo.Client.ViewModels.Dialogs;
+using AtariGo.Contracts;
 
 namespace AtariGo.Client.Tests.ViewModels;
 
@@ -119,6 +120,49 @@ public sealed class MainViewModelTests
         CollectionAssert.AreEqual(expected, events);
     }
 
+    [TestMethod]
+    public async Task NavigateToMainMenu_RegisteredLobby_LoadsAndCancelsReplacedRequestsAsync()
+    {
+        // Arrange
+        INavigationService navigation =
+            DispatchProxy.Create<INavigationService, RecordingNavigationProxy>();
+        var leaderboard = new PendingLeaderboardClient();
+        var recorder = (RecordingNavigationProxy)navigation;
+        recorder.RegisteredLobbyFactory = context =>
+            new RegisteredPlayerLobbyViewModel(navigation, leaderboard, context);
+        var session = new ClientSessionContext { PlayerName = "PlayerOne" };
+        using var original = new MainViewModel(session, navigation);
+        ViewModelBase firstLobby = original.CurrentViewModel;
+
+        // Act
+        original.NavigateToMainMenu();
+        ViewModelBase secondLobby = original.CurrentViewModel;
+        original.Dispose();
+        using var replacement = new MainViewModel(session, navigation);
+        var thirdLobby = (RegisteredPlayerLobbyViewModel)replacement.CurrentViewModel;
+        var loaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        thirdLobby.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(thirdLobby.IsLeaderboardLoading)
+                && !thirdLobby.IsLeaderboardLoading)
+            {
+                loaded.TrySetResult();
+            }
+        };
+        var response = new GetTopPlayersResponse();
+        response.Entries.Add(new LeaderboardEntry { UserName = "TopPlayer" });
+        leaderboard.Response.SetResult(response);
+        await loaded.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // Assert
+        Assert.AreNotSame(firstLobby, secondLobby);
+        Assert.HasCount(3, leaderboard.RequestTokens);
+        Assert.IsTrue(leaderboard.RequestTokens[0].IsCancellationRequested);
+        Assert.IsTrue(leaderboard.RequestTokens[1].IsCancellationRequested);
+        Assert.IsFalse(leaderboard.RequestTokens[2].IsCancellationRequested);
+        Assert.AreEqual("TopPlayer", thirdLobby.LeaderboardEntries.Single().UserName);
+    }
+
     private static MainViewModel CreateModel()
     {
         INavigationService navigation = DispatchProxy.Create<INavigationService,
@@ -130,5 +174,20 @@ public sealed class MainViewModelTests
     {
         Assert.IsInstanceOfType<OptionsDialogViewModel>(model.CurrentDialogViewModel);
         return (OptionsDialogViewModel)model.CurrentDialogViewModel;
+    }
+
+    private sealed class PendingLeaderboardClient : ILeaderboardClient
+    {
+        public List<CancellationToken> RequestTokens { get; } = new();
+
+        public TaskCompletionSource<GetTopPlayersResponse> Response { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task<GetTopPlayersResponse> GetTopPlayersAsync(int limit,
+            CancellationToken cancellationToken = default)
+        {
+            RequestTokens.Add(cancellationToken);
+            return Response.Task.WaitAsync(cancellationToken);
+        }
     }
 }

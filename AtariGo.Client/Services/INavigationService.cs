@@ -1,4 +1,5 @@
 using AtariGo.Client.Models;
+using AtariGo.Client.ViewModels;
 using AtariGo.Client.ViewModels.Dialogs;
 
 namespace AtariGo.Client.Services
@@ -10,6 +11,8 @@ namespace AtariGo.Client.Services
         void RefreshLoginView();
 
         void NavigateToMainMenu();
+
+        RegisteredPlayerLobbyViewModel CreateRegisteredLobby(RegisteredLobbyContext context);
 
         void NavigateToLobby();
 

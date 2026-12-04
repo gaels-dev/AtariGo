@@ -26,6 +26,12 @@ namespace AtariGo.Client.Services
             Dispatch(() => GetMainViewModel()?.NavigateToMainMenu());
         }
 
+        public RegisteredPlayerLobbyViewModel CreateRegisteredLobby(RegisteredLobbyContext context)
+        {
+            ArgumentNullException.ThrowIfNull(context);
+            return new RegisteredPlayerLobbyViewModel(this, new GrpcLeaderboardClient(), context);
+        }
+
         public void NavigateToLobby()
         {
             Dispatch(() => GetMainViewModel()?.NavigateToLobby());

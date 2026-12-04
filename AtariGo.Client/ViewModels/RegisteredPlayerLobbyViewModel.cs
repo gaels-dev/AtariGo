@@ -34,13 +34,13 @@ namespace AtariGo.Client.ViewModels
 
         public RegisteredPlayerLobbyViewModel(
             INavigationService navigationService,
-            ILeaderboardClient? leaderboardClient = null,
+            ILeaderboardClient leaderboardClient,
             RegisteredLobbyContext? context = null)
         {
             ArgumentNullException.ThrowIfNull(navigationService);
+            ArgumentNullException.ThrowIfNull(leaderboardClient);
 
-            _leaderboardClient =
-                leaderboardClient ?? new GrpcLeaderboardClient();
+            _leaderboardClient = leaderboardClient;
             _profileClient = context?.ProfileClient;
             _avatarLoaded = context?.AvatarLoaded;
             _playerName = DefaultPlayerName;

@@ -211,7 +211,8 @@
                                   HorizontalAlignment="Left" VerticalAlignment="Top">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
-                                <UniformGrid Rows="9" Columns="9"/>
+                                <UniformGrid Rows="{x:Static models:GameRules.BoardSize}"
+                                             Columns="{x:Static models:GameRules.BoardSize}"/>
                             </ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>

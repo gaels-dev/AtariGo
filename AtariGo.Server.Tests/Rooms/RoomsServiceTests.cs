@@ -216,15 +216,18 @@ public sealed class RoomsServiceTests
         await using IAsyncEnumerator<RoomOperationResult> observer = service.WatchRoomAsync(
             new RoomObservation(room.Opponent!.UserId, room.RoomId, room.Version),
             timeout.Token).GetAsyncEnumerator();
+        int initializationCount = 0;
+        Action initializeGame = () => initializationCount++;
 
         // Act
         Task<bool> nextUpdate = observer.MoveNextAsync().AsTask();
         RoomStartReservation reservation = service.ReserveStart(request).Reservation!;
         RoomStartReservationResult competingStart = service.ReserveStart(request);
         bool publishedBeforeSaving = nextUpdate.IsCompleted;
-        RoomOperationResult confirmed = service.CompleteStart(reservation, SavedGameId);
+        RoomOperationResult confirmed = service.CompleteStart(reservation, SavedGameId,
+            initializeGame);
         RoomOperationResult repeatedConfirmation = service.CompleteStart(
-            reservation, SavedGameId);
+            reservation, SavedGameId, initializeGame);
         bool received = await nextUpdate;
         RoomStartReservationResult retried = service.ReserveStart(request);
 
@@ -235,6 +238,7 @@ public sealed class RoomsServiceTests
         Assert.AreEqual(SavedGameId, confirmed.Room?.GameId);
         Assert.AreEqual(confirmed.Room, repeatedConfirmation.Room);
         Assert.AreEqual(RoomOperationStatus.Success, repeatedConfirmation.Status);
+        Assert.AreEqual(1, initializationCount);
         Assert.AreEqual(confirmed.Room, observer.Current.Room);
         Assert.AreEqual(confirmed.Room, retried.Room);
         Assert.IsNull(retried.Reservation);

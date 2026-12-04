@@ -2,6 +2,7 @@ using System.Reflection;
 
 using AtariGo.Client.Models;
 using AtariGo.Client.Services;
+using AtariGo.Client.ViewModels;
 using AtariGo.Client.ViewModels.Dialogs;
 
 namespace AtariGo.Client.Tests.Services
@@ -25,6 +26,12 @@ namespace AtariGo.Client.Tests.Services
             get; private set;
         }
 
+        public Func<RegisteredLobbyContext, RegisteredPlayerLobbyViewModel>? RegisteredLobbyFactory
+        {
+            get;
+            set;
+        }
+
         public IReadOnlyList<string> Calls
         {
             get
@@ -45,6 +52,11 @@ namespace AtariGo.Client.Tests.Services
             else if (targetMethod.Name == nameof(INavigationService.OpenDialog))
             {
                 OpenedDialog = args?[0] as DialogViewModelBase;
+            }
+            else if (targetMethod.Name == nameof(INavigationService.CreateRegisteredLobby)
+                && args?[0] is RegisteredLobbyContext context)
+            {
+                return RegisteredLobbyFactory?.Invoke(context);
             }
             return null;
         }

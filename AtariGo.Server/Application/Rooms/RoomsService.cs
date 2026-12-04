@@ -399,34 +399,8 @@ public sealed class RoomsService : IRoomsService
             return true;
         }
 
-        TimeSpan remaining = confirmation.Deadline - _timeProvider.GetUtcNow();
-        if (remaining > TimeSpan.Zero)
-        {
-            try
-            {
-                await confirmation.Ready.WaitAsync(remaining, _timeProvider, cancellationToken);
-            }
-            catch (TimeoutException)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-            }
-        }
-
-        lock (_roomLock)
-        {
-            if (!_rooms.TryGetValue(reservation.Room.RoomId, out RoomEntry? entry)
-                || !IsCurrentStart(entry, reservation)
-                || entry.PendingDeparture != PrivateRoomNotice.None)
-            {
-                return false;
-            }
-            if (!confirmation.IsReady)
-            {
-                entry.PendingDeparture = confirmation.HostConfirmed
-                    ? PrivateRoomNotice.OpponentDisconnected : PrivateRoomNotice.HostDisconnected;
-            }
-            return confirmation.IsReady;
-        }
+        await WaitForConfirmationSignalAsync(confirmation, cancellationToken);
+        return ResolveStartConfirmation(reservation, confirmation);
     }
 
     public void RecordSavedStart(RoomStartReservation reservation, long gameId)
@@ -468,15 +442,10 @@ public sealed class RoomsService : IRoomsService
                 return new RoomOperationResult(RoomOperationStatus.Success, currentRoom);
             }
 
-            if (!IsCurrentStart(entry, reservation)
-                || (entry.SavedStartGameId is long savedGameId && savedGameId != gameId))
+            RoomOperationStatus status = ValidateStartCompletion(entry, reservation, gameId);
+            if (status != RoomOperationStatus.Success)
             {
-                return new RoomOperationResult(RoomOperationStatus.StartInProgress, currentRoom);
-            }
-            if (entry.PendingDeparture != PrivateRoomNotice.None
-                || entry.StartConfirmation is { IsReady: false })
-            {
-                return new RoomOperationResult(RoomOperationStatus.StartInterrupted, currentRoom);
+                return new RoomOperationResult(status, currentRoom);
             }
 
             PrivateRoom startedRoom = currentRoom with
@@ -732,6 +701,63 @@ public sealed class RoomsService : IRoomsService
             return RoomOperationStatus.CannotStart;
         }
 
+        return RoomOperationStatus.Success;
+    }
+
+    private async Task WaitForConfirmationSignalAsync(RoomStartConfirmation confirmation,
+        CancellationToken cancellationToken)
+    {
+        TimeSpan remaining = confirmation.Deadline - _timeProvider.GetUtcNow();
+        if (remaining <= TimeSpan.Zero)
+        {
+            return;
+        }
+
+        try
+        {
+            await confirmation.Ready.WaitAsync(remaining, _timeProvider, cancellationToken);
+        }
+        catch (TimeoutException)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+    }
+
+    private bool ResolveStartConfirmation(RoomStartReservation reservation,
+        RoomStartConfirmation confirmation)
+    {
+        lock (_roomLock)
+        {
+            if (!_rooms.TryGetValue(reservation.Room.RoomId, out RoomEntry? entry)
+                || !IsCurrentStart(entry, reservation)
+                || entry.PendingDeparture != PrivateRoomNotice.None)
+            {
+                return false;
+            }
+            if (confirmation.IsReady)
+            {
+                return true;
+            }
+
+            entry.PendingDeparture = confirmation.HostConfirmed
+                ? PrivateRoomNotice.OpponentDisconnected : PrivateRoomNotice.HostDisconnected;
+            return false;
+        }
+    }
+
+    private static RoomOperationStatus ValidateStartCompletion(RoomEntry entry,
+        RoomStartReservation reservation, long gameId)
+    {
+        if (!IsCurrentStart(entry, reservation)
+            || (entry.SavedStartGameId is long savedGameId && savedGameId != gameId))
+        {
+            return RoomOperationStatus.StartInProgress;
+        }
+        if (entry.PendingDeparture != PrivateRoomNotice.None
+            || entry.StartConfirmation is { IsReady: false })
+        {
+            return RoomOperationStatus.StartInterrupted;
+        }
         return RoomOperationStatus.Success;
     }
 
