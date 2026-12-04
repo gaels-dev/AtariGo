@@ -1074,4 +1074,25 @@
   <data name="Connection_Err_CredentialRevoked" xml:space="preserve">
     <value>No se pudo validar tu acceso. Vuelve a ingresar al sistema.</value>
   </data>
+  <data name="PrivateRoom_Title_Notice" xml:space="preserve">
+    <value>Sala privada</value>
+  </data>
+  <data name="PrivateRoom_Msg_HostDisconnected" xml:space="preserve">
+    <value>El anfitrión se desconectó y la sala se cerró.</value>
+  </data>
+  <data name="PrivateRoom_Msg_OpponentDisconnected" xml:space="preserve">
+    <value>Tu contrincante se desconectó. Puedes invitar a otro jugador.</value>
+  </data>
+  <data name="PrivateRoom_Err_StartRetry" xml:space="preserve">
+    <value>No se pudo iniciar la partida. Inténtalo de nuevo.</value>
+  </data>
+  <data name="PrivateRoom_Msg_StartExpired" xml:space="preserve">
+    <value>Venció el plazo para iniciar la partida y la sala se cerró.</value>
+  </data>
+  <data name="PrivateRoom_Msg_StartDisconnected" xml:space="preserve">
+    <value>Un jugador se desconectó antes de iniciar la partida y la sala se cerró.</value>
+  </data>
+  <data name="PrivateRoom_Msg_NoLongerAvailable" xml:space="preserve">
+    <value>La sala ya no está disponible.</value>
+  </data>
 </root>

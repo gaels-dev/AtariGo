@@ -176,7 +176,7 @@ public sealed class GameLifecycleServiceTests
         Game saved = await QueryPrivateGameAsync(context);
         GameRuntimeState? pendingProgress = database.Registry.GetProgress(
             saved.GameId, saved.StateVersion);
-        database.Time.Advance(TimeSpan.FromSeconds(GameRuntimeState.ConnectionGraceSeconds));
+        database.Time.Advance(TimeSpan.FromSeconds(15));
         failingRooms.FailConfirmation = false;
         await using AtariGoDbContext retryContext = database.CreateContext();
         var retry = new GameLifecycleService(failingRooms, retryContext, database.Time,
@@ -193,6 +193,63 @@ public sealed class GameLifecycleServiceTests
             .AddSeconds(GameRuntimeState.ConnectionGraceSeconds);
         Assert.AreEqual(deadline,
             database.Registry.GetProgress(saved.GameId, saved.StateVersion)?.DeadlineUtc);
+    }
+
+    [TestMethod]
+    [TestCategory("Integration")]
+    [DataRow(false, PrivateRoomNotice.StartExpired)]
+    [DataRow(true, PrivateRoomNotice.SavedStartDisconnected)]
+    public async Task StartGameAsync_RecoveryEnds_CancelsSavedGameBeforeClosingRoomAsync(
+        bool playerDisconnects, PrivateRoomNotice expectedNotice)
+    {
+        // Arrange
+        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
+        await using AtariGoDbContext context = database.CreateContext();
+        await SeedPrivatePlayersAsync(context, database.Time.GetUtcNow().UtcDateTime);
+        using var connections = new SessionConnectionRegistry();
+        var rooms = new RoomsService(database.Time, connections, NullLogger<RoomsService>.Instance);
+        PrivateRoom room = CreateRoomWithOpponent(rooms);
+        var request = new RoomStartRequest(room.RoomId, room.Version, room.Host.UserId);
+        var failingRooms = new FailingRoomConfirmationService(rooms);
+        var service = new GameLifecycleService(failingRooms, context, database.Time,
+            new AllowAllAccountSanctionService(), database.Registry);
+        await Assert.ThrowsAsync<PrivateGameConfirmationException>(() =>
+            service.StartGameAsync(request, CancellationToken.None));
+        Game saved = await QueryPrivateGameAsync(context);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var observation = new RoomObservation(room.Host.UserId, room.RoomId, 0);
+        await using IAsyncEnumerator<RoomOperationResult> observer = rooms.WatchRoomAsync(
+            observation, timeout.Token).GetAsyncEnumerator();
+        Assert.IsTrue(await observer.MoveNextAsync());
+
+        // Act
+        database.Time.Advance(TimeSpan.FromSeconds(29));
+        int expiredEarly = rooms.ReserveExpiredStarts().Count;
+        RoomStartReservation retry = rooms.ReserveStart(request).Reservation!;
+        rooms.CancelStart(retry);
+        if (playerDisconnects)
+        {
+            rooms.PlayerDisconnected(room.Opponent!.UserId);
+        }
+        else
+        {
+            database.Time.Advance(TimeSpan.FromSeconds(1));
+        }
+        RoomStartReservation cancellation = rooms.ReserveExpiredStarts().Single();
+        RoomOperationStatus competing = rooms.ReserveStart(request).Status;
+        await database.Coordinator.CancelUnconfirmedPrivateGameAsync(saved.GameId,
+            CancellationToken.None);
+        rooms.CloseCancelledStart(cancellation);
+
+        // Assert
+        Assert.AreEqual(0, expiredEarly);
+        Assert.AreEqual(saved.GameId, cancellation.SavedGameId);
+        Assert.AreEqual(RoomOperationStatus.StartInProgress, competing);
+        Assert.AreEqual(GameRuntimeState.Cancelled, (await QueryPrivateGameAsync(context)).State);
+        Assert.AreEqual(RoomOperationStatus.NotFound, rooms.ReserveStart(request).Status);
+        Assert.IsTrue(await observer.MoveNextAsync());
+        Assert.AreEqual(expectedNotice, observer.Current.Room?.Notice);
+        Assert.IsTrue(observer.Current.Room?.IsClosed);
     }
 
     private static async Task SeedPrivatePlayersAsync(AtariGoDbContext context, DateTime now)

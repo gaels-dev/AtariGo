@@ -1075,4 +1075,25 @@
   <data name="Connection_Err_CredentialRevoked" xml:space="preserve">
     <value>Your access could not be validated. Sign in again.</value>
   </data>
+  <data name="PrivateRoom_Title_Notice" xml:space="preserve">
+    <value>Private room</value>
+  </data>
+  <data name="PrivateRoom_Msg_HostDisconnected" xml:space="preserve">
+    <value>The host disconnected. The room was closed.</value>
+  </data>
+  <data name="PrivateRoom_Msg_OpponentDisconnected" xml:space="preserve">
+    <value>Your opponent disconnected. You can invite another player.</value>
+  </data>
+  <data name="PrivateRoom_Err_StartRetry" xml:space="preserve">
+    <value>The game could not be started. Try again.</value>
+  </data>
+  <data name="PrivateRoom_Msg_StartExpired" xml:space="preserve">
+    <value>The game start expired and the room was closed.</value>
+  </data>
+  <data name="PrivateRoom_Msg_StartDisconnected" xml:space="preserve">
+    <value>A player disconnected before the game could start. The room was closed.</value>
+  </data>
+  <data name="PrivateRoom_Msg_NoLongerAvailable" xml:space="preserve">
+    <value>The room is no longer available.</value>
+  </data>
 </root>

@@ -15,7 +15,7 @@ internal sealed class TestGameLifecycleService : IGameLifecycleService
         _rooms = rooms;
     }
 
-    public Task<RoomOperationResult> StartGameAsync(
+    public async Task<RoomOperationResult> StartGameAsync(
         RoomStartRequest request,
         CancellationToken cancellationToken)
     {
@@ -23,10 +23,20 @@ internal sealed class TestGameLifecycleService : IGameLifecycleService
         RoomStartReservationResult result = _rooms.ReserveStart(request);
         if (result.Reservation is null)
         {
-            return Task.FromResult(new RoomOperationResult(result.Status, result.Room));
+            return new RoomOperationResult(result.Status, result.Room);
         }
 
-        return Task.FromResult(_rooms.CompleteStart(result.Reservation, SavedGameId));
+        try
+        {
+            bool ready = await _rooms.WaitForStartConfirmationAsync(result.Reservation,
+                cancellationToken);
+            return ready ? _rooms.CompleteStart(result.Reservation, SavedGameId)
+                : new RoomOperationResult(RoomOperationStatus.StartInterrupted);
+        }
+        finally
+        {
+            _rooms.CancelStart(result.Reservation);
+        }
     }
 
     public Task<long> StartPublicGameAsync(

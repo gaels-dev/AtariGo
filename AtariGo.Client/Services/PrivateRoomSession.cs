@@ -21,6 +21,7 @@ public sealed class PrivateRoomSession : IPrivateRoomSession
     private bool _isSynchronized = true;
     private bool _isDisposed;
     private ClientFailureReason _failure;
+    private bool _roomConnectionLost;
     private bool _isStartRecovery;
 
     public PrivateRoomSession(IRoomsClient client, RoomSnapshot room)
@@ -207,8 +208,7 @@ public sealed class PrivateRoomSession : IPrivateRoomSession
                 .ConfigureAwait(false))
             {
                 token.ThrowIfCancellationRequested();
-                bool accepted = ApplyRoom(room);
-                finished = accepted && IsFinished(Room);
+                finished = await ApplyObservedRoomAsync(room, token).ConfigureAwait(false);
                 if (finished)
                 {
                     break;
@@ -219,15 +219,74 @@ public sealed class PrivateRoomSession : IPrivateRoomSession
             when (GrpcClientFailures.IsTransportFailure(exception)
                 && !GrpcCallPolicy.IsRequestedCancellation(exception, token))
         {
-            ReportFailure(GrpcClientFailures.GetReason(exception), false, true);
-            finished = GrpcClientFailures.GetReason(exception) is ClientFailureReason.SessionExpired
+            ClientFailureReason reason = GrpcClientFailures.GetReason(exception);
+            _roomConnectionLost |= reason is ClientFailureReason.Unavailable
+                or ClientFailureReason.Timeout or ClientFailureReason.Cancelled;
+            ReportFailure(reason, false, true);
+            finished = reason is ClientFailureReason.SessionExpired
                 or ClientFailureReason.PermissionDenied or ClientFailureReason.NotFound;
         }
         catch (IOException)
         {
+            _roomConnectionLost = true;
             ReportFailure(ClientFailureReason.RequestFailed, false, true);
         }
         return finished;
+    }
+
+    private async Task<bool> ApplyObservedRoomAsync(RoomSnapshot room, CancellationToken token)
+    {
+        if (!ApplyRoom(room))
+        {
+            return false;
+        }
+        if (IsFinished(room))
+        {
+            return true;
+        }
+        if (_roomConnectionLost)
+        {
+            await LeaveAfterReconnectAsync(token).ConfigureAwait(false);
+            PublishCurrent(returnToLobby: true);
+            return true;
+        }
+        if (room.StartAttemptId.Length != 0)
+        {
+            await ConfirmRoomStartAsync(room, token).ConfigureAwait(false);
+        }
+        return false;
+    }
+
+    private async Task LeaveAfterReconnectAsync(CancellationToken token)
+    {
+        try
+        {
+            await _client.LeaveRoomAsync(_roomId, token).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (GrpcClientFailures.IsTransportFailure(exception)
+            && GrpcClientFailures.GetReason(exception) is ClientFailureReason.NotFound
+                or ClientFailureReason.PermissionDenied or ClientFailureReason.RequestFailed)
+        {
+            Trace.TraceInformation("The reconnected client has already left the private room.");
+        }
+    }
+
+    private async Task ConfirmRoomStartAsync(RoomSnapshot room, CancellationToken token)
+    {
+        var request = new ConfirmRoomStartRequest
+        {
+            RoomId = room.RoomId,
+            AttemptId = room.StartAttemptId
+        };
+        try
+        {
+            await _client.ConfirmRoomStartAsync(request, token).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (GrpcClientFailures.IsTransportFailure(exception)
+            && !GrpcCallPolicy.IsRequestedCancellation(exception, token))
+        {
+            Trace.TraceInformation("Room start confirmation ended: {0}.", exception.GetType().Name);
+        }
     }
 
     private async Task<bool> ConfirmConfigurationAsync(int captureGoal, CancellationToken token)
@@ -330,7 +389,7 @@ public sealed class PrivateRoomSession : IPrivateRoomSession
         PublishCurrent();
     }
 
-    private void PublishCurrent()
+    private void PublishCurrent(bool returnToLobby = false)
     {
         PrivateRoomSessionUpdate update;
         lock (_sync)
@@ -341,7 +400,8 @@ public sealed class PrivateRoomSession : IPrivateRoomSession
             }
             update = new PrivateRoomSessionUpdate(_room.Clone(), _isSynchronized, _failure)
             {
-                IsStartRecovery = _isStartRecovery
+                IsStartRecovery = _isStartRecovery,
+                ReturnToLobby = returnToLobby
             };
         }
         Updated?.Invoke(update);

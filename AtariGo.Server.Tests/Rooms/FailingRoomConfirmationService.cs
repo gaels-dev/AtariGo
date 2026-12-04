@@ -53,6 +53,21 @@ internal sealed class FailingRoomConfirmationService : IRoomsService
         _rooms.RecordSavedStart(reservation, gameId);
     }
 
+    public RoomOperationStatus ConfirmStart(int roomId, Guid attemptId, int userId)
+        => _rooms.ConfirmStart(roomId, attemptId, userId);
+
+    public Task<bool> WaitForStartConfirmationAsync(RoomStartReservation reservation,
+        CancellationToken cancellationToken)
+        => _rooms.WaitForStartConfirmationAsync(reservation, cancellationToken);
+
+    public void PlayerDisconnected(int userId) => _rooms.PlayerDisconnected(userId);
+
+    public IReadOnlyList<RoomStartReservation> ReserveExpiredStarts()
+        => _rooms.ReserveExpiredStarts();
+
+    public void CloseCancelledStart(RoomStartReservation reservation)
+        => _rooms.CloseCancelledStart(reservation);
+
     public RoomOperationResult CompleteStart(RoomStartReservation reservation, long gameId,
         Action? initializeGame = null)
     {

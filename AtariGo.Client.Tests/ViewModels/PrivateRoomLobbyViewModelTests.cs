@@ -220,7 +220,7 @@ public sealed class PrivateRoomLobbyViewModelTests
     }
 
     [TestMethod]
-    public async Task WatchRoomAsync_TransportFailure_ReconnectsAutomaticallyWithFullSnapshotAsync()
+    public async Task WatchRoomAsync_TransportFailure_ReturnsToLobbyAfterReconnectAsync()
     {
         // Arrange
         StubRoomsClient client = CreateWaitingClient();
@@ -229,20 +229,23 @@ public sealed class PrivateRoomLobbyViewModelTests
         recovered.Configuration.CaptureGoal = 5;
         client.WatchHandler = (_, token) => client.Observations.Count == 1
             ? FailedStream() : StreamRooms(new[] { recovered }, token);
-        using PrivateRoomLobbyViewModel model = CreateLobby(client);
+        INavigationService navigation =
+            DispatchProxy.Create<INavigationService, RecordingNavigationProxy>();
+        using var model = new PrivateRoomLobbyViewModel(navigation,
+            new PrivateRoomSession(client, client.Room),
+            new PrivateRoomNavigationContext(client.Room, true));
 
         // Act
-        Task observing = model.WatchRoomAsync();
-        await WaitUntilAsync(() => model.TargetCaptures == 5);
-        bool recoveredAutomatically = model.CanEditConfiguration;
-        model.Dispose();
-        await observing;
+        await model.WatchRoomAsync();
 
         // Assert
-        Assert.IsTrue(recoveredAutomatically);
+        Assert.AreEqual(client.Room.RoomId, client.LeftRoomId);
         Assert.HasCount(2, client.Observations);
         Assert.IsFalse(client.Observations[1].HasFromVersion);
-        Assert.AreEqual(string.Empty, model.ErrorMessage);
+        CollectionAssert.AreEqual(new[]
+        {
+            nameof(INavigationService.NavigateToMainMenu), nameof(INavigationService.OpenDialog)
+        }, ((RecordingNavigationProxy)navigation).Calls.ToArray());
     }
 
     [TestMethod]

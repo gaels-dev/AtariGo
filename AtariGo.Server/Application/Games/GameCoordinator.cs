@@ -103,6 +103,17 @@ public sealed class GameCoordinator : IDisposable, IAsyncDisposable
         Publish(result);
     }
 
+    public async Task CancelUnconfirmedPrivateGameAsync(long gameId,
+        CancellationToken cancellationToken)
+    {
+        using AsyncOperationLease lease = await _operations.EnterAsync(gameId, cancellationToken);
+        using IServiceScope scope = _scopeFactory.CreateScope();
+        GameCommandService commands = scope.ServiceProvider
+            .GetRequiredService<GameCommandService>();
+        GameOperationContext operation = await commands.LoadAsync(gameId, cancellationToken);
+        Publish(await commands.CancelUnconfirmedPrivateGameAsync(operation, cancellationToken));
+    }
+
     public async Task ConfirmPublicEntryAsync(GameSessionConnection connection,
         CancellationToken cancellationToken)
     {

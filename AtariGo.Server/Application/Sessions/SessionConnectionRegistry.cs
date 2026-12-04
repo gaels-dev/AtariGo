@@ -16,6 +16,8 @@ public sealed class SessionConnectionRegistry : ISessionConnectionRegistry, IDis
         new ConcurrentDictionary<int, SessionConnectionLease>();
     private readonly object _registryLock = new object();
 
+    public event Action<int>? PlayerDisconnected;
+
     public Task<AsyncOperationLease> EnterAccessAsync(int userId,
         CancellationToken cancellationToken)
     {
@@ -161,12 +163,14 @@ public sealed class SessionConnectionRegistry : ISessionConnectionRegistry, IDis
             _connections.TryRemove(connection.ConnectionInfo.UserId, out _);
             connection.Stop();
             NotifyFriends(connection, isOnline: false);
-            return true;
         }
+        PlayerDisconnected?.Invoke(connection.ConnectionInfo.UserId);
+        return true;
     }
 
     public void DisconnectSession(long sessionId)
     {
+        int userId;
         lock (_registryLock)
         {
             SessionConnectionLease? connection = _connections.Values
@@ -177,10 +181,12 @@ public sealed class SessionConnectionRegistry : ISessionConnectionRegistry, IDis
                 return;
             }
 
-            _connections.TryRemove(connection.ConnectionInfo.UserId, out _);
+            userId = connection.ConnectionInfo.UserId;
+            _connections.TryRemove(userId, out _);
             connection.Revoke();
             NotifyFriends(connection, isOnline: false);
         }
+        PlayerDisconnected?.Invoke(userId);
     }
 
     private void ReplaceConnection(SessionConnectionLease connection)

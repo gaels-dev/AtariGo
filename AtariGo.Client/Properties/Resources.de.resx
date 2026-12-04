@@ -1074,4 +1074,25 @@
   <data name="Connection_Err_CredentialRevoked" xml:space="preserve">
     <value>Dein Zugang konnte nicht bestätigt werden. Melde dich erneut an.</value>
   </data>
+  <data name="PrivateRoom_Title_Notice" xml:space="preserve">
+    <value>Privater Raum</value>
+  </data>
+  <data name="PrivateRoom_Msg_HostDisconnected" xml:space="preserve">
+    <value>Die Verbindung zum Gastgeber wurde getrennt. Der Raum wurde geschlossen.</value>
+  </data>
+  <data name="PrivateRoom_Msg_OpponentDisconnected" xml:space="preserve">
+    <value>Dein Gegner hat die Verbindung verloren. Du kannst einen anderen Spieler einladen.</value>
+  </data>
+  <data name="PrivateRoom_Err_StartRetry" xml:space="preserve">
+    <value>Das Spiel konnte nicht gestartet werden. Versuche es erneut.</value>
+  </data>
+  <data name="PrivateRoom_Msg_StartExpired" xml:space="preserve">
+    <value>Die Frist zum Spielstart ist abgelaufen und der Raum wurde geschlossen.</value>
+  </data>
+  <data name="PrivateRoom_Msg_StartDisconnected" xml:space="preserve">
+    <value>Ein Spieler hat vor dem Spielstart die Verbindung verloren. Der Raum wurde geschlossen.</value>
+  </data>
+  <data name="PrivateRoom_Msg_NoLongerAvailable" xml:space="preserve">
+    <value>Der Raum ist nicht mehr verfügbar.</value>
+  </data>
 </root>

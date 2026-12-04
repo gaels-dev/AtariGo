@@ -45,7 +45,10 @@ public sealed class GameLifecycleGrpcService : GameLifecycle.GameLifecycleBase
             }
 
             var command = new RoomStartRequest(request.RoomId, request.ExpectedRoomVersion,
-                identity.UserId);
+                identity.UserId)
+            {
+                RequirePlayerConfirmation = true
+            };
             RoomOperationResult result = await _gameLifecycle.StartGameAsync(
                 command, context.CancellationToken);
             RoomSnapshot room = RoomGrpcMapping.MapRoom(result);

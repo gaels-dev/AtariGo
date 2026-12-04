@@ -26,4 +26,7 @@ public sealed record PrivateRoom(
     {
         get; init;
     }
+
+    public Guid? StartAttemptId { get; init; }
+    public PrivateRoomNotice Notice { get; init; }
 }

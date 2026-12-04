@@ -57,6 +57,34 @@ public sealed class PrivateRoomSessionTests
     }
 
     [TestMethod]
+    public async Task WatchAsync_StartAttempts_ConfirmsEachCurrentAttemptAsync()
+    {
+        // Arrange
+        StubRoomsClient client = CreateClient();
+        RoomSnapshot first = client.Room.Clone();
+        first.Version++;
+        first.StartAttemptId = Guid.NewGuid().ToString("N");
+        RoomSnapshot second = first.Clone();
+        second.Version++;
+        second.StartAttemptId = Guid.NewGuid().ToString("N");
+        RoomSnapshot closed = second.Clone();
+        closed.Version++;
+        closed.StartAttemptId = string.Empty;
+        closed.State = RoomState.Closed;
+        client.Updates.AddRange(new[] { first, second, first, closed });
+        using var session = new PrivateRoomSession(client, client.Room);
+
+        // Act
+        await session.WatchAsync(CancellationToken.None).WaitAsync(completionTimeout);
+
+        // Assert
+        CollectionAssert.AreEqual(new[] { first.StartAttemptId, second.StartAttemptId },
+            client.Confirmations.Select(confirmation => confirmation.AttemptId).ToArray());
+        Assert.IsTrue(client.Confirmations.All(
+            confirmation => confirmation.RoomId == first.RoomId));
+    }
+
+    [TestMethod]
     public async Task WatchAsync_ConcurrentCalls_SharesOneObservationAsync()
     {
         // Arrange

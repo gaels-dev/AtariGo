@@ -150,6 +150,25 @@ public sealed class RoomsGrpcService : AtariGo.Contracts.Rooms.RoomsBase
         }
     }
 
+    public override async Task<ConfirmRoomStartResponse> ConfirmRoomStart(
+        ConfirmRoomStartRequest request, ServerCallContext context)
+    {
+        LobbyParticipant participant = await GetParticipantAsync(context);
+        if (!Guid.TryParseExact(request.AttemptId, "N", out Guid attemptId))
+        {
+            throw new RpcException(new Status(StatusCode.InvalidArgument,
+                "Invalid start attempt."));
+        }
+
+        RoomOperationStatus status = _roomsService.ConfirmStart(request.RoomId, attemptId,
+            participant.UserId);
+        if (status != RoomOperationStatus.Success)
+        {
+            throw RoomGrpcMapping.CreateRoomFailure(status);
+        }
+        return new ConfirmRoomStartResponse();
+    }
+
     public override async Task<UpdateRoomConfigurationResponse> UpdateRoomConfiguration(
         UpdateRoomConfigurationRequest request,
         ServerCallContext context)

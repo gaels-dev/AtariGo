@@ -26,7 +26,9 @@ internal static class RoomGrpcMapping
                 TurnTimeSeconds = room.Configuration.TurnTimeSeconds
             },
             Version = room.Version,
-            State = RoomState.Waiting
+            State = RoomState.Waiting,
+            StartAttemptId = room.StartAttemptId?.ToString("N") ?? string.Empty,
+            Notice = MapNotice(room.Notice)
         };
 
         if (room.IsClosed)
@@ -71,7 +73,20 @@ internal static class RoomGrpcMapping
         return result.Room ?? throw new InvalidOperationException("Room result is missing.");
     }
 
-    private static RpcException CreateRoomFailure(RoomOperationStatus status)
+    private static RoomNotice MapNotice(PrivateRoomNotice notice)
+    {
+        return notice switch
+        {
+            PrivateRoomNotice.HostDisconnected => RoomNotice.HostDisconnected,
+            PrivateRoomNotice.OpponentDisconnected => RoomNotice.OpponentDisconnected,
+            PrivateRoomNotice.StartRecovery => RoomNotice.StartRecovery,
+            PrivateRoomNotice.StartExpired => RoomNotice.StartExpired,
+            PrivateRoomNotice.SavedStartDisconnected => RoomNotice.SavedStartDisconnected,
+            _ => RoomNotice.None
+        };
+    }
+
+    internal static RpcException CreateRoomFailure(RoomOperationStatus status)
     {
         return status switch
         {
@@ -103,6 +118,8 @@ internal static class RoomGrpcMapping
                 AccountSanctionGrpcErrors.CreateParticipantSuspended(),
             RoomOperationStatus.StartInProgress => new RpcException(new Status(
                 StatusCode.FailedPrecondition, "The room is starting or has started.")),
+            RoomOperationStatus.StartInterrupted => new RpcException(new Status(
+                StatusCode.FailedPrecondition, "The room start was interrupted.")),
             _ => new RpcException(new Status(StatusCode.Internal, "Room operation failed."))
         };
     }

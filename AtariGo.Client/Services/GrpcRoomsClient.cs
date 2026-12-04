@@ -73,6 +73,15 @@ public sealed class GrpcRoomsClient : IRoomsClient
         await GrpcCallPolicy.ExecuteAsync(() => call.ResponseAsync);
     }
 
+    public async Task ConfirmRoomStartAsync(ConfirmRoomStartRequest request,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        using AsyncUnaryCall<ConfirmRoomStartResponse> call = _client.ConfirmRoomStartAsync(
+            request, Options(cancellationToken));
+        await GrpcCallPolicy.ExecuteAsync(() => call.ResponseAsync);
+    }
+
     public async Task LeaveRoomAsync(int roomId, CancellationToken cancellationToken)
     {
         var request = new LeaveRoomRequest { RoomId = roomId };

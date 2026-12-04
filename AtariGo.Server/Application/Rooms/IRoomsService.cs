@@ -32,12 +32,23 @@ public interface IRoomsService
 
     RoomStartReservationResult ReserveStart(RoomStartRequest startRequest);
 
+    RoomOperationStatus ConfirmStart(int roomId, Guid attemptId, int userId);
+
+    Task<bool> WaitForStartConfirmationAsync(RoomStartReservation reservation,
+        CancellationToken cancellationToken);
+
     void RecordSavedStart(RoomStartReservation reservation, long gameId);
 
     RoomOperationResult CompleteStart(RoomStartReservation reservation, long gameId,
         Action? initializeGame = null);
 
     void CancelStart(RoomStartReservation reservation);
+
+    void PlayerDisconnected(int userId);
+
+    IReadOnlyList<RoomStartReservation> ReserveExpiredStarts();
+
+    void CloseCancelledStart(RoomStartReservation reservation);
 
     IAsyncEnumerable<RoomOperationResult> WatchRoomAsync(
         RoomObservation observation,

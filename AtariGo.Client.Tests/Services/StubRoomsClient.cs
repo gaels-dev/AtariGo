@@ -44,6 +44,8 @@ internal sealed class StubRoomsClient : IRoomsClient
 
     public List<string> Operations { get; } = new List<string>();
 
+    public List<ConfirmRoomStartRequest> Confirmations { get; } = new();
+
     public string? JoinedCode
     {
         get; private set;
@@ -115,6 +117,13 @@ internal sealed class StubRoomsClient : IRoomsClient
         Operations.Add("Start");
         StartRequest = request;
         return StartHandler is null ? Task.CompletedTask : StartHandler(request);
+    }
+
+    public Task ConfirmRoomStartAsync(ConfirmRoomStartRequest request,
+        CancellationToken cancellationToken)
+    {
+        Confirmations.Add(request);
+        return Task.CompletedTask;
     }
 
     public Task LeaveRoomAsync(int roomId, CancellationToken cancellationToken)

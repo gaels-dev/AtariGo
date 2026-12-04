@@ -185,7 +185,11 @@ public sealed class RoomsGrpcServiceTests
             RoomId = joined.Room.RoomId,
             ExpectedRoomVersion = joined.Room.Version
         };
-        StartGameResponse started = await lifecycle.StartGameAsync(request, hostOptions);
+        using AsyncUnaryCall<StartGameResponse> start =
+            lifecycle.StartGameAsync(request, hostOptions);
+        await Task.WhenAll(ConfirmObservedStartAsync(hostWatch.ResponseStream, host, hostOptions),
+            ConfirmObservedStartAsync(guestWatch.ResponseStream, guest, guestOptions));
+        StartGameResponse started = await start;
         bool hostReceived = await hostWatch.ResponseStream.MoveNext(timeout.Token);
         bool guestReceived = await guestWatch.ResponseStream.MoveNext(timeout.Token);
 
@@ -234,20 +238,41 @@ public sealed class RoomsGrpcServiceTests
             update, host);
         bool receivedHost = await hostWatch.ResponseStream.MoveNext(timeout.Token);
         bool receivedGuest = await guestWatch.ResponseStream.MoveNext(timeout.Token);
+        RoomSnapshot observedByHost = hostWatch.ResponseStream.Current;
+        RoomSnapshot observedByGuest = guestWatch.ResponseStream.Current;
         var lifecycle = new GameLifecycle.GameLifecycleClient(channel);
-        StartGameResponse started = await lifecycle.StartGameAsync(new StartGameRequest
+        var request = new StartGameRequest
         {
             RoomId = confirmed.Room.RoomId,
             ExpectedRoomVersion = confirmed.Room.Version
-        }, host);
+        };
+        using AsyncUnaryCall<StartGameResponse> start = lifecycle.StartGameAsync(request, host);
+        await Task.WhenAll(ConfirmObservedStartAsync(hostWatch.ResponseStream, client, host),
+            ConfirmObservedStartAsync(guestWatch.ResponseStream, client, guest));
+        StartGameResponse started = await start;
 
         // Assert
         Assert.IsTrue(receivedHost && receivedGuest);
         Assert.AreEqual(3, confirmed.Room.Configuration.CaptureGoal);
         Assert.AreEqual(joined.Room.Version + 1, confirmed.Room.Version);
-        Assert.AreEqual(confirmed.Room, hostWatch.ResponseStream.Current);
-        Assert.AreEqual(confirmed.Room, guestWatch.ResponseStream.Current);
+        Assert.AreEqual(confirmed.Room, observedByHost);
+        Assert.AreEqual(confirmed.Room, observedByGuest);
         Assert.AreEqual(confirmed.Room.Configuration, started.BoardConfig);
+    }
+
+    private static async Task ConfirmObservedStartAsync(IAsyncStreamReader<RoomSnapshot> stream,
+        Contracts.Rooms.RoomsClient client, CallOptions options)
+    {
+        Assert.IsTrue(await stream.MoveNext(options.CancellationToken));
+        RoomSnapshot room = stream.Current;
+        Assert.AreEqual(RoomState.Waiting, room.State);
+        Assert.AreEqual(0L, room.GameId);
+        Assert.IsFalse(string.IsNullOrEmpty(room.StartAttemptId));
+        await client.ConfirmRoomStartAsync(new ConfirmRoomStartRequest
+        {
+            RoomId = room.RoomId,
+            AttemptId = room.StartAttemptId
+        }, options);
     }
 
     [TestMethod]

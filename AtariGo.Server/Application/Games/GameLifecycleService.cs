@@ -54,12 +54,6 @@ public sealed class GameLifecycleService : IGameLifecycleService
 
         try
         {
-            if (reservation.SavedGameId is long savedGameId)
-            {
-                Game saved = await LoadSavedGameAsync(savedGameId, cancellationToken);
-                return ConfirmSavedGame(reservation, saved);
-            }
-
             if (await HasSuspendedPlayerAsync(reservation.Room.Host.UserId,
                 reservation.Room.Opponent?.UserId, cancellationToken))
             {
@@ -67,9 +61,7 @@ public sealed class GameLifecycleService : IGameLifecycleService
                     RoomOperationStatus.AccountRestricted, result.Room);
             }
 
-            Game game = await PersistGameAsync(reservation.Room, CancellationToken.None);
-            _roomsService.RecordSavedStart(reservation, game.GameId);
-            return ConfirmSavedGame(reservation, game);
+            return await StartReservedGameAsync(reservation, cancellationToken);
         }
         catch
         {
@@ -116,6 +108,25 @@ public sealed class GameLifecycleService : IGameLifecycleService
         return game.GameId;
     }
 
+    private async Task<RoomOperationResult> StartReservedGameAsync(
+        RoomStartReservation reservation, CancellationToken cancellationToken)
+    {
+        if (!await _roomsService.WaitForStartConfirmationAsync(reservation, cancellationToken))
+        {
+            return new RoomOperationResult(RoomOperationStatus.StartInterrupted);
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        if (reservation.SavedGameId is long savedGameId)
+        {
+            Game saved = await LoadSavedGameAsync(savedGameId, cancellationToken);
+            return ConfirmSavedGame(reservation, saved);
+        }
+
+        Game game = await PersistGameAsync(reservation.Room, CancellationToken.None);
+        _roomsService.RecordSavedStart(reservation, game.GameId);
+        return ConfirmSavedGame(reservation, game);
+    }
+
     private Task<Game> LoadSavedGameAsync(long gameId, CancellationToken cancellationToken)
     {
         return _dbContext.Games.AsNoTracking().Include(game => game.GameConfiguration)
@@ -129,7 +140,8 @@ public sealed class GameLifecycleService : IGameLifecycleService
         {
             RoomOperationResult completed = CompleteStartWithRetry(reservation, game.GameId,
                 initializeGame);
-            if (completed.Status != RoomOperationStatus.Success)
+            if (completed.Status is not (RoomOperationStatus.Success
+                or RoomOperationStatus.StartInterrupted))
             {
                 throw new InvalidOperationException(
                     $"Room confirmation returned {completed.Status}.");

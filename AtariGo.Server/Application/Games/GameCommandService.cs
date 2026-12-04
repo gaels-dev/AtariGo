@@ -80,6 +80,25 @@ public sealed class GameCommandService
         return CreateResult(game, next);
     }
 
+    internal async Task<GameOperationResult> CancelUnconfirmedPrivateGameAsync(
+        GameOperationContext operation, CancellationToken cancellationToken)
+    {
+        Game game = operation.Game;
+        GameRuntimeState progress = operation.Progress;
+        if (game.GameType != DatabaseValues.GameTypes.Private
+            || progress.Status is not (GameRuntimeState.Waiting or GameRuntimeState.Cancelled))
+        {
+            throw new InvalidOperationException(
+                "Only an unconfirmed private game can be cancelled.");
+        }
+        if (progress.Status == GameRuntimeState.Waiting)
+        {
+            progress = GameClock.CancelWaiting(progress);
+            await _store.SaveAsync(game, progress, cancellationToken);
+        }
+        return CreateResult(game, progress);
+    }
+
     public void EnsureReconnectAllowed(GameOperationContext operation, string playerKey)
     {
         ArgumentNullException.ThrowIfNull(operation);

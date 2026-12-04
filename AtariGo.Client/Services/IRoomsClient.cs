@@ -18,6 +18,9 @@ public interface IRoomsClient
 
     Task StartGameAsync(StartGameRequest request, CancellationToken cancellationToken);
 
+    Task ConfirmRoomStartAsync(ConfirmRoomStartRequest request,
+        CancellationToken cancellationToken);
+
     Task LeaveRoomAsync(int roomId, CancellationToken cancellationToken);
 
     IAsyncEnumerable<RoomSnapshot> WatchRoomAsync(

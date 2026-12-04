@@ -11,6 +11,8 @@ public sealed class RoomsService : IRoomsService
     private const string InvitationCodeAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
     private const int InvitationLifetimeMinutes = 2;
     private const int RoomLifetimeHours = 1;
+    private const int StartConfirmationSeconds = 3;
+    private const int StartRecoverySeconds = 30;
 
     private static readonly TimeSpan roomLifetime = TimeSpan.FromHours(RoomLifetimeHours);
 
@@ -307,6 +309,10 @@ public sealed class RoomsService : IRoomsService
                 return new RoomOperationResult(RoomOperationStatus.NotMember);
             }
 
+            if (TryLeaveDuringStart(entry, userId))
+            {
+                return new RoomOperationResult(RoomOperationStatus.Success, room);
+            }
             if (entry.IsStarting || room.GameId is not null)
             {
                 return new RoomOperationResult(RoomOperationStatus.StartInProgress);
@@ -352,11 +358,74 @@ public sealed class RoomsService : IRoomsService
                 return new RoomStartReservationResult(status, snapshot);
             }
 
-            Guid reservationId = Guid.NewGuid();
-            entry.StartReservationId = reservationId;
-            var reservation = new RoomStartReservation(reservationId, snapshot,
-                entry.SavedStartGameId);
-            return new RoomStartReservationResult(status, snapshot, reservation);
+            RoomStartReservation reservation = ClaimStart(entry,
+                startRequest.RequirePlayerConfirmation);
+            return new RoomStartReservationResult(status, reservation.Room, reservation);
+        }
+    }
+
+    public RoomOperationStatus ConfirmStart(int roomId, Guid attemptId, int userId)
+    {
+        lock (_roomLock)
+        {
+            if (!_rooms.TryGetValue(roomId, out RoomEntry? entry))
+            {
+                return RoomOperationStatus.NotFound;
+            }
+            if (!IsMember(entry.Snapshot, userId))
+            {
+                return RoomOperationStatus.NotMember;
+            }
+
+            RoomStartConfirmation? confirmation = entry.StartConfirmation;
+            if (entry.StartReservationId != attemptId || confirmation is null
+                || entry.PendingDeparture != PrivateRoomNotice.None
+                || _timeProvider.GetUtcNow() >= confirmation.Deadline)
+            {
+                return RoomOperationStatus.StartInterrupted;
+            }
+
+            confirmation.Confirm(entry.Snapshot.Host.UserId == userId);
+            return RoomOperationStatus.Success;
+        }
+    }
+
+    public async Task<bool> WaitForStartConfirmationAsync(RoomStartReservation reservation,
+        CancellationToken cancellationToken)
+    {
+        RoomStartConfirmation? confirmation = reservation.Confirmation;
+        if (confirmation is null)
+        {
+            return true;
+        }
+
+        TimeSpan remaining = confirmation.Deadline - _timeProvider.GetUtcNow();
+        if (remaining > TimeSpan.Zero)
+        {
+            try
+            {
+                await confirmation.Ready.WaitAsync(remaining, _timeProvider, cancellationToken);
+            }
+            catch (TimeoutException)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+        }
+
+        lock (_roomLock)
+        {
+            if (!_rooms.TryGetValue(reservation.Room.RoomId, out RoomEntry? entry)
+                || !IsCurrentStart(entry, reservation)
+                || entry.PendingDeparture != PrivateRoomNotice.None)
+            {
+                return false;
+            }
+            if (!confirmation.IsReady)
+            {
+                entry.PendingDeparture = confirmation.HostConfirmed
+                    ? PrivateRoomNotice.OpponentDisconnected : PrivateRoomNotice.HostDisconnected;
+            }
+            return confirmation.IsReady;
         }
     }
 
@@ -404,10 +473,17 @@ public sealed class RoomsService : IRoomsService
             {
                 return new RoomOperationResult(RoomOperationStatus.StartInProgress, currentRoom);
             }
+            if (entry.PendingDeparture != PrivateRoomNotice.None
+                || entry.StartConfirmation is { IsReady: false })
+            {
+                return new RoomOperationResult(RoomOperationStatus.StartInterrupted, currentRoom);
+            }
 
             PrivateRoom startedRoom = currentRoom with
             {
                 GameId = gameId,
+                StartAttemptId = null,
+                Notice = PrivateRoomNotice.None,
                 Version = currentRoom.Version + 1
             };
             _invitations.Invalidate(currentRoom.RoomId);
@@ -415,6 +491,8 @@ public sealed class RoomsService : IRoomsService
             entry.CompletedStartReservationId = reservation.ReservationId;
             entry.StartReservationId = null;
             entry.SavedStartGameId = null;
+            entry.StartRecoveryDeadline = null;
+            entry.StartConfirmation = null;
             entry.Publish(startedRoom);
             return new RoomOperationResult(RoomOperationStatus.Success, startedRoom);
         }
@@ -431,10 +509,49 @@ public sealed class RoomsService : IRoomsService
                 return;
             }
 
-            entry.StartReservationId = null;
-            if (entry.SavedStartGameId is null && entry.ExpiresAt <= _timeProvider.GetUtcNow())
+            ReleaseStart(entry);
+        }
+    }
+
+    public void PlayerDisconnected(int userId)
+    {
+        lock (_roomLock)
+        {
+            if (_invitationNotifier.IsUserConnected(userId))
             {
-                CloseRoom(entry);
+                return;
+            }
+
+            RoomEntry[] affected = _rooms.Values.Where(entry => entry.Snapshot.GameId is null
+                && IsMember(entry.Snapshot, userId)).ToArray();
+            foreach (RoomEntry entry in affected)
+            {
+                RecordDeparture(entry, userId);
+            }
+        }
+    }
+
+    public IReadOnlyList<RoomStartReservation> ReserveExpiredStarts()
+    {
+        lock (_roomLock)
+        {
+            DateTimeOffset now = _timeProvider.GetUtcNow();
+            return _rooms.Values.Where(entry => CanCancelSavedStart(entry, now))
+                .Select(entry => ClaimStart(entry, false)).ToArray();
+        }
+    }
+
+    public void CloseCancelledStart(RoomStartReservation reservation)
+    {
+        ArgumentNullException.ThrowIfNull(reservation);
+        lock (_roomLock)
+        {
+            if (_rooms.TryGetValue(reservation.Room.RoomId, out RoomEntry? entry)
+                && IsCurrentStart(entry, reservation))
+            {
+                PrivateRoomNotice notice = entry.PendingDeparture == PrivateRoomNotice.None
+                    ? PrivateRoomNotice.StartExpired : PrivateRoomNotice.SavedStartDisconnected;
+                CloseRoom(entry, notice);
             }
         }
     }
@@ -497,6 +614,7 @@ public sealed class RoomsService : IRoomsService
         entry.Publish(room with
         {
             Opponent = participant,
+            Notice = PrivateRoomNotice.None,
             Version = room.Version + 1
         });
         _invitations.Invalidate(room.RoomId, acceptedInvitationId);
@@ -585,7 +703,7 @@ public sealed class RoomsService : IRoomsService
             : RoomOperationStatus.InvalidConfiguration;
     }
 
-    private static RoomOperationStatus ValidateStart(RoomStartRequest request, RoomEntry entry)
+    private RoomOperationStatus ValidateStart(RoomStartRequest request, RoomEntry entry)
     {
         PrivateRoom room = entry.Snapshot;
         if (room.Host.UserId != request.UserId)
@@ -598,12 +716,13 @@ public sealed class RoomsService : IRoomsService
             return RoomOperationStatus.Success;
         }
 
-        if (entry.StartReservationId is not null)
+        if (entry.StartReservationId is not null
+            || CanCancelSavedStart(entry, _timeProvider.GetUtcNow()))
         {
             return RoomOperationStatus.StartInProgress;
         }
 
-        if (room.Version != request.ExpectedVersion)
+        if (entry.SavedStartGameId is null && room.Version != request.ExpectedVersion)
         {
             return RoomOperationStatus.VersionMismatch;
         }
@@ -620,6 +739,122 @@ public sealed class RoomsService : IRoomsService
     {
         return entry.StartReservationId == reservation.ReservationId
             && entry.Snapshot == reservation.Room;
+    }
+
+    private RoomStartReservation ClaimStart(RoomEntry entry, bool requireConfirmation)
+    {
+        Guid attemptId = Guid.NewGuid();
+        entry.StartReservationId = attemptId;
+        if (requireConfirmation)
+        {
+            DateTimeOffset deadline = _timeProvider.GetUtcNow()
+                .AddSeconds(StartConfirmationSeconds);
+            entry.StartConfirmation = new RoomStartConfirmation(deadline);
+            PrivateRoom snapshot = entry.Snapshot;
+            entry.Publish(snapshot with
+            {
+                StartAttemptId = attemptId,
+                Notice = PrivateRoomNotice.None,
+                Version = snapshot.Version + 1
+            });
+        }
+
+        return new RoomStartReservation(attemptId, entry.Snapshot, entry.SavedStartGameId)
+        {
+            Confirmation = entry.StartConfirmation
+        };
+    }
+
+    private void ReleaseStart(RoomEntry entry)
+    {
+        entry.StartReservationId = null;
+        entry.StartConfirmation = null;
+        DateTimeOffset now = _timeProvider.GetUtcNow();
+        if (entry.SavedStartGameId is not null)
+        {
+            entry.StartRecoveryDeadline ??= now.AddSeconds(StartRecoverySeconds);
+            PublishStartNotice(entry, PrivateRoomNotice.StartRecovery);
+        }
+        else if (entry.PendingDeparture != PrivateRoomNotice.None)
+        {
+            ApplyDeparture(entry);
+        }
+        else if (entry.ExpiresAt <= now)
+        {
+            CloseRoom(entry);
+        }
+        else if (entry.Snapshot.StartAttemptId is not null)
+        {
+            PublishStartNotice(entry, PrivateRoomNotice.None);
+        }
+    }
+
+    private static void PublishStartNotice(RoomEntry entry, PrivateRoomNotice notice)
+    {
+        PrivateRoom room = entry.Snapshot;
+        if (room.StartAttemptId is null && room.Notice == notice)
+        {
+            return;
+        }
+        entry.Publish(room with
+        {
+            StartAttemptId = null,
+            Notice = notice,
+            Version = room.Version + 1
+        });
+    }
+
+    private static bool CanCancelSavedStart(RoomEntry entry, DateTimeOffset now)
+    {
+        return entry.SavedStartGameId is not null && entry.StartReservationId is null
+            && (entry.PendingDeparture != PrivateRoomNotice.None
+                || entry.StartRecoveryDeadline <= now);
+    }
+
+    private void RecordDeparture(RoomEntry entry, int userId)
+    {
+        bool isHost = entry.Snapshot.Host.UserId == userId;
+        if (isHost || entry.PendingDeparture == PrivateRoomNotice.None)
+        {
+            entry.PendingDeparture = isHost
+                ? PrivateRoomNotice.HostDisconnected : PrivateRoomNotice.OpponentDisconnected;
+        }
+        entry.StartConfirmation?.Interrupt();
+        if (!entry.IsStarting)
+        {
+            ApplyDeparture(entry);
+        }
+    }
+
+    private bool TryLeaveDuringStart(RoomEntry entry, int userId)
+    {
+        if (entry.Snapshot.GameId is not null
+            || (entry.StartConfirmation is null && entry.SavedStartGameId is null))
+        {
+            return false;
+        }
+        RecordDeparture(entry, userId);
+        return true;
+    }
+
+    private void ApplyDeparture(RoomEntry entry)
+    {
+        PrivateRoomNotice notice = entry.PendingDeparture;
+        entry.PendingDeparture = PrivateRoomNotice.None;
+        if (notice == PrivateRoomNotice.HostDisconnected)
+        {
+            CloseRoom(entry, notice);
+            return;
+        }
+
+        PrivateRoom room = entry.Snapshot;
+        entry.Publish(room with
+        {
+            Opponent = null,
+            StartAttemptId = null,
+            Notice = notice,
+            Version = room.Version + 1
+        });
     }
 
     private static RoomOperationResult ReuseRoom(
@@ -766,7 +1001,7 @@ public sealed class RoomsService : IRoomsService
         }
     }
 
-    private void CloseRoom(RoomEntry entry)
+    private void CloseRoom(RoomEntry entry, PrivateRoomNotice notice = PrivateRoomNotice.None)
     {
         PrivateRoom room = entry.Snapshot;
         _invitations.Invalidate(room.RoomId);
@@ -775,6 +1010,8 @@ public sealed class RoomsService : IRoomsService
         entry.Publish(room with
         {
             IsClosed = true,
+            StartAttemptId = null,
+            Notice = notice,
             Version = room.Version + 1
         });
     }

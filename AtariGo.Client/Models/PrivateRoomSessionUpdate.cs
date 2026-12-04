@@ -11,4 +11,6 @@ public sealed record PrivateRoomSessionUpdate(
     {
         get; init;
     }
+
+    public bool ReturnToLobby { get; init; }
 }

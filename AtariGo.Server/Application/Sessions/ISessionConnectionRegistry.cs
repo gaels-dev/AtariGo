@@ -5,6 +5,8 @@ namespace AtariGo.Server.Application.Sessions;
 
 public interface ISessionConnectionRegistry : IRoomInvitationNotifier
 {
+    event Action<int>? PlayerDisconnected;
+
     Task<AsyncOperationLease> EnterAccessAsync(int userId, CancellationToken cancellationToken);
 
     SessionConnectionLease? Register(SessionConnectionInfo connectionInfo);

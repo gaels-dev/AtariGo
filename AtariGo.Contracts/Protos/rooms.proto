@@ -11,6 +11,7 @@ service Rooms {
   rpc JoinRoom (JoinRoomRequest) returns (JoinRoomResponse);
   rpc LeaveRoom (LeaveRoomRequest) returns (LeaveRoomResponse);
   rpc WatchRoom (WatchRoomRequest) returns (stream RoomSnapshot);
+  rpc ConfirmRoomStart (ConfirmRoomStartRequest) returns (ConfirmRoomStartResponse);
 }
 
 message CreatePrivateRoomRequest {
@@ -46,6 +47,13 @@ message WatchRoomRequest {
   optional int32 from_version = 2;
 }
 
+message ConfirmRoomStartRequest {
+  int32 room_id = 1;
+  string attempt_id = 2;
+}
+
+message ConfirmRoomStartResponse {}
+
 message RoomSnapshot {
   int32 room_id = 1;
   string invitation_code = 2;
@@ -54,6 +62,17 @@ message RoomSnapshot {
   int32 version = 5;
   RoomState state = 6;
   int64 game_id = 7;
+  string start_attempt_id = 8;
+  RoomNotice notice = 9;
+}
+
+enum RoomNotice {
+  ROOM_NOTICE_NONE = 0;
+  ROOM_NOTICE_HOST_DISCONNECTED = 1;
+  ROOM_NOTICE_OPPONENT_DISCONNECTED = 2;
+  ROOM_NOTICE_START_RECOVERY = 3;
+  ROOM_NOTICE_START_EXPIRED = 4;
+  ROOM_NOTICE_SAVED_START_DISCONNECTED = 5;
 }
 
 message RoomConfiguration {

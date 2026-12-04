@@ -5,6 +5,7 @@ using System.Windows.Input;
 using AtariGo.Client.Commands;
 using AtariGo.Client.Models;
 using AtariGo.Client.Services;
+using AtariGo.Client.ViewModels.Dialogs;
 using AtariGo.Contracts;
 using AtariGo.Contracts.Validation;
 
@@ -89,7 +90,7 @@ public sealed class PrivateRoomLobbyViewModel : ViewModelBase, IDisposable
     }
 
     public bool CanEditConfiguration => IsHost && CanLeaveRoom && _isSynchronized
-        && _room.State == RoomState.Waiting;
+        && _room.State == RoomState.Waiting && _room.StartAttemptId.Length == 0;
 
     public bool CanStartGame => CanEditConfiguration
         && PrivateRoomCaptureGoalRules.IsValid(SelectedCaptureGoal)
@@ -219,29 +220,57 @@ public sealed class PrivateRoomLobbyViewModel : ViewModelBase, IDisposable
         ApplyRoom(update.Room);
         ErrorMessage = GetFailureMessage(update);
         NotifyConfigurationState();
-        NavigateForRoom(update.Room);
+        NavigateForRoom(update);
     }
 
-    private void NavigateForRoom(RoomSnapshot room)
+    private void NavigateForRoom(PrivateRoomSessionUpdate update)
     {
         if (_hasNavigated)
         {
             return;
         }
-        if (room.State == RoomState.Closed)
-        {
-            _hasNavigated = true;
-            _navigationService.NavigateToMainMenu();
-        }
-        else if (room.State == RoomState.Started && room.GameId > 0)
+        RoomSnapshot room = update.Room;
+        if (room.State == RoomState.Started && room.GameId > 0)
         {
             _hasNavigated = true;
             _navigationService.NavigateToSharedGame(new PrivateRoomNavigationContext(room, IsHost));
         }
+        else if (room.State == RoomState.Closed || ShouldReturnToLobby(update))
+        {
+            _hasNavigated = true;
+            ReturnToLobby(ErrorMessage);
+        }
     }
 
-    private static string GetFailureMessage(PrivateRoomSessionUpdate update)
+    private bool ShouldReturnToLobby(PrivateRoomSessionUpdate update)
     {
+        return update.ReturnToLobby || update.Failure is ClientFailureReason.NotFound
+            or ClientFailureReason.PermissionDenied
+            || (!IsHost && update.Room.Notice == RoomNotice.OpponentDisconnected);
+    }
+
+    private void ReturnToLobby(string message)
+    {
+        _navigationService.NavigateToMainMenu();
+        if (message.Length != 0)
+        {
+            var dialog = new GameOverDialogViewModel(GetMessage("PrivateRoom_Title_Notice"),
+                message, GetMessage("ReportPlayer_Btn_Close"));
+            _navigationService.OpenDialog(dialog);
+        }
+    }
+
+    private string GetFailureMessage(PrivateRoomSessionUpdate update)
+    {
+        if (update.ReturnToLobby)
+        {
+            return GetMessage("Connection_Err_Unavailable");
+        }
+        string? notice = GetRoomNoticeKey(update.Room.Notice);
+        if (notice is not null)
+        {
+            return GetMessage(notice);
+        }
         if (update.IsStartRecovery)
         {
             string recoveryKey = update.Failure == ClientFailureReason.VersionConflict
@@ -249,19 +278,37 @@ public sealed class PrivateRoomLobbyViewModel : ViewModelBase, IDisposable
                 : "PrivateRoom_Err_ConfigurationUnconfirmed";
             return GetMessage(recoveryKey);
         }
-        if (update.Failure == ClientFailureReason.None)
+        string? key = GetConnectionFailureKey(update.Failure);
+        return key is null ? string.Empty : GetMessage(key);
+    }
+
+    private static string? GetConnectionFailureKey(ClientFailureReason failure)
+    {
+        return failure switch
         {
-            return string.Empty;
-        }
-        string key = update.Failure switch
-        {
+            ClientFailureReason.None => null,
             ClientFailureReason.Timeout => "Connection_Err_Timeout",
             ClientFailureReason.Unavailable => "Connection_Err_Unavailable",
             ClientFailureReason.SessionExpired => "Connection_Err_SessionExpired",
             ClientFailureReason.Cancelled => "Connection_Err_Cancelled",
+            ClientFailureReason.NotFound or ClientFailureReason.PermissionDenied =>
+                "PrivateRoom_Msg_NoLongerAvailable",
             _ => "Connection_Err_RequestFailed"
         };
-        return GetMessage(key);
+    }
+
+    private string? GetRoomNoticeKey(RoomNotice notice)
+    {
+        return notice switch
+        {
+            RoomNotice.HostDisconnected => "PrivateRoom_Msg_HostDisconnected",
+            RoomNotice.OpponentDisconnected => IsHost ? "PrivateRoom_Msg_OpponentDisconnected"
+                : "Connection_Err_Unavailable",
+            RoomNotice.StartRecovery when IsHost => "PrivateRoom_Err_StartRetry",
+            RoomNotice.StartExpired => "PrivateRoom_Msg_StartExpired",
+            RoomNotice.SavedStartDisconnected => "PrivateRoom_Msg_StartDisconnected",
+            _ => null
+        };
     }
 
     private void ApplyRoom(RoomSnapshot room)

@@ -12,5 +12,6 @@ public enum RoomOperationStatus
     VersionMismatch,
     HostRequired,
     StartInProgress,
-    AccountRestricted
+    AccountRestricted,
+    StartInterrupted
 }

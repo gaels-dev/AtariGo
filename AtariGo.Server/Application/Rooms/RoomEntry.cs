@@ -28,6 +28,10 @@ internal sealed class RoomEntry
         get; set;
     }
 
+    public DateTimeOffset? StartRecoveryDeadline { get; set; }
+    public PrivateRoomNotice PendingDeparture { get; set; }
+    public RoomStartConfirmation? StartConfirmation { get; set; }
+
     public bool IsStarting => StartReservationId is not null || SavedStartGameId is not null;
 
     public DateTimeOffset ExpiresAt
