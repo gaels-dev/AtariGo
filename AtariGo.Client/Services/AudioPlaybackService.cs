@@ -8,8 +8,8 @@ namespace AtariGo.Client.Services;
 
 public sealed class AudioPlaybackService : IDisposable
 {
-    private const string MenuMusicPath = "Assets/Audio/Music/menu_theme.mp3";
-    private const string GameMusicPath = "Assets/Audio/Music/game_theme.mp3";
+    private const string MenuMusicPath = "Assets/Audio/Music/menu_theme.wav";
+    private const string GameMusicPath = "Assets/Audio/Music/game_theme.wav";
     private const string StoneSoundPath = "Assets/Audio/Sounds/stone_placed.wav";
     private const double MusicVolume = 0.35;
     private const double SoundVolume = 0.8;
