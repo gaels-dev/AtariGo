@@ -1,6 +1,6 @@
 using AtariGo.Contracts;
 
-namespace AtariGo.Client.Services;
+namespace AtariGo.Client.Services.Leaderboard;
 
 public interface ILeaderboardClient
 {

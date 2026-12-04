@@ -3,7 +3,11 @@ using System.Windows.Threading;
 
 using AtariGo.Client.Models;
 using AtariGo.Client.Services.Authentication;
+using AtariGo.Client.Services.Audio;
 using AtariGo.Client.Services.Friends;
+using AtariGo.Client.Services.Games;
+using AtariGo.Client.Services.Leaderboard;
+using AtariGo.Client.Services.Profiles;
 using AtariGo.Client.Services.Rooms;
 using AtariGo.Client.ViewModels;
 using AtariGo.Client.ViewModels.Dialogs;

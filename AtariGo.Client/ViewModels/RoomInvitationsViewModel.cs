@@ -10,6 +10,7 @@ using AtariGo.Client.Commands;
 using AtariGo.Client.Services;
 using AtariGo.Client.Services.Navigation;
 using AtariGo.Client.Services.Rooms;
+using AtariGo.Client.Services.Transport;
 using AtariGo.Contracts;
 
 namespace AtariGo.Client.ViewModels;

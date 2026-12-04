@@ -1,7 +1,8 @@
 using Grpc.Core;
 using Grpc.Core.Interceptors;
 
-using AtariGo.Client.Services;
+using AtariGo.Client.Services.Transport;
+using AtariGo.Client.Services.Sessions;
 using AtariGo.Client.Models;
 using AtariGo.Contracts;
 

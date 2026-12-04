@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 
-namespace AtariGo.Client.Services;
+namespace AtariGo.Client.Services.Diagnostics;
 
 public sealed class ClientDiagnostics : IDisposable
 {

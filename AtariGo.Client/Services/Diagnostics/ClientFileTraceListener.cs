@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 
-namespace AtariGo.Client.Services;
+namespace AtariGo.Client.Services.Diagnostics;
 
 public sealed class ClientFileTraceListener : TextWriterTraceListener
 {

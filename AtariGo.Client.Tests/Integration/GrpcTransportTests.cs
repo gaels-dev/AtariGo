@@ -1,7 +1,8 @@
 using System.Net;
 using System.Net.Sockets;
 
-using AtariGo.Client.Services;
+using AtariGo.Client.Services.Transport;
+using AtariGo.Client.Services.Sessions;
 
 namespace AtariGo.Client.Tests.Integration
 {

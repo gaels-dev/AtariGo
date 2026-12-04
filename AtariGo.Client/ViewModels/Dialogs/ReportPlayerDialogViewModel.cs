@@ -5,7 +5,7 @@ using System.Windows.Input;
 using AtariGo.Client.Commands;
 using AtariGo.Client.Models;
 using AtariGo.Client.Properties;
-using AtariGo.Client.Services;
+using AtariGo.Client.Services.Reports;
 using AtariGo.Contracts.Validation;
 
 namespace AtariGo.Client.ViewModels.Dialogs;

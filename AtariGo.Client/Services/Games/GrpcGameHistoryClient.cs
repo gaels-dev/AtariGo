@@ -3,9 +3,10 @@ using System.Diagnostics;
 using Grpc.Core;
 
 using AtariGo.Client.Models;
+using AtariGo.Client.Services.Transport;
 using AtariGo.Contracts;
 
-namespace AtariGo.Client.Services;
+namespace AtariGo.Client.Services.Games;
 
 public sealed class GrpcGameHistoryClient : IGameHistoryClient
 {

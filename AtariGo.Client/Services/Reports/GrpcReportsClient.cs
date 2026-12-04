@@ -3,14 +3,15 @@ using System.Diagnostics;
 using Grpc.Core;
 
 using AtariGo.Client.Models;
+using AtariGo.Client.Services.Transport;
 using AtariGo.Contracts;
 
-namespace AtariGo.Client.Services;
+namespace AtariGo.Client.Services.Reports;
 
 public sealed class GrpcReportsClient : IReportClient
 {
     private readonly string _sessionToken;
-    private readonly Reports.ReportsClient _client;
+    private readonly AtariGo.Contracts.Reports.ReportsClient _client;
 
     public GrpcReportsClient(string sessionToken)
         : this(sessionToken, GrpcClientConnection.Shared.CallInvoker)
@@ -22,7 +23,7 @@ public sealed class GrpcReportsClient : IReportClient
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionToken);
         ArgumentNullException.ThrowIfNull(callInvoker);
         _sessionToken = sessionToken;
-        _client = new Reports.ReportsClient(callInvoker);
+        _client = new AtariGo.Contracts.Reports.ReportsClient(callInvoker);
     }
 
     public async Task<PlayerReportResult> SubmitReportAsync(
@@ -32,10 +33,7 @@ public sealed class GrpcReportsClient : IReportClient
         PlayerReportResult result;
         try
         {
-            Metadata headers = new Metadata
-            {
-                { "authorization", $"Bearer {_sessionToken}" }
-            };
+            Metadata headers = GrpcCallPolicy.CreateHeaders(_sessionToken);
             SubmitReportResponse response = await _client.SubmitReportAsync(
                 new SubmitReportRequest
                 {

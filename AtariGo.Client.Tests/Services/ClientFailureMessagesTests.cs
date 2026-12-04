@@ -3,6 +3,7 @@ using System.Globalization;
 using Grpc.Core;
 
 using AtariGo.Client.Services;
+using AtariGo.Client.Services.Transport;
 using AtariGo.Client.Models;
 using AtariGo.Client.Properties;
 using AtariGo.Contracts;

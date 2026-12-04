@@ -1,6 +1,6 @@
 using System.Net;
 
-namespace AtariGo.Client.Services
+namespace AtariGo.Client.Services.Transport
 {
     public static class GrpcClientSettings
     {

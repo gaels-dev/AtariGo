@@ -2,7 +2,7 @@ using Grpc.Core;
 
 using AtariGo.Client.Models;
 
-namespace AtariGo.Client.Services
+namespace AtariGo.Client.Services.Transport
 {
     public static class GrpcCallPolicy
     {

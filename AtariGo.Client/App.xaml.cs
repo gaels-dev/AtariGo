@@ -2,7 +2,9 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Windows;
 
-using AtariGo.Client.Services;
+using AtariGo.Client.Services.Audio;
+using AtariGo.Client.Services.Diagnostics;
+using AtariGo.Client.Services.Transport;
 
 namespace AtariGo.Client
 {

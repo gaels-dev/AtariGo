@@ -1,5 +1,5 @@
 using AtariGo.Client.Models;
-using AtariGo.Client.Services;
+using AtariGo.Client.Services.Reports;
 
 namespace AtariGo.Client.Tests.Services;
 

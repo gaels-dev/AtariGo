@@ -10,6 +10,7 @@ using AtariGo.Client.Services;
 using AtariGo.Client.Services.Games;
 using AtariGo.Client.Services.Matchmaking;
 using AtariGo.Client.Services.Navigation;
+using AtariGo.Client.Services.Transport;
 using AtariGo.Client.ViewModels.Dialogs;
 using AtariGo.Contracts;
 

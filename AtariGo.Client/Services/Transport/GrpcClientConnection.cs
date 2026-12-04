@@ -3,7 +3,7 @@ using System.Net.Http;
 using Grpc.Core;
 using Grpc.Net.Client;
 
-namespace AtariGo.Client.Services
+namespace AtariGo.Client.Services.Transport
 {
     public sealed class GrpcClientConnection : IDisposable
     {

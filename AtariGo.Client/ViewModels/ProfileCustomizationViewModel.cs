@@ -5,8 +5,9 @@ using System.Windows.Input;
 using AtariGo.Client.Models;
 using AtariGo.Client.Commands;
 using AtariGo.Client.Properties;
-using AtariGo.Client.Services;
 using AtariGo.Client.Services.Navigation;
+using AtariGo.Client.Services.Profiles;
+using AtariGo.Client.Services.Transport;
 using AtariGo.Contracts;
 
 namespace AtariGo.Client.ViewModels;

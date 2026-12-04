@@ -1,12 +1,13 @@
 using Grpc.Core;
 
+using AtariGo.Client.Services.Transport;
 using AtariGo.Contracts;
 
-namespace AtariGo.Client.Services
+namespace AtariGo.Client.Services.Leaderboard
 {
     public sealed class GrpcLeaderboardClient : ILeaderboardClient
     {
-        private readonly Leaderboard.LeaderboardClient _client;
+        private readonly AtariGo.Contracts.Leaderboard.LeaderboardClient _client;
 
         public GrpcLeaderboardClient()
             : this(GrpcClientConnection.Shared.CallInvoker)
@@ -16,7 +17,7 @@ namespace AtariGo.Client.Services
         public GrpcLeaderboardClient(CallInvoker callInvoker)
         {
             ArgumentNullException.ThrowIfNull(callInvoker);
-            _client = new Leaderboard.LeaderboardClient(callInvoker);
+            _client = new AtariGo.Contracts.Leaderboard.LeaderboardClient(callInvoker);
         }
 
         public Task<GetTopPlayersResponse> GetTopPlayersAsync(

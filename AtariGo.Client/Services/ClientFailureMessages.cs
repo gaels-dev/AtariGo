@@ -3,6 +3,7 @@ using System.Globalization;
 
 using AtariGo.Client.Models;
 using AtariGo.Client.Properties;
+using AtariGo.Client.Services.Transport;
 using AtariGo.Contracts;
 
 namespace AtariGo.Client.Services

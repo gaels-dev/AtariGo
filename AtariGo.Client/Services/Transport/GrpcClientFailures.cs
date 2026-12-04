@@ -3,7 +3,7 @@ using Grpc.Core;
 using AtariGo.Client.Models;
 using AtariGo.Contracts;
 
-namespace AtariGo.Client.Services;
+namespace AtariGo.Client.Services.Transport;
 
 public static class GrpcClientFailures
 {

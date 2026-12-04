@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 
 using Grpc.Core;
 
+using AtariGo.Client.Services.Transport;
 using AtariGo.Contracts;
 
 namespace AtariGo.Client.Services.Rooms;

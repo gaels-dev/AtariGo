@@ -8,6 +8,7 @@ using AtariGo.Client.Properties;
 using AtariGo.Client.Services;
 using AtariGo.Client.Services.Friends;
 using AtariGo.Client.Services.Navigation;
+using AtariGo.Client.Services.Transport;
 using AtariGo.Contracts;
 
 namespace AtariGo.Client.ViewModels

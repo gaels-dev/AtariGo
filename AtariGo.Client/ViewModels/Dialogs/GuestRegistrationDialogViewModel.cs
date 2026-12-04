@@ -3,7 +3,7 @@ using System.Windows.Input;
 
 using AtariGo.Client.Commands;
 using AtariGo.Client.Models;
-using AtariGo.Client.Services;
+using AtariGo.Client.Services.Transport;
 using AtariGo.Client.Services.Authentication;
 using AtariGo.Client.Services.Matchmaking;
 using AtariGo.Client.Services.Navigation;

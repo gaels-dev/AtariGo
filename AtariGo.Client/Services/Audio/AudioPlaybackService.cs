@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Media;
 
-namespace AtariGo.Client.Services;
+namespace AtariGo.Client.Services.Audio;
 
 public sealed class AudioPlaybackService : IDisposable
 {

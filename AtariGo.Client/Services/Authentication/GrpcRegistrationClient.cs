@@ -1,6 +1,7 @@
 using Grpc.Core;
 
 using AtariGo.Client.Models;
+using AtariGo.Client.Services.Transport;
 using AtariGo.Contracts;
 
 namespace AtariGo.Client.Services.Authentication
