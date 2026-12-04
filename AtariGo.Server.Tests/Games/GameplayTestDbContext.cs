@@ -14,7 +14,7 @@ internal sealed class GameplayTestDbContext : AtariGoDbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
-
+        // SQLite spelling of the same reserved-name rule; production SQL remains unchanged.
         modelBuilder.Entity<User>().ToTable("Users", table => table.HasCheckConstraint(
             "CK_Users_UserName_NotGuest",
             "lower(trim(UserName)) <> 'guest' "

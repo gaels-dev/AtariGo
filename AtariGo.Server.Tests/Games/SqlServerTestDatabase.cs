@@ -10,7 +10,7 @@ namespace AtariGo.Server.Tests.Games;
 internal sealed class SqlServerTestDatabase : IAsyncDisposable
 {
     private const int SchemaCommandTimeoutSeconds = 120;
-    private const string MasterConnection = @"Server=(localdb)\AtariGoTests;Database=master;"
+    private const string MasterConnection = @"Server=(localdb)\MSSQLLocalDB;Database=master;"
         + "Integrated Security=true;TrustServerCertificate=true;Connect Timeout=10";
     private readonly string _databaseName = "AtariGoGameplayTest_" + Guid.NewGuid().ToString("N");
 
@@ -21,7 +21,6 @@ internal sealed class SqlServerTestDatabase : IAsyncDisposable
 
     public static async Task<SqlServerTestDatabase> CreateAsync(bool withSchema = true)
     {
-        await SqlServerTestInstance.EnsureStartedAsync();
         SqlServerTestDatabase database = new SqlServerTestDatabase();
         try
         {

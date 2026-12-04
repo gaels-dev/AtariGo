@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+
 using AtariGo.Contracts;
 using AtariGo.Server.Configuration;
 using AtariGo.Server.Tests.Games;
@@ -14,209 +15,56 @@ namespace AtariGo.Server.Tests.Configuration
         private const string ConnectionKey = "ConnectionStrings:AtariGoConnection";
 
         [TestMethod]
-        [DataRow("AcceptsDatabaseConnectionSettingsIsOperationFailureFailure")]
-        [DataRow("AcceptsInvalidOperationExceptionPRIVATECONNECTIONFailure")]
-        [DataRow("AcceptsContainsUpdateProfileStringComparison")]
-        [DataRow("AcceptsContainsNameofDbUpdateExceptionStringComparison")]
-        public void ReportOperationFailure_WrappedWriteFailure_AcceptsExpectedConditions(
-            string observationName)
-        {
-            var observations = new Dictionary<string, bool?>();
-            using var logs = new GameStreamLogProvider();
-            using var factory = new LoggerFactory();
-            factory.AddProvider(logs);
-            var failure = new DbUpdateException(
-                "PRIVATE_PASSWORD_MARKER",
-                new Credentials.CredentialWriteFailureException());
-            DatabaseConnectionSettings.ReportOperationFailure(
-                failure,
-                factory.CreateLogger("Runtime"),
-                "Update profile");
-            string message = logs.Entries.Single().Message;
-            observations["AcceptsDatabaseConnectionSettingsIsOperationFailureFailure"] = DatabaseConnectionSettings.IsOperationFailure(
-                failure);
-            observations["AcceptsInvalidOperationExceptionPRIVATECONNECTIONFailure"] = DatabaseConnectionSettings.IsOperationFailure(
-                new InvalidOperationException("PRIVATE_CONNECTION", failure));
-            _ = DatabaseConnectionSettings.IsOperationFailure(
-                new DbUpdateConcurrencyException("Expected concurrency conflict"));
-            _ = DatabaseConnectionSettings.IsOperationFailure(new OperationCanceledException());
-            observations["AcceptsContainsUpdateProfileStringComparison"] = message.Contains(
-                "Update profile",
-                StringComparison.Ordinal);
-            observations["AcceptsContainsNameofDbUpdateExceptionStringComparison"] = message.Contains(
-                nameof(DbUpdateException),
-                StringComparison.Ordinal);
-            bool? actualObservation = observations[observationName];
-            Assert.IsTrue(actualObservation);
-        }
-
-
-        [TestMethod]
-        [DataRow("RejectsDbUpdateConcurrencyExceptionExpectedConcurrencyConflict")]
-        [DataRow("RejectsDatabaseConnectionSettingsIsOperationFailureNewOperationCa")]
-        [DataRow("RejectsMessageContainsPRIVATEStringComparison")]
-        [DataRow("RejectsContainsPrivateTestStringComparison")]
-        public void ReportOperationFailure_WrappedWriteFailure_RejectsExpectedConditions(
-            string observationName)
-        {
-            var observations = new Dictionary<string, bool?>();
-            using var logs = new GameStreamLogProvider();
-            using var factory = new LoggerFactory();
-            factory.AddProvider(logs);
-            var failure = new DbUpdateException(
-                "PRIVATE_PASSWORD_MARKER",
-                new Credentials.CredentialWriteFailureException());
-            DatabaseConnectionSettings.ReportOperationFailure(
-                failure,
-                factory.CreateLogger("Runtime"),
-                "Update profile");
-            string message = logs.Entries.Single().Message;
-            _ = DatabaseConnectionSettings.IsOperationFailure(failure);
-            _ = DatabaseConnectionSettings.IsOperationFailure(
-                new InvalidOperationException("PRIVATE_CONNECTION", failure));
-            observations["RejectsDbUpdateConcurrencyExceptionExpectedConcurrencyConflict"] = DatabaseConnectionSettings.IsOperationFailure(
-                new DbUpdateConcurrencyException("Expected concurrency conflict"));
-            observations["RejectsDatabaseConnectionSettingsIsOperationFailureNewOperationCa"] = DatabaseConnectionSettings.IsOperationFailure(
-                new OperationCanceledException());
-            _ = message.Contains(nameof(DbUpdateException), StringComparison.Ordinal);
-            observations["RejectsMessageContainsPRIVATEStringComparison"] = message.Contains(
-                "PRIVATE_",
-                StringComparison.Ordinal);
-            observations["RejectsContainsPrivateTestStringComparison"] = message.Contains(
-                "Private test",
-                StringComparison.Ordinal);
-            bool? actualObservation = observations[observationName];
-            Assert.IsFalse(actualObservation);
-        }
-
-
-        [TestMethod]
-        public void ReportOperationFailure_WrappedWriteFailure_OmitsLogsEntriesSingleException()
+        public void ReportOperationFailure_WrappedWriteFailure_OmitsPrivateMessages()
         {
             using var logs = new GameStreamLogProvider();
             using var factory = new LoggerFactory();
             factory.AddProvider(logs);
-            var failure = new DbUpdateException(
-                "PRIVATE_PASSWORD_MARKER",
+            var failure = new DbUpdateException("PRIVATE_PASSWORD_MARKER",
                 new Credentials.CredentialWriteFailureException());
-            DatabaseConnectionSettings.ReportOperationFailure(
-                failure,
-                factory.CreateLogger("Runtime"),
-                "Update profile");
+            DatabaseConnectionSettings.ReportOperationFailure(failure,
+                factory.CreateLogger("Runtime"), "Update profile");
             string message = logs.Entries.Single().Message;
-            _ = DatabaseConnectionSettings.IsOperationFailure(failure);
-            _ = DatabaseConnectionSettings.IsOperationFailure(
-                new InvalidOperationException("PRIVATE_CONNECTION", failure));
-            _ = DatabaseConnectionSettings.IsOperationFailure(
-                new DbUpdateConcurrencyException("Expected concurrency conflict"));
-            _ = DatabaseConnectionSettings.IsOperationFailure(new OperationCanceledException());
-            _ = message.Contains(nameof(DbUpdateException), StringComparison.Ordinal);
+            Assert.IsTrue(DatabaseConnectionSettings.IsOperationFailure(failure));
+            Assert.IsTrue(DatabaseConnectionSettings.IsOperationFailure(
+                new InvalidOperationException("PRIVATE_CONNECTION", failure)));
+            Assert.IsFalse(DatabaseConnectionSettings.IsOperationFailure(
+                new DbUpdateConcurrencyException("Expected concurrency conflict")));
+            Assert.IsFalse(DatabaseConnectionSettings.IsOperationFailure(
+                new OperationCanceledException()));
+            Assert.IsTrue(message.Contains("Update profile", StringComparison.Ordinal));
+            Assert.IsTrue(message.Contains(nameof(DbUpdateException), StringComparison.Ordinal));
+            Assert.IsFalse(message.Contains("PRIVATE_", StringComparison.Ordinal));
+            Assert.IsFalse(message.Contains("Private test", StringComparison.Ordinal));
             Assert.IsNull(logs.Entries.Single().Exception);
         }
 
-
         [TestMethod]
-        [DataRow("MatchesCode")]
-        [DataRow("MatchesEntryLevel")]
-        public void ReportStartupFailure_WriteFailure_MatchesExpectedValues(string observationName)
+        public void ReportStartupFailure_WriteFailure_ExplainsStageWithoutLoggingSecrets()
         {
-            var observations = new Dictionary<string, (object? Value0, object? Value1)>();
+            // Arrange
             using var logs = new GameStreamLogProvider();
             using var factory = new LoggerFactory();
             factory.AddProvider(logs);
-            var failure = new DbUpdateException(
-                "PRIVATE_PASSWORD_MARKER",
+            var failure = new DbUpdateException("PRIVATE_PASSWORD_MARKER",
                 new InvalidOperationException("PRIVATE_CONNECTION_MARKER"));
-            string code = DatabaseConnectionSettings.ReportStartupFailure(
-                failure,
-                factory.CreateLogger("Startup"),
-                "recovering interrupted games");
-            observations["MatchesCode"] = (
-                (object? )(GrpcFailureCodes.DatabaseUnavailable),
-                (object? )(code));
+
+            // Act
+            string code = DatabaseConnectionSettings.ReportStartupFailure(failure,
+                factory.CreateLogger("Startup"), "recovering interrupted games");
+
+            // Assert
+            Assert.AreEqual(GrpcFailureCodes.DatabaseUnavailable, code);
             (LogLevel Level, string Message, Exception? Exception) entry = logs.Entries.Single();
-            observations["MatchesEntryLevel"] = (
-                (object? )(LogLevel.Error),
-                (object? )(entry.Level));
-            _ = entry.Message.Contains(nameof(DbUpdateException), StringComparison.Ordinal);
-            (
-                object? expectedObservation,
-                object? actualObservation) = observations[observationName];
-            Assert.AreEqual(expectedObservation, actualObservation);
-        }
-
-
-        [TestMethod]
-        [DataRow("AcceptsRecoveringInterruptedGamesStringComparison")]
-        [DataRow("AcceptsRestartTheServerStringComparison")]
-        [DataRow("AcceptsContainsNameofDbUpdateExceptionStringComparison")]
-        public void ReportStartupFailure_WriteFailure_AcceptsExpectedConditions(
-            string observationName)
-        {
-            var observations = new Dictionary<string, bool?>();
-            using var logs = new GameStreamLogProvider();
-            using var factory = new LoggerFactory();
-            factory.AddProvider(logs);
-            var failure = new DbUpdateException(
-                "PRIVATE_PASSWORD_MARKER",
-                new InvalidOperationException("PRIVATE_CONNECTION_MARKER"));
-            string code = DatabaseConnectionSettings.ReportStartupFailure(
-                failure,
-                factory.CreateLogger("Startup"),
-                "recovering interrupted games");
-            (LogLevel Level, string Message, Exception? Exception) entry = logs.Entries.Single();
-            observations["AcceptsRecoveringInterruptedGamesStringComparison"] = entry.Message.Contains(
-                "recovering interrupted games",
-                StringComparison.Ordinal);
-            observations["AcceptsRestartTheServerStringComparison"] = entry.Message.Contains(
-                "restart the server",
-                StringComparison.Ordinal);
-            observations["AcceptsContainsNameofDbUpdateExceptionStringComparison"] = entry.Message.Contains(
-                nameof(DbUpdateException),
-                StringComparison.Ordinal);
-            bool? actualObservation = observations[observationName];
-            Assert.IsTrue(actualObservation);
-        }
-
-
-        [TestMethod]
-        public void
-            ReportStartupFailure_WriteFailure_RejectsMessageContainsPRIVATEStringComparison()
-        {
-            using var logs = new GameStreamLogProvider();
-            using var factory = new LoggerFactory();
-            factory.AddProvider(logs);
-            var failure = new DbUpdateException(
-                "PRIVATE_PASSWORD_MARKER",
-                new InvalidOperationException("PRIVATE_CONNECTION_MARKER"));
-            string code = DatabaseConnectionSettings.ReportStartupFailure(
-                failure,
-                factory.CreateLogger("Startup"),
-                "recovering interrupted games");
-            (LogLevel Level, string Message, Exception? Exception) entry = logs.Entries.Single();
-            _ = entry.Message.Contains(nameof(DbUpdateException), StringComparison.Ordinal);
+            Assert.AreEqual(LogLevel.Error, entry.Level);
+            Assert.IsTrue(entry.Message.Contains("recovering interrupted games",
+                StringComparison.Ordinal));
+            Assert.IsTrue(entry.Message.Contains("restart the server", StringComparison.Ordinal));
+            Assert.IsTrue(entry.Message.Contains(nameof(DbUpdateException),
+                StringComparison.Ordinal));
             Assert.IsFalse(entry.Message.Contains("PRIVATE_", StringComparison.Ordinal));
-        }
-
-
-        [TestMethod]
-        public void ReportStartupFailure_WriteFailure_OmitsEntryException()
-        {
-            using var logs = new GameStreamLogProvider();
-            using var factory = new LoggerFactory();
-            factory.AddProvider(logs);
-            var failure = new DbUpdateException(
-                "PRIVATE_PASSWORD_MARKER",
-                new InvalidOperationException("PRIVATE_CONNECTION_MARKER"));
-            string code = DatabaseConnectionSettings.ReportStartupFailure(
-                failure,
-                factory.CreateLogger("Startup"),
-                "recovering interrupted games");
-            (LogLevel Level, string Message, Exception? Exception) entry = logs.Entries.Single();
-            _ = entry.Message.Contains(nameof(DbUpdateException), StringComparison.Ordinal);
             Assert.IsNull(entry.Exception);
         }
-
 
         [TestMethod]
         [DataRow(null)]
@@ -227,95 +75,67 @@ namespace AtariGo.Server.Tests.Configuration
         [DataRow("Database=AtariGo;")]
         public void GetConnectionString_MissingRequiredSettings_RejectsConfiguration(string? value)
         {
+            // Arrange
             IConfiguration configuration = CreateConfiguration(value);
+
+            // Act
             Action validate = () => DatabaseConnectionSettings.GetConnectionString(configuration);
+
+            // Assert
             Assert.ThrowsExactly<InvalidOperationException>(validate);
         }
 
-
         [TestMethod]
-        public void
-            GetConnectionString_InvalidSyntax_ThrowsExactlyDatabaseConnectionSettingsGetConnectionStringConfigu()
+        public void GetConnectionString_InvalidSyntax_PreservesCauseAndSanitizesOuterMessage()
         {
+            // Arrange
             const string privateMarker = "PRIVATE_TEST_MARKER";
             IConfiguration configuration = CreateConfiguration(privateMarker);
+
+            // Act
             InvalidOperationException exception = Assert.ThrowsExactly<InvalidOperationException>(
                 () => DatabaseConnectionSettings.GetConnectionString(configuration));
-        }
 
-
-        [TestMethod]
-        public void GetConnectionString_InvalidSyntax_HasTypeExceptionInnerException()
-        {
-            const string privateMarker = "PRIVATE_TEST_MARKER";
-            IConfiguration configuration = CreateConfiguration(privateMarker);
-            InvalidOperationException exception = ExceptionRecorder.Record<InvalidOperationException>(
-                () => DatabaseConnectionSettings.GetConnectionString(configuration));
+            // Assert
             Assert.IsInstanceOfType<ArgumentException>(exception.InnerException);
-        }
-
-
-        [TestMethod]
-        public void
-            GetConnectionString_InvalidSyntax_RejectsMessageContainsPrivateMarkerStringComparison()
-        {
-            const string privateMarker = "PRIVATE_TEST_MARKER";
-            IConfiguration configuration = CreateConfiguration(privateMarker);
-            InvalidOperationException exception = ExceptionRecorder.Record<InvalidOperationException>(
-                () => DatabaseConnectionSettings.GetConnectionString(configuration));
             Assert.IsFalse(exception.Message.Contains(privateMarker, StringComparison.Ordinal));
         }
-
 
         [TestMethod]
         [DataRow("Server=example;Database=AtariGo;Integrated Security=True;")]
         [DataRow("Server=example;Database=AtariGo;User Id=test;Password=fake-test-password;")]
         public void GetConnectionString_ValidSettings_PreservesAuthenticationOptions(string value)
         {
+            // Arrange
             IConfiguration configuration = CreateConfiguration(value);
+
+            // Act
             string actual = DatabaseConnectionSettings.GetConnectionString(configuration);
+
+            // Assert
             Assert.AreEqual(value, actual);
         }
 
-
         [TestMethod]
-        [DataRow("RejectsValid")]
-        [DataRow("RejectsPRIVATETESTMARKERStringComparison")]
-        public void Validate_InvalidSettings_RejectsExpectedConditions(string observationName)
+        public void Validate_InvalidSettings_ReturnsFailureWithoutThrowingPrivateCause()
         {
-            var observations = new Dictionary<string, bool?>();
+            // Arrange
             IConfiguration configuration = CreateConfiguration("PRIVATE_TEST_MARKER");
+
+            // Act
             using var logs = new GameStreamLogProvider();
             using var factory = new LoggerFactory();
             factory.AddProvider(logs);
-            bool valid = DatabaseConnectionSettings.Validate(
-                configuration,
+            bool valid = DatabaseConnectionSettings.Validate(configuration,
                 factory.CreateLogger("Startup"));
-            observations["RejectsValid"] = valid;
+
+            // Assert
+            Assert.IsFalse(valid);
             string message = logs.Entries.Single().Message;
-            observations["RejectsPRIVATETESTMARKERStringComparison"] = message.Contains(
-                "PRIVATE_TEST_MARKER",
-                StringComparison.Ordinal);
-            bool? actualObservation = observations[observationName];
-            Assert.IsFalse(actualObservation);
+            Assert.IsTrue(message.Contains("invalid database configuration",
+                StringComparison.Ordinal));
+            Assert.IsFalse(message.Contains("PRIVATE_TEST_MARKER", StringComparison.Ordinal));
         }
-
-
-        [TestMethod]
-        public void Validate_InvalidSettings_AcceptsInvalidDatabaseConfigurationStringComparison()
-        {
-            IConfiguration configuration = CreateConfiguration("PRIVATE_TEST_MARKER");
-            using var logs = new GameStreamLogProvider();
-            using var factory = new LoggerFactory();
-            factory.AddProvider(logs);
-            bool valid = DatabaseConnectionSettings.Validate(
-                configuration,
-                factory.CreateLogger("Startup"));
-            string message = logs.Entries.Single().Message;
-            Assert.IsTrue(
-                message.Contains("invalid database configuration", StringComparison.Ordinal));
-        }
-
 
         private static IConfiguration CreateConfiguration(string? connectionString)
         {

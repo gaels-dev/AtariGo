@@ -38,7 +38,7 @@ internal sealed class SocialTestDatabase : IAsyncDisposable
     private async Task CreateSchemaAsync()
     {
         await using AtariGoDbContext context = CreateContext();
-
+        // This isolated relational schema tests social queries, not SQL Server DDL compatibility.
         await context.Database.ExecuteSqlRawAsync("""
             CREATE TABLE Users (
                 UserId INTEGER PRIMARY KEY, UserName TEXT NOT NULL, Email TEXT NOT NULL,

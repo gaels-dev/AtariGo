@@ -2,6 +2,7 @@ using AtariGo.Server.Application.Games;
 using AtariGo.Server.Application.Games.Sessions;
 
 namespace AtariGo.Server.Tests.Games;
+
 [TestClass]
 [TestCategory("Unit")]
 public sealed class GameSessionRegistryTests
@@ -9,198 +10,87 @@ public sealed class GameSessionRegistryTests
     private const long SharedGameId = 42;
 
     [TestMethod]
-    [DataRow(false, "RejectsRevokedIsCompleted")]
-    [DataRow(true, "RejectsRevokedIsCompleted")]
-    [DataRow(false, "RejectsRegistryIsCurrentPlayer")]
-    [DataRow(true, "RejectsRegistryIsCurrentPlayer")]
-    [DataRow(false, "RejectsOpponentIsRevoked")]
-    [DataRow(true, "RejectsOpponentIsRevoked")]
-    public async Task DisconnectPlayerAsync_InProgressOperation_RejectsExpectedConditionsAsync(
-        bool guest,
-        string observationName)
-    {
-        var observations = new Dictionary<string, bool?>();
-        using var operations = new GameOperationGate();
-        var registry = new GameSessionRegistry(TimeProvider.System, operations);
-        Guid guestId = Guid.NewGuid();
-        string key = guest ? GameSessionRules.CreateGuestKey(
-            guestId) : GameSessionRules.CreateUserKey(1);
-        using GameSessionConnection player = registry.Connect(
-            CreateDefinition((key, "Black"), ("user:2", "White")));
-        using GameSessionConnection opponent = registry.Connect(
-            CreateDefinition(("user:2", "White"), (key, "Black")));
-        Task revoked;
-        using (await operations.EnterAsync(SharedGameId, CancellationToken.None))
-        {
-            revoked = guest ? registry.DisconnectGuestAsync(
-                guestId) : registry.DisconnectUserAsync(1);
-            observations["RejectsRevokedIsCompleted"] = revoked.IsCompleted;
-        }
-
-        await revoked.WaitAsync(TimeSpan.FromSeconds(5));
-        observations["RejectsRegistryIsCurrentPlayer"] = registry.IsCurrent(player);
-        _ = registry.IsCurrent(opponent);
-        observations["RejectsOpponentIsRevoked"] = opponent.IsRevoked;
-        _ = registry.PublishChatMessage(player, "Rejected message");
-        bool? actualObservation = observations[observationName];
-        Assert.IsFalse(actualObservation);
-    }
-
-
-    [TestMethod]
-    [DataRow(false, "AcceptsPlayerIsRevoked")]
-    [DataRow(true, "AcceptsPlayerIsRevoked")]
-    [DataRow(false, "AcceptsPlayerRevocationTokenIsCancellationRequested")]
-    [DataRow(true, "AcceptsPlayerRevocationTokenIsCancellationRequested")]
-    [DataRow(false, "AcceptsRegistryIsCurrentOpponent")]
-    [DataRow(true, "AcceptsRegistryIsCurrentOpponent")]
-    public async Task DisconnectPlayerAsync_InProgressOperation_AcceptsExpectedConditionsAsync(
-        bool guest,
-        string observationName)
-    {
-        var observations = new Dictionary<string, bool?>();
-        using var operations = new GameOperationGate();
-        var registry = new GameSessionRegistry(TimeProvider.System, operations);
-        Guid guestId = Guid.NewGuid();
-        string key = guest ? GameSessionRules.CreateGuestKey(
-            guestId) : GameSessionRules.CreateUserKey(1);
-        using GameSessionConnection player = registry.Connect(
-            CreateDefinition((key, "Black"), ("user:2", "White")));
-        using GameSessionConnection opponent = registry.Connect(
-            CreateDefinition(("user:2", "White"), (key, "Black")));
-        Task revoked;
-        using (await operations.EnterAsync(SharedGameId, CancellationToken.None))
-        {
-            revoked = guest ? registry.DisconnectGuestAsync(
-                guestId) : registry.DisconnectUserAsync(1);
-        }
-
-        await revoked.WaitAsync(TimeSpan.FromSeconds(5));
-        observations["AcceptsPlayerIsRevoked"] = player.IsRevoked;
-        observations["AcceptsPlayerRevocationTokenIsCancellationRequested"] = player.RevocationToken.IsCancellationRequested;
-        _ = registry.IsCurrent(player);
-        observations["AcceptsRegistryIsCurrentOpponent"] = registry.IsCurrent(opponent);
-        _ = registry.PublishChatMessage(player, "Rejected message");
-        bool? actualObservation = observations[observationName];
-        Assert.IsTrue(actualObservation);
-    }
-
-
-    [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
-    public async Task
-        DisconnectPlayerAsync_InProgressOperation_MatchesPublishChatMessagePlayerRejectedMessageAsync(
+    public async Task DisconnectPlayerAsync_InProgressOperation_WaitsAndPreservesOpponentAsync(
         bool guest)
     {
+        // Arrange
         using var operations = new GameOperationGate();
         var registry = new GameSessionRegistry(TimeProvider.System, operations);
         Guid guestId = Guid.NewGuid();
-        string key = guest ? GameSessionRules.CreateGuestKey(
-            guestId) : GameSessionRules.CreateUserKey(1);
+        string key = guest ? GameSessionRules.CreateGuestKey(guestId)
+            : GameSessionRules.CreateUserKey(1);
         using GameSessionConnection player = registry.Connect(
             CreateDefinition((key, "Black"), ("user:2", "White")));
         using GameSessionConnection opponent = registry.Connect(
             CreateDefinition(("user:2", "White"), (key, "Black")));
         Task revoked;
+
+        // Act
         using (await operations.EnterAsync(SharedGameId, CancellationToken.None))
         {
-            revoked = guest ? registry.DisconnectGuestAsync(
-                guestId) : registry.DisconnectUserAsync(1);
+            revoked = guest ? registry.DisconnectGuestAsync(guestId)
+                : registry.DisconnectUserAsync(1);
+            Assert.IsFalse(revoked.IsCompleted);
         }
-
         await revoked.WaitAsync(TimeSpan.FromSeconds(5));
-        _ = registry.IsCurrent(player);
-        _ = registry.IsCurrent(opponent);
-        Assert.AreEqual(
-            ChatMessageSubmissionResult.NotConnected,
+
+        // Assert
+        Assert.IsTrue(player.IsRevoked);
+        Assert.IsTrue(player.RevocationToken.IsCancellationRequested);
+        Assert.IsFalse(registry.IsCurrent(player));
+        Assert.IsTrue(registry.IsCurrent(opponent));
+        Assert.IsFalse(opponent.IsRevoked);
+        Assert.AreEqual(ChatMessageSubmissionResult.NotConnected,
             registry.PublishChatMessage(player, "Rejected message"));
     }
 
-
     [TestMethod]
-    [DataRow("MatchesInitialBlackSnapshotGameId")]
-    [DataRow("MatchesUpdatedBlackSnapshotPlayerStoneColor")]
-    [DataRow("MatchesInitialWhiteSnapshotPlayerStoneColor")]
-    [DataRow("MatchesInitialWhiteSnapshotCellsCount")]
-    public async Task Connect_TwoPlayers_MatchesExpectedValuesAsync(string observationName)
+    public async Task Connect_TwoPlayers_PublishesSharedConnectedStateAsync()
     {
+        // Arrange
+
         using var operations = new GameOperationGate();
         GameSessionRegistry registry = new GameSessionRegistry(TimeProvider.System, operations);
-        GameSessionDefinition blackPlayerDefinition = CreateDefinition(
-            ("user:1", "Black"),
-            ("user:2", "White"));
-        GameSessionConnection blackConnection = registry.Connect(blackPlayerDefinition);
-        GameSessionSnapshot initialBlackSnapshot = await ReadSnapshotAsync(blackConnection);
+        GameSessionDefinition blackPlayerDefinition =
+            CreateDefinition(("user:1", "Black"), ("user:2", "White"));
+
+        // Act
+        GameSessionConnection blackConnection = registry.Connect(
+            blackPlayerDefinition);
+        GameSessionSnapshot initialBlackSnapshot = await ReadSnapshotAsync(
+            blackConnection);
         GameSessionConnection whiteConnection = registry.Connect(
             CreateDefinition(("user:2", "White"), ("user:1", "Black")));
-        GameSessionSnapshot updatedBlackSnapshot = await ReadSnapshotAsync(blackConnection);
-        GameSessionSnapshot initialWhiteSnapshot = await ReadSnapshotAsync(whiteConnection);
-        (object? expectedObservation, object? actualObservation) = observationName switch
-        {
-            "MatchesInitialBlackSnapshotGameId" => (
-                (object? )(SharedGameId),
-                (object? )(initialBlackSnapshot.GameId)),
-            "MatchesUpdatedBlackSnapshotPlayerStoneColor" => (
-                (object? )("Black"),
-                (object? )(updatedBlackSnapshot.Player.StoneColor)),
-            "MatchesInitialWhiteSnapshotPlayerStoneColor" => (
-                (object? )("White"),
-                (object? )(initialWhiteSnapshot.Player.StoneColor)),
-            "MatchesInitialWhiteSnapshotCellsCount" => (
-                (object? )(GameSessionRules.BoardSize * GameSessionRules.BoardSize),
-                (object? )(initialWhiteSnapshot.Cells.Count)),
-            _ => throw new ArgumentOutOfRangeException(nameof(observationName))};
-        Assert.AreEqual(expectedObservation, actualObservation);
-    }
 
+        GameSessionSnapshot updatedBlackSnapshot = await ReadSnapshotAsync(
+            blackConnection);
+        GameSessionSnapshot initialWhiteSnapshot = await ReadSnapshotAsync(
+            whiteConnection);
 
-    [TestMethod]
-    public async Task Connect_TwoPlayers_RejectsInitialBlackSnapshotOpponentConnectedAsync()
-    {
-        using var operations = new GameOperationGate();
-        GameSessionRegistry registry = new GameSessionRegistry(TimeProvider.System, operations);
-        GameSessionDefinition blackPlayerDefinition = CreateDefinition(
-            ("user:1", "Black"),
-            ("user:2", "White"));
-        GameSessionConnection blackConnection = registry.Connect(blackPlayerDefinition);
-        GameSessionSnapshot initialBlackSnapshot = await ReadSnapshotAsync(blackConnection);
-        GameSessionConnection whiteConnection = registry.Connect(
-            CreateDefinition(("user:2", "White"), ("user:1", "Black")));
-        GameSessionSnapshot updatedBlackSnapshot = await ReadSnapshotAsync(blackConnection);
-        GameSessionSnapshot initialWhiteSnapshot = await ReadSnapshotAsync(whiteConnection);
+        // Assert
+        Assert.AreEqual(SharedGameId, initialBlackSnapshot.GameId);
+
         Assert.IsFalse(initialBlackSnapshot.OpponentConnected);
+
+        Assert.IsTrue(updatedBlackSnapshot.OpponentConnected);
+
+        Assert.IsTrue(initialWhiteSnapshot.OpponentConnected);
+
+        Assert.AreEqual("Black", updatedBlackSnapshot.Player.StoneColor);
+
+        Assert.AreEqual("White", initialWhiteSnapshot.Player.StoneColor);
+
+        Assert.AreEqual(GameSessionRules.BoardSize * GameSessionRules.BoardSize,
+            initialWhiteSnapshot.Cells.Count);
     }
 
-
     [TestMethod]
-    [DataRow("AcceptsUpdatedBlackSnapshotOpponentConnected")]
-    [DataRow("AcceptsInitialWhiteSnapshotOpponentConnected")]
-    public async Task Connect_TwoPlayers_AcceptsExpectedConditionsAsync(string observationName)
+    public async Task Disconnect_Player_RemainingPlayerReceivesDisconnectedStateAsync()
     {
-        using var operations = new GameOperationGate();
-        GameSessionRegistry registry = new GameSessionRegistry(TimeProvider.System, operations);
-        GameSessionDefinition blackPlayerDefinition = CreateDefinition(
-            ("user:1", "Black"),
-            ("user:2", "White"));
-        GameSessionConnection blackConnection = registry.Connect(blackPlayerDefinition);
-        GameSessionSnapshot initialBlackSnapshot = await ReadSnapshotAsync(blackConnection);
-        GameSessionConnection whiteConnection = registry.Connect(
-            CreateDefinition(("user:2", "White"), ("user:1", "Black")));
-        GameSessionSnapshot updatedBlackSnapshot = await ReadSnapshotAsync(blackConnection);
-        GameSessionSnapshot initialWhiteSnapshot = await ReadSnapshotAsync(whiteConnection);
-        bool? actualObservation = observationName switch
-        {
-            "AcceptsUpdatedBlackSnapshotOpponentConnected" => updatedBlackSnapshot.OpponentConnected,
-            "AcceptsInitialWhiteSnapshotOpponentConnected" => initialWhiteSnapshot.OpponentConnected,
-            _ => throw new ArgumentOutOfRangeException(nameof(observationName))};
-        Assert.IsTrue(actualObservation);
-    }
+        // Arrange
 
-
-    [TestMethod]
-    public async Task Disconnect_Player_RejectsDisconnectedSnapshotOpponentConnectedAsync()
-    {
         using var operations = new GameOperationGate();
         GameSessionRegistry registry = new GameSessionRegistry(TimeProvider.System, operations);
         GameSessionConnection hostConnection = registry.Connect(
@@ -210,92 +100,57 @@ public sealed class GameSessionRegistryTests
         await ReadSnapshotAsync(hostConnection);
         await ReadSnapshotAsync(hostConnection);
         await ReadSnapshotAsync(opponentConnection);
+
+        // Act
         registry.Disconnect(opponentConnection);
-        GameSessionSnapshot disconnectedSnapshot = await ReadSnapshotAsync(hostConnection);
+        GameSessionSnapshot disconnectedSnapshot = await ReadSnapshotAsync(
+            hostConnection);
+
+        // Assert
         Assert.IsFalse(disconnectedSnapshot.OpponentConnected);
-        registry.Disconnect(hostConnection);
-    }
 
-
-    [TestMethod]
-    public async Task Disconnect_Player_AcceptsDisconnectedSnapshotOpponentDisconnectedAsync()
-    {
-        using var operations = new GameOperationGate();
-        GameSessionRegistry registry = new GameSessionRegistry(TimeProvider.System, operations);
-        GameSessionConnection hostConnection = registry.Connect(
-            CreateDefinition(("user:1", "Black"), ("user:2", "White")));
-        GameSessionConnection opponentConnection = registry.Connect(
-            CreateDefinition(("user:2", "White"), ("user:1", "Black")));
-        await ReadSnapshotAsync(hostConnection);
-        await ReadSnapshotAsync(hostConnection);
-        await ReadSnapshotAsync(opponentConnection);
-        registry.Disconnect(opponentConnection);
-        GameSessionSnapshot disconnectedSnapshot = await ReadSnapshotAsync(hostConnection);
         Assert.IsTrue(disconnectedSnapshot.OpponentDisconnected);
         registry.Disconnect(hostConnection);
     }
 
-
     [TestMethod]
-    public async Task Reconnect_SamePlayer_AcceptsReplacementSnapshotOpponentConnectedAsync()
+    public async Task Reconnect_SamePlayer_ReplacesOldStreamSafelyAsync()
     {
+        // Arrange
+
         using var operations = new GameOperationGate();
         GameSessionRegistry registry = new GameSessionRegistry(TimeProvider.System, operations);
-        GameSessionDefinition definition = CreateDefinition(
-            ("user:1", "Black"),
-            ("user:2", "White"));
+        GameSessionDefinition definition =
+            CreateDefinition(("user:1", "Black"), ("user:2", "White"));
         GameSessionConnection originalConnection = registry.Connect(definition);
         await ReadSnapshotAsync(originalConnection);
+
+        // Act
         GameSessionConnection replacementConnection = registry.Connect(definition);
         await ReadSnapshotAsync(replacementConnection);
         registry.Disconnect(originalConnection);
         GameSessionConnection opponentConnection = registry.Connect(
             CreateDefinition(("user:2", "White"), ("user:1", "Black")));
-        GameSessionSnapshot replacementSnapshot = await ReadSnapshotAsync(replacementConnection);
+        GameSessionSnapshot replacementSnapshot = await ReadSnapshotAsync(
+            replacementConnection);
+
+        // Assert
         Assert.IsTrue(replacementSnapshot.OpponentConnected);
-        _ = await originalConnection.Events.WaitToReadAsync();
-        registry.Disconnect(opponentConnection);
-        registry.Disconnect(replacementConnection);
-    }
 
-
-    [TestMethod]
-    public async Task Reconnect_SamePlayer_RejectsOriginalConnectionEventsWaitToReadAsyncAsync()
-    {
-        using var operations = new GameOperationGate();
-        GameSessionRegistry registry = new GameSessionRegistry(TimeProvider.System, operations);
-        GameSessionDefinition definition = CreateDefinition(
-            ("user:1", "Black"),
-            ("user:2", "White"));
-        GameSessionConnection originalConnection = registry.Connect(definition);
-        await ReadSnapshotAsync(originalConnection);
-        GameSessionConnection replacementConnection = registry.Connect(definition);
-        await ReadSnapshotAsync(replacementConnection);
-        registry.Disconnect(originalConnection);
-        GameSessionConnection opponentConnection = registry.Connect(
-            CreateDefinition(("user:2", "White"), ("user:1", "Black")));
-        GameSessionSnapshot replacementSnapshot = await ReadSnapshotAsync(replacementConnection);
         Assert.IsFalse(await originalConnection.Events.WaitToReadAsync());
+
         registry.Disconnect(opponentConnection);
         registry.Disconnect(replacementConnection);
     }
 
-
     [TestMethod]
-    [DataRow("MatchesResult")]
-    [DataRow("MatchesSenderDeliveryRecipientPlayerKey")]
-    [DataRow("MatchesOpponentDeliveryRecipientPlayerKey")]
-    [DataRow("MatchesSenderDeliveryChatMessageSenderPlayerKey")]
-    [DataRow("MatchesOpponentDeliveryChatMessageSenderPlayerKey")]
-    [DataRow("MatchesSenderDeliveryChatMessageText")]
-    [DataRow("MatchesRestoredSnapshotChatHistoryCount")]
-    [DataRow("MatchesRestoredSnapshotChatHistoryText")]
-    public async Task PublishChatMessage_ConnectedPlayers_MatchesExpectedValuesAsync(
-        string observationName)
+    public async Task PublishChatMessage_ConnectedPlayers_ReceivesServerAuthoredMessageAsync()
     {
-        var observations = new Dictionary<string, (object? Value0, object? Value1)>();
+        // Arrange
+
         using var operations = new GameOperationGate();
         GameSessionRegistry registry = new GameSessionRegistry(TimeProvider.System, operations);
+
         GameSessionConnection blackConnection = registry.Connect(
             CreateDefinition(("user:1", "Black"), ("user:2", "White")));
         GameSessionConnection whiteConnection = registry.Connect(
@@ -303,93 +158,83 @@ public sealed class GameSessionRegistryTests
         await ReadSnapshotAsync(blackConnection);
         await ReadSnapshotAsync(blackConnection);
         await ReadSnapshotAsync(whiteConnection);
+
+        // Act
         ChatMessageSubmissionResult result = registry.PublishChatMessage(
             blackConnection,
             "  Hello, opponent!  ");
         GameSessionDelivery senderDelivery = await blackConnection.Events.ReadAsync();
         GameSessionDelivery opponentDelivery = await whiteConnection.Events.ReadAsync();
-        observations["MatchesResult"] = (
-            (object? )(ChatMessageSubmissionResult.Accepted),
-            (object? )(result));
-        observations["MatchesSenderDeliveryRecipientPlayerKey"] = (
-            (object? )("user:1"),
-            (object? )(senderDelivery.RecipientPlayerKey));
-        observations["MatchesOpponentDeliveryRecipientPlayerKey"] = (
-            (object? )("user:2"),
-            (object? )(opponentDelivery.RecipientPlayerKey));
-        observations["MatchesSenderDeliveryChatMessageSenderPlayerKey"] = (
-            (object? )("user:1"),
-            (object? )(senderDelivery.ChatMessage?.SenderPlayerKey));
-        observations["MatchesOpponentDeliveryChatMessageSenderPlayerKey"] = (
-            (object? )("user:1"),
-            (object? )(opponentDelivery.ChatMessage?.SenderPlayerKey));
-        observations["MatchesSenderDeliveryChatMessageText"] = (
-            (object? )("Hello, opponent!"),
-            (object? )(senderDelivery.ChatMessage?.Text));
+
+        // Assert
+        Assert.AreEqual(ChatMessageSubmissionResult.Accepted, result);
+
+        Assert.AreEqual("user:1", senderDelivery.RecipientPlayerKey);
+
+        Assert.AreEqual("user:2", opponentDelivery.RecipientPlayerKey);
+
+        Assert.AreEqual("user:1", senderDelivery.ChatMessage?.SenderPlayerKey);
+
+        Assert.AreEqual("user:1", opponentDelivery.ChatMessage?.SenderPlayerKey);
+
+        Assert.AreEqual("Hello, opponent!", senderDelivery.ChatMessage?.Text);
         GameSessionConnection reconnectedBlack = registry.Connect(
             CreateDefinition(("user:1", "Black"), ("user:2", "White")));
-        GameSessionSnapshot restoredSnapshot = await ReadSnapshotAsync(reconnectedBlack);
-        observations["MatchesRestoredSnapshotChatHistoryCount"] = (
-            (object? )(1),
-            (object? )(restoredSnapshot.ChatHistory.Count));
-        observations["MatchesRestoredSnapshotChatHistoryText"] = (
-            (object? )("Hello, opponent!"),
-            (object? )(restoredSnapshot.ChatHistory[0].Text));
+        GameSessionSnapshot restoredSnapshot = await ReadSnapshotAsync(
+            reconnectedBlack);
+
+        Assert.AreEqual(1, restoredSnapshot.ChatHistory.Count);
+
+        Assert.AreEqual("Hello, opponent!", restoredSnapshot.ChatHistory[0].Text);
         registry.Disconnect(blackConnection);
         registry.Disconnect(whiteConnection);
         registry.Disconnect(reconnectedBlack);
-        (object? expectedObservation, object? actualObservation) = observations[observationName];
-        Assert.AreEqual(expectedObservation, actualObservation);
     }
 
-
     [TestMethod]
-    [DataRow("MatchesEmptyResult")]
-    [DataRow("MatchesEmptyRejectionRejectionReason")]
-    [DataRow("MatchesLongResult")]
-    [DataRow("MatchesLengthRejectionRejectionReason")]
-    public async Task PublishChatMessage_InvalidText_MatchesExpectedValuesAsync(
-        string observationName)
+    public async Task PublishChatMessage_InvalidText_RejectsWithoutEndingConnectionAsync()
     {
-        var observations = new Dictionary<string, (object? Value0, object? Value1)>();
+        // Arrange
+
         using var operations = new GameOperationGate();
         GameSessionRegistry registry = new GameSessionRegistry(TimeProvider.System, operations);
         GameSessionConnection connection = registry.Connect(
             CreateDefinition(("user:1", "Black"), ("user:2", "White")));
         await ReadSnapshotAsync(connection);
-        string longMessage = new string ('x', GameSessionRules.MaximumChatMessageLength + 1);
-        ChatMessageSubmissionResult emptyResult = registry.PublishChatMessage(connection, "   ");
+        string longMessage = new string(
+            'x',
+            GameSessionRules.MaximumChatMessageLength + 1);
+
+        // Act
+        ChatMessageSubmissionResult emptyResult = registry.PublishChatMessage(
+            connection,
+            "   ");
         GameSessionDelivery emptyRejection = await connection.Events.ReadAsync();
         ChatMessageSubmissionResult longResult = registry.PublishChatMessage(
             connection,
             longMessage);
         GameSessionDelivery lengthRejection = await connection.Events.ReadAsync();
-        observations["MatchesEmptyResult"] = (
-            (object? )(ChatMessageSubmissionResult.Empty),
-            (object? )(emptyResult));
-        observations["MatchesEmptyRejectionRejectionReason"] = (
-            (object? )(global::AtariGo.Server.Application.Games.Sessions.ChatMessageRejectionReason? )(ChatMessageRejectionReason.Empty),
-            (object? )(emptyRejection.RejectionReason));
-        observations["MatchesLongResult"] = (
-            (object? )(ChatMessageSubmissionResult.TooLong),
-            (object? )(longResult));
-        observations["MatchesLengthRejectionRejectionReason"] = (
-            (object? )(global::AtariGo.Server.Application.Games.Sessions.ChatMessageRejectionReason? )(ChatMessageRejectionReason.TooLong),
-            (object? )(lengthRejection.RejectionReason));
-        registry.Disconnect(connection);
-        (object? expectedObservation, object? actualObservation) = observations[observationName];
-        Assert.AreEqual(expectedObservation, actualObservation);
-    }
 
+        // Assert
+        Assert.AreEqual(ChatMessageSubmissionResult.Empty, emptyResult);
+
+        Assert.AreEqual(ChatMessageRejectionReason.Empty, emptyRejection.RejectionReason);
+
+        Assert.AreEqual(ChatMessageSubmissionResult.TooLong, longResult);
+
+        Assert.AreEqual(
+            ChatMessageRejectionReason.TooLong,
+            lengthRejection.RejectionReason);
+        registry.Disconnect(connection);
+    }
 
     private static async Task<GameSessionSnapshot> ReadSnapshotAsync(
         GameSessionConnection connection)
     {
         GameSessionDelivery delivery = await connection.Events.ReadAsync();
-        return delivery.Snapshot ?? throw new InvalidOperationException(
-            "A game snapshot was expected.");
+        return delivery.Snapshot
+            ?? throw new InvalidOperationException("A game snapshot was expected.");
     }
-
 
     private static GameSessionDefinition CreateDefinition(
         (string Key, string Color) playerInfo,

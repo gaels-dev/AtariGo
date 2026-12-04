@@ -10,11 +10,11 @@ public sealed class GameSessionSnapshotValidatorTests
     [TestMethod]
     public void IsValid_CompleteSnapshotForExpectedGame_ReturnsTrue()
     {
-
+        // Arrange
         GameSessionSnapshot snapshot = GameSessionTestData.Snapshot(1);
-
+        // Act
         bool valid = GameSessionSnapshotValidator.IsValid(snapshot, 1);
-
+        // Assert
         Assert.IsTrue(valid);
     }
 
@@ -28,11 +28,11 @@ public sealed class GameSessionSnapshotValidatorTests
     [DataRow("Chat")]
     public void IsValid_InvalidSnapshot_ReturnsFalse(string invalidField)
     {
-
+        // Arrange
         GameSessionSnapshot snapshot = CreateInvalidSnapshot(invalidField);
-
+        // Act
         bool valid = GameSessionSnapshotValidator.IsValid(snapshot, 1);
-
+        // Assert
         Assert.IsFalse(valid);
     }
 

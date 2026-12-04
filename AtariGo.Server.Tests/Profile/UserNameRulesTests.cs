@@ -24,11 +24,11 @@ public sealed class UserNameRulesTests
     public void IsValid_RegistrationOrProfileName_ReturnsExpectedValidity(
         string userName, bool expected)
     {
-
-
+        // Arrange: inputs are supplied by DataRow.
+        // Act
         bool valid = UserNameRules.IsValid(userName);
 
-
+        // Assert
         Assert.AreEqual(expected, valid);
     }
 
@@ -41,11 +41,11 @@ public sealed class UserNameRulesTests
     [DataRow("GÜEST-Player")]
     public void IsReserved_EquivalentGuestName_RejectsName(string userName)
     {
-
-
+        // Arrange: input is supplied by DataRow.
+        // Act
         bool reserved = UserNameRules.IsReserved(userName);
 
-
+        // Assert
         Assert.IsTrue(reserved);
     }
 }
