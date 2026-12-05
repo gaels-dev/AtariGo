@@ -1,6 +1,6 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Windows;
+using System.Windows.Threading;
 
 using AtariGo.Client.Services.Audio;
 using AtariGo.Client.Services.Diagnostics;
@@ -11,6 +11,7 @@ namespace AtariGo.Client
     public partial class App : Application
     {
         private const int InvalidConfigurationExitCode = 1;
+        private const int UnexpectedFailureExitCode = 2;
 
         private ClientDiagnostics? _diagnostics;
         private GrpcClientConnection? _grpcConnection;
@@ -27,13 +28,14 @@ namespace AtariGo.Client
         protected override void OnStartup(StartupEventArgs e)
         {
             _diagnostics = ClientDiagnostics.TryStart();
+            DispatcherUnhandledException += OnDispatcherUnhandledException;
             try
             {
                 _grpcConnection = GrpcClientConnection.Shared;
             }
             catch (ArgumentException exception)
             {
-                Trace.TraceError("Invalid gRPC configuration: {0}", exception.Message);
+                ClientDiagnostics.ReportFailure(exception, "Configure gRPC connection");
                 MessageBox.Show(
                     GetLocalizedMessage("Connection_Err_InvalidAddress"),
                     GetLocalizedMessage("Connection_Title_ConfigurationError"),
@@ -53,11 +55,27 @@ namespace AtariGo.Client
                 AudioPlayback.Dispose();
                 _grpcConnection?.Dispose();
             }
+            catch (Exception exception)
+            {
+                ClientDiagnostics.ReportFailure(exception, "Close Atari Go");
+            }
             finally
             {
+                DispatcherUnhandledException -= OnDispatcherUnhandledException;
                 _diagnostics?.Dispose();
                 base.OnExit(e);
             }
+        }
+
+        private void OnDispatcherUnhandledException(object sender,
+            DispatcherUnhandledExceptionEventArgs eventArgs)
+        {
+            eventArgs.Handled = true;
+            ClientDiagnostics.ReportFailure(eventArgs.Exception,
+                "Execute user interface operation");
+            MessageBox.Show(GetLocalizedMessage("Connection_Err_RequestFailed"), "Atari Go",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+            Shutdown(UnexpectedFailureExitCode);
         }
     }
 }

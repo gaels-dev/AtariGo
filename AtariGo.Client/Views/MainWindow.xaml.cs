@@ -131,10 +131,9 @@ namespace AtariGo.Client.Views
                 _allowClose = true;
                 await Dispatcher.InvokeAsync(new Action(Close));
             }
-            catch (Exception exception)
+            catch (Exception)
             {
-                Trace.TraceError("Application shutdown failed. Error: {0}.",
-                    exception.GetType().Name);
+                Trace.TraceError("Application shutdown failed.");
             }
             finally
             {

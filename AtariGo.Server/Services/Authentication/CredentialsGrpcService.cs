@@ -5,7 +5,7 @@ using AtariGo.Server.Application.Credentials;
 using AtariGo.Server.Application.Sessions;
 using AtariGo.Server.Configuration;
 
-namespace AtariGo.Server.Services;
+namespace AtariGo.Server.Services.Authentication;
 
 public sealed class CredentialsGrpcService : Credentials.CredentialsBase
 {

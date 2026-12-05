@@ -7,6 +7,7 @@ using AtariGo.Client.Commands;
 using AtariGo.Client.Models;
 using AtariGo.Client.Properties;
 using AtariGo.Client.Services;
+using AtariGo.Client.Services.Diagnostics;
 using AtariGo.Client.Services.Games;
 using AtariGo.Client.Services.Matchmaking;
 using AtariGo.Client.Services.Navigation;
@@ -291,7 +292,8 @@ public sealed class SearchingOpponentViewModel : ViewModelBase, IDisposable
         }
         else
         {
-            Trace.TraceWarning("Public matchmaking search failed. Reason: {0}.", reason);
+            Trace.TraceWarning("Public matchmaking search failed. Result: {0}.",
+                ClientDiagnostics.GetPublicResult(reason));
             ReturnToLobby(GetLocalizedMessage(resourceKey));
         }
     }

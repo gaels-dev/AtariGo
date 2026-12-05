@@ -9,6 +9,7 @@ using System.Windows.Input;
 using AtariGo.Client.Commands;
 using AtariGo.Client.Properties;
 using AtariGo.Client.Services;
+using AtariGo.Client.Services.Diagnostics;
 using AtariGo.Client.Services.Leaderboard;
 using AtariGo.Client.Services.Navigation;
 using AtariGo.Client.Services.Profiles;
@@ -388,8 +389,8 @@ namespace AtariGo.Client.ViewModels
             }
             catch (Exception exception)
             {
-                Trace.TraceWarning("Lobby profile load failed. Error type: {0}. Reason: {1}.",
-                    exception.GetType().Name, GrpcClientFailures.GetReason(exception));
+                Trace.TraceWarning("Lobby profile load failed. Result: {0}.",
+                    ClientDiagnostics.GetPublicResult(GrpcClientFailures.GetReason(exception)));
             }
         }
 

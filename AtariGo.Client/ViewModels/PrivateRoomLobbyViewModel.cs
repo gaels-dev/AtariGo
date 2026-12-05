@@ -360,7 +360,7 @@ public sealed class PrivateRoomLobbyViewModel : ViewModelBase, IDisposable
     {
         if (!_isDisposed)
         {
-            Trace.TraceWarning("Room command failed: {0}.", exception.GetType().Name);
+            Trace.TraceWarning("Room command failed.");
             ErrorMessage = ClientFailureMessages.GetGameAccessMessage(exception);
         }
     }

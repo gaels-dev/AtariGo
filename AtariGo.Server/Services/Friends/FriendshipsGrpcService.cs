@@ -6,7 +6,7 @@ using AtariGo.Contracts;
 using AtariGo.Server.Application.Friendships;
 using AtariGo.Server.Configuration;
 
-namespace AtariGo.Server.Services;
+namespace AtariGo.Server.Services.Friends;
 
 public sealed class FriendshipsGrpcService : Friendships.FriendshipsBase
 {

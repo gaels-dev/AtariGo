@@ -77,8 +77,7 @@ public sealed class GrpcPasswordRecoveryClient : IPasswordRecoveryClient
         catch (Exception exception) when ((exception is RpcException or OperationCanceledException)
             && !GrpcClientFailures.IsServerFailure(exception))
         {
-            Trace.TraceWarning("Password recovery was not confirmed. Error type: {0}.",
-                exception.GetType().Name);
+            Trace.TraceWarning("Password recovery was not confirmed.");
             return PasswordRecoveryResult.Unconfirmed;
         }
     }

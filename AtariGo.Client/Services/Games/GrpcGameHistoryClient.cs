@@ -3,6 +3,7 @@ using System.Diagnostics;
 using Grpc.Core;
 
 using AtariGo.Client.Models;
+using AtariGo.Client.Services.Diagnostics;
 using AtariGo.Client.Services.Transport;
 using AtariGo.Contracts;
 
@@ -127,7 +128,8 @@ public sealed class GrpcGameHistoryClient : IGameHistoryClient
     {
         if (failure != ClientFailureReason.Cancelled)
         {
-            Trace.TraceWarning("Game history query failed: {0}.", failure);
+            Trace.TraceWarning("Game history query failed: {0}.",
+                ClientDiagnostics.GetPublicResult(failure));
         }
         return new GameHistoryQueryResult { Failure = failure };
     }

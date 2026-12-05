@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Grpc.Core;
 
 using AtariGo.Contracts;
+using AtariGo.Contracts.Diagnostics;
 using AtariGo.Server.Application.Games;
 using AtariGo.Server.Application.Games.Sessions;
 using AtariGo.Server.Application.Matchmaking;
@@ -283,8 +284,9 @@ public sealed class GameSessionGrpcService : GameSession.GameSessionBase
         }
         catch (Exception exception) when (completedTask.IsFaulted)
         {
-            _logger.LogWarning("The paired game stream also failed with {ErrorType}.",
-                exception.GetType().Name);
+            _logger.LogWarning("The paired game stream also failed with {ErrorType}. "
+                + "{ExceptionTrace}", exception.GetType().Name,
+                DiagnosticLogFormatter.FormatException(exception));
         }
     }
 
@@ -393,10 +395,9 @@ public sealed class GameSessionGrpcService : GameSession.GameSessionBase
             }
             catch (IOException exception)
             {
-                _logger.LogDebug(exception, "Game transport failed. GameId: {GameId}.",
-                    connection?.GameId);
-                _logger.LogWarning("Game transport failed with {ErrorType}. GameId: {GameId}",
-                    exception.GetType().Name, connection?.GameId);
+                _logger.LogWarning("Game transport failed with {ErrorType}. GameId: {GameId}. "
+                    + "{ExceptionTrace}", exception.GetType().Name, connection?.GameId,
+                    DiagnosticLogFormatter.FormatException(exception));
                 throw new RpcException(new Status(StatusCode.Unavailable,
                     "The game connection was interrupted. Reconnect to recover its result."));
             }

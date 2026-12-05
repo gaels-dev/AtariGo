@@ -2,14 +2,12 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 
+using AtariGo.Contracts.Diagnostics;
+
 namespace AtariGo.Client.Services.Diagnostics;
 
 public sealed class ClientFileTraceListener : TextWriterTraceListener
 {
-    private const int DisplayOffsetHours = -6;
-
-    private static readonly TimeSpan displayOffset = TimeSpan.FromHours(DisplayOffsetHours);
-
     private bool _hasWriteFailure;
 
     public ClientFileTraceListener(string filePath)
@@ -26,8 +24,9 @@ public sealed class ClientFileTraceListener : TextWriterTraceListener
 
         try
         {
-            DateTimeOffset timestamp = DateTimeOffset.UtcNow.ToOffset(displayOffset);
-            base.WriteLine($"{timestamp:O} {eventType}: {message}");
+            string timestamp = DiagnosticLogFormatter.FormatTimestamp(DateTimeOffset.UtcNow);
+            string header = $"{timestamp} [{eventType}] AtariGo.Client";
+            base.WriteLine($"{header}{Environment.NewLine}  {message}");
             Flush();
         }
         catch (IOException exception)

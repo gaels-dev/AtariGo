@@ -53,12 +53,12 @@ public sealed class GrpcCredentialsClient : ICredentialsClient
         {
             result = exception.StatusCode == StatusCode.Unauthenticated
                 ? PasswordChangeResult.SessionExpired : PasswordChangeResult.Unconfirmed;
-            LogFailure(exception, cancellationToken);
+            LogFailure(cancellationToken);
         }
-        catch (OperationCanceledException exception)
+        catch (OperationCanceledException)
         {
             result = PasswordChangeResult.Unconfirmed;
-            LogFailure(exception, cancellationToken);
+            LogFailure(cancellationToken);
         }
         finally
         {
@@ -84,12 +84,11 @@ public sealed class GrpcCredentialsClient : ICredentialsClient
         };
     }
 
-    private static void LogFailure(Exception exception, CancellationToken cancellationToken)
+    private static void LogFailure(CancellationToken cancellationToken)
     {
         if (!cancellationToken.IsCancellationRequested)
         {
-            Trace.TraceWarning("Password change was not confirmed. Error type: {0}.",
-                exception.GetType().Name);
+            Trace.TraceWarning("Password change was not confirmed.");
         }
     }
 }

@@ -5,7 +5,7 @@ using AtariGo.Server.Application.Authentication;
 using AtariGo.Server.Application.PasswordRecovery;
 using AtariGo.Server.Configuration;
 
-namespace AtariGo.Server.Services;
+namespace AtariGo.Server.Services.Authentication;
 
 public sealed class PasswordRecoveryGrpcService : PasswordRecovery.PasswordRecoveryBase
 {

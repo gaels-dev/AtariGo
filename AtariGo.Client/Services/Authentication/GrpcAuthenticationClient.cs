@@ -102,8 +102,7 @@ public sealed class GrpcAuthenticationClient : IAuthenticationClient
         }
         catch (Exception exception) when (exception is RpcException or OperationCanceledException)
         {
-            Trace.TraceInformation("Pending login cancellation was not confirmed. Error type: {0}.",
-                exception.GetType().Name);
+            Trace.TraceInformation("Pending login cancellation was not confirmed.");
         }
     }
 
@@ -127,8 +126,7 @@ public sealed class GrpcAuthenticationClient : IAuthenticationClient
         catch (Exception exception) when ((exception is RpcException or OperationCanceledException)
             && !GrpcClientFailures.IsServerFailure(exception))
         {
-            Trace.TraceWarning("Login was not confirmed. Error type: {0}.",
-                exception.GetType().Name);
+            Trace.TraceWarning("Login was not confirmed.");
             return new LoginAttemptResult { Status = LoginAttemptStatus.Unconfirmed };
         }
     }

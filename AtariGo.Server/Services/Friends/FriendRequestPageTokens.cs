@@ -6,7 +6,7 @@ using Grpc.Core;
 using AtariGo.Contracts;
 using AtariGo.Server.Application.Friends;
 
-namespace AtariGo.Server.Services;
+namespace AtariGo.Server.Services.Friends;
 
 internal static class FriendRequestPageTokens
 {

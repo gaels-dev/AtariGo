@@ -458,7 +458,7 @@ public sealed class RoomInvitationsViewModel : ViewModelBase, IDisposable
     {
         if (!_isDisposed)
         {
-            Trace.TraceWarning("Invitation mutation unconfirmed: {0}.", exception.GetType().Name);
+            Trace.TraceWarning("Invitation mutation was not confirmed.");
             Message = Text(GetMutationFailureKey(exception));
             RequestRefresh();
         }

@@ -131,8 +131,7 @@ public sealed class GameHistoryViewModel : ViewModelBase, IDisposable
         {
             return;
         }
-        Trace.TraceWarning("Game history presentation failed with {0}.",
-            exception.GetType().Name);
+        Trace.TraceWarning("Game history presentation failed.");
         Entries.Clear();
         StatusMessage = Localize("GameHistory_Err_Unavailable");
     }

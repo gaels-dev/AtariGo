@@ -711,7 +711,7 @@
     <value>El servidor no respondió en 10 segundos. Comprueba tu conexión e inténtalo de nuevo.</value>
   </data>
   <data name="Connection_Err_Unavailable" xml:space="preserve">
-    <value>No se pudo comunicar con el servidor. Revisa tu conexión de red.</value>
+    <value>No se pudo conectar con el servidor.</value>
   </data>
   <data name="Registration_Err_Unconfirmed" xml:space="preserve">
     <value>No pudimos confirmar si tu cuenta se creó. Intenta iniciar sesión antes de volver a registrarte.</value>
@@ -1069,7 +1069,7 @@
     <value>Abandonar</value>
   </data>
   <data name="Server_Err_Unavailable" xml:space="preserve">
-    <value>No se pudo completar la operación por un problema del servidor. Inténtalo más tarde.</value>
+    <value>El servidor no pudo completar la operación. Inténtalo más tarde.</value>
   </data>
   <data name="Connection_Err_CredentialRevoked" xml:space="preserve">
     <value>No se pudo validar tu acceso. Vuelve a ingresar al sistema.</value>

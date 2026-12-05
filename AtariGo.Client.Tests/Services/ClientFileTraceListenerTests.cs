@@ -28,7 +28,9 @@ public sealed class ClientFileTraceListenerTests
 
             // Assert
             StringAssert.Contains(content, "-06:00");
-            StringAssert.Contains(content, "Warning: Friend request failed: Unavailable.");
+            StringAssert.Contains(content, "[Warning] AtariGo.Client");
+            StringAssert.Contains(content, $"{Environment.NewLine}  "
+                + "Friend request failed: Unavailable.");
         }
         finally
         {

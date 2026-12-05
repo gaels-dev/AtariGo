@@ -562,9 +562,7 @@ namespace AtariGo.Client.ViewModels
 
         private void HandleChatSendFailure(Exception exception)
         {
-            Trace.TraceWarning(
-                "Game chat send failed. Exception type: {0}.",
-                exception.GetType().Name);
+            Trace.TraceWarning("Game chat send failed.");
             ChatStatusMessage = GetLocalizedMessage(
                 "GameBoard_Chat_Err_SendFailed");
 

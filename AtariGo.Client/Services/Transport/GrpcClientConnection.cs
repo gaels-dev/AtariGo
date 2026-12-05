@@ -1,6 +1,7 @@
 using System.Net.Http;
 
 using Grpc.Core;
+using Grpc.Core.Interceptors;
 using Grpc.Net.Client;
 
 namespace AtariGo.Client.Services.Transport
@@ -39,7 +40,8 @@ namespace AtariGo.Client.Services.Transport
             {
                 HttpHandler = handler
             });
-            CallInvoker = _channel.CreateCallInvoker();
+            CallInvoker = _channel.CreateCallInvoker()
+                .Intercept(new GrpcClientDiagnosticsInterceptor());
         }
 
         public static GrpcClientConnection Shared

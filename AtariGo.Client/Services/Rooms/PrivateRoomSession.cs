@@ -190,7 +190,7 @@ public sealed class PrivateRoomSession : IPrivateRoomSession
         }
         catch (Exception exception)
         {
-            Trace.TraceWarning("Room observation failed: {0}.", exception.GetType().Name);
+            Trace.TraceWarning("Room observation failed.");
             ReportFailure(GrpcClientFailures.GetReason(exception), false, true);
         }
     }
@@ -286,7 +286,7 @@ public sealed class PrivateRoomSession : IPrivateRoomSession
         catch (Exception exception) when (GrpcClientFailures.IsTransportFailure(exception)
             && !GrpcCallPolicy.IsRequestedCancellation(exception, token))
         {
-            Trace.TraceInformation("Room start confirmation ended: {0}.", exception.GetType().Name);
+            Trace.TraceInformation("Room start confirmation ended.");
         }
     }
 
@@ -337,7 +337,7 @@ public sealed class PrivateRoomSession : IPrivateRoomSession
         }
         catch (Exception exception) when (!token.IsCancellationRequested)
         {
-            Trace.TraceWarning("Room state recovery failed: {0}.", exception.GetType().Name);
+            Trace.TraceWarning("Room state recovery failed.");
             ReportFailure(GrpcClientFailures.GetReason(exception), false, true);
         }
     }

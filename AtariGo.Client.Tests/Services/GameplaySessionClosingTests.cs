@@ -1,4 +1,7 @@
-using AtariGo.Client.Services;
+using System.Diagnostics;
+using System.IO;
+
+using AtariGo.Client.Services.Diagnostics;
 using AtariGo.Contracts;
 
 namespace AtariGo.Client.Tests.Services;
@@ -7,6 +10,37 @@ namespace AtariGo.Client.Tests.Services;
 [TestCategory("Unit")]
 public sealed class GameplaySessionClosingTests
 {
+    [TestMethod]
+    [DoNotParallelize]
+    public async Task CloseAsync_GracefulClose_LogsResultWithoutGameIdAsync()
+    {
+        // Arrange
+        var stream = new StubGameSessionStream();
+        await using var context = new GameplaySessionTestContext(stream);
+        await context.StartAsync();
+        string path = Path.GetTempFileName();
+        using var listener = new ClientFileTraceListener(path);
+        Trace.Listeners.Add(listener);
+        try
+        {
+            // Act
+            await context.Session.CloseAsync(CancellationToken.None)
+                .WaitAsync(TimeSpan.FromSeconds(5));
+            listener.Close();
+            string log = File.ReadAllText(path);
+
+            // Assert
+            StringAssert.Contains(log, "Game session closed gracefully.");
+            Assert.IsFalse(log.Contains("GameId", StringComparison.Ordinal));
+        }
+        finally
+        {
+            Trace.Listeners.Remove(listener);
+            listener.Close();
+            File.Delete(path);
+        }
+    }
+
     [TestMethod]
     public async Task CloseAsync_FinishedGame_CompletesBeforeCancellationAndDoesNotReconnectAsync()
     {

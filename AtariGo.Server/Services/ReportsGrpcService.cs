@@ -7,6 +7,7 @@ using AtariGo.Contracts.Validation;
 using AtariGo.Server.Application.Reports;
 using AtariGo.Server.Application.Sessions;
 using AtariGo.Server.Configuration;
+using AtariGo.Server.Diagnostics;
 
 namespace AtariGo.Server.Services;
 
@@ -85,8 +86,7 @@ public sealed class ReportsGrpcService : Reports.ReportsBase
 
     private RpcException CreateFailure(Exception exception, StatusCode status)
     {
-        _logger.LogError("Report submission failed. Status: {Status}. "
-            + "ErrorType: {ErrorType}.", status, exception.GetType().Name);
+        ServerFailureDiagnostics.Report(_logger, exception, "Submit report");
         return new RpcException(new Status(status, "The report could not be submitted."));
     }
 

@@ -5,6 +5,7 @@ using System.Windows.Input;
 using AtariGo.Client.Models;
 using AtariGo.Client.Commands;
 using AtariGo.Client.Properties;
+using AtariGo.Client.Services.Diagnostics;
 using AtariGo.Client.Services.Navigation;
 using AtariGo.Client.Services.Profiles;
 using AtariGo.Client.Services.Transport;
@@ -271,9 +272,10 @@ public sealed class ProfileCustomizationViewModel : ViewModelBase, IDisposable
         {
             return;
         }
-        Trace.TraceWarning("Profile request failed with status {0}.",
-            GrpcClientFailures.GetReason(exception));
-        string key = GrpcClientFailures.GetReason(exception) == ClientFailureReason.SessionExpired
+        ClientFailureReason reason = GrpcClientFailures.GetReason(exception);
+        Trace.TraceWarning("Profile request failed. Result: {0}.",
+            ClientDiagnostics.GetPublicResult(reason));
+        string key = reason == ClientFailureReason.SessionExpired
             ? "Connection_Err_SessionExpired" : "ProfileCustomization_Err_Unavailable";
         StatusMessage = Localize(key);
     }
@@ -284,8 +286,7 @@ public sealed class ProfileCustomizationViewModel : ViewModelBase, IDisposable
         {
             return;
         }
-        Trace.TraceWarning("Profile presentation failed with {0}.",
-            exception.GetType().Name);
+        Trace.TraceWarning("Profile presentation failed.");
         StatusMessage = Localize("ProfileCustomization_Err_Unavailable");
     }
 

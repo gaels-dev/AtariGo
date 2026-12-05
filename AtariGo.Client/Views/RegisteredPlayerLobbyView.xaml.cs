@@ -40,10 +40,9 @@ namespace AtariGo.Client.Views
             {
                 await lobby.InitializeAsync();
             }
-            catch (Exception exception)
+            catch (Exception)
             {
-                Trace.TraceError("Lobby initialization failed. Error type: {0}.",
-                    exception.GetType().Name);
+                Trace.TraceError("Lobby initialization failed.");
             }
         }
     }

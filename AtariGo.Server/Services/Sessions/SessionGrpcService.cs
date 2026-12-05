@@ -4,6 +4,7 @@ using Grpc.Core;
 
 using AtariGo.Server.Concurrency;
 using AtariGo.Contracts;
+using AtariGo.Contracts.Diagnostics;
 using AtariGo.Server.Application.Sessions;
 using AtariGo.Server.Application.Social;
 using AtariGo.Server.Configuration;
@@ -182,9 +183,9 @@ public sealed class SessionGrpcService : Session.SessionBase
         }
         catch (IOException exception)
         {
-            _logger.LogInformation(
-                exception,
-                "Real-time session transport ended when the client closed the stream.");
+            _logger.LogInformation("Real-time session transport ended when the client closed "
+                + "the stream. {ExceptionTrace}",
+                DiagnosticLogFormatter.FormatException(exception));
         }
     }
 

@@ -1,5 +1,6 @@
 using AtariGo.Server.Application.Games;
 using AtariGo.Server.Application.Sessions;
+using AtariGo.Server.Diagnostics;
 
 namespace AtariGo.Server.Application.Rooms;
 
@@ -43,7 +44,7 @@ public sealed class RoomStateExpiryService : BackgroundService
         }
         catch (Exception exception)
         {
-            _logger.LogError(exception, "Private room cleanup failed for user {UserId}.", userId);
+            ServerFailureDiagnostics.Report(_logger, exception, "Clean up private room");
         }
     }
 
@@ -67,8 +68,8 @@ public sealed class RoomStateExpiryService : BackgroundService
         catch (Exception exception) when (exception is not OperationCanceledException
             || !stoppingToken.IsCancellationRequested)
         {
-            _logger.LogError(exception, "Could not cancel unconfirmed private game {GameId}.",
-                gameId);
+            ServerFailureDiagnostics.Report(_logger, exception,
+                $"Cancel unconfirmed private game {gameId}");
         }
         finally
         {

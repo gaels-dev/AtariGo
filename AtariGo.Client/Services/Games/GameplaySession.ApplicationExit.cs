@@ -50,19 +50,16 @@ public sealed partial class GameplaySession
             }
             else
             {
-                Trace.TraceInformation("Application exit has no confirmed game result. "
-                    + "GameId: {0}.", _gameId);
+                Trace.TraceInformation("Application exit has no confirmed game result.");
             }
         }
         catch (OperationCanceledException) when (exit.IsCancellationRequested)
         {
-            Trace.TraceInformation("Application exit confirmation timed out or was cancelled. "
-                + "GameId: {0}.", _gameId);
+            Trace.TraceInformation("Application exit confirmation timed out or was cancelled.");
         }
         catch (Exception exception) when (IsTransportFailure(exception))
         {
-            Trace.TraceWarning("Application exit transport failed. GameId: {0}. Error: {1}.",
-                _gameId, exception.GetType().Name);
+            Trace.TraceWarning("Application exit transport failed.");
         }
         finally
         {

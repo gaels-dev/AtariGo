@@ -154,8 +154,7 @@ public sealed class GuestRegistrationDialogViewModel : ViewModelBase, IDisposabl
         }
         catch (Exception exception) when (GrpcClientFailures.IsTransportFailure(exception))
         {
-            Trace.TraceWarning("Late guest identity revocation failed: {0}.",
-                exception.GetType().Name);
+            Trace.TraceWarning("Late guest identity revocation failed.");
         }
     }
 

@@ -62,6 +62,24 @@ public sealed class ClientFailureMessagesTests
     }
 
     [TestMethod]
+    public void GetMessage_UnexpectedServerFailure_UsesGeneralServerMessage()
+    {
+        // Arrange
+        var failure = new RpcException(new Status(StatusCode.Internal, "PRIVATE_TEST_MARKER"),
+            new Metadata { { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.ServerUnavailable } });
+
+        // Act
+        string message = ClientFailureMessages.GetMessage(failure);
+
+        // Assert
+        Assert.AreEqual(ClientFailureReason.ServerUnavailable,
+            GrpcClientFailures.GetReason(failure));
+        Assert.AreEqual(Resources.ResourceManager.GetString("Server_Err_Unavailable",
+            CultureInfo.CurrentUICulture), message);
+        Assert.IsFalse(message.Contains("PRIVATE_TEST_MARKER", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
     [DataRow("es")]
     [DataRow("en")]
     [DataRow("de")]

@@ -32,8 +32,11 @@ using AtariGo.Server.Application.Social;
 using AtariGo.Server.Configuration;
 using AtariGo.Server.Data;
 using AtariGo.Server.Data.Entities;
+using AtariGo.Server.Diagnostics;
 using AtariGo.Server.Security;
 using AtariGo.Server.Services;
+using AtariGo.Server.Services.Authentication;
+using AtariGo.Server.Services.Friends;
 using AtariGo.Server.Services.Games;
 using AtariGo.Server.Services.Matchmaking;
 using AtariGo.Server.Services.Rooms;
@@ -43,7 +46,13 @@ const int ConfigurationFailureExitCode = 1;
 const int ConnectionProbeDelaySeconds = 10;
 const int ConnectionProbeTimeoutSeconds = 5;
 
+string logDirectory = Path.Combine(Environment.GetFolderPath(
+    Environment.SpecialFolder.LocalApplicationData), "AtariGo", "logs");
+await using var logWriter = new ServerLogFileWriter(logDirectory);
+using var logProvider = new ServerFileLoggerProvider(logWriter);
+ILogger startupLogger = logProvider.CreateLogger("AtariGo.Server");
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
+builder.Logging.AddProvider(logProvider);
 builder.WebHost.ConfigureKestrel(options =>
 {
     options.Limits.Http2.KeepAlivePingDelay =
@@ -51,7 +60,17 @@ builder.WebHost.ConfigureKestrel(options =>
     options.Limits.Http2.KeepAlivePingTimeout =
         TimeSpan.FromSeconds(ConnectionProbeTimeoutSeconds);
 });
-X509Certificate2? lanCertificate = LanEndpointSettings.Configure(builder);
+X509Certificate2? lanCertificate;
+try
+{
+    lanCertificate = LanEndpointSettings.Configure(builder);
+}
+catch (Exception exception)
+{
+    ServerFailureDiagnostics.Report(startupLogger, exception, "Configure server endpoint");
+    Environment.ExitCode = ConfigurationFailureExitCode;
+    return;
+}
 
 string? connectionString = builder.Configuration.GetConnectionString(
     DatabaseConnectionSettings.ConnectionName);
@@ -122,9 +141,19 @@ builder.Services.AddSingleton<RegistrationValidator>();
 builder.Services.AddSingleton<ISessionTokenProvider, SessionTokenProvider>();
 builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
 
-builder.Services.AddGrpc(options => options.EnableDetailedErrors = false);
+builder.Services.AddGrpc(options =>
+{
+    options.EnableDetailedErrors = false;
+    options.Interceptors.Add<GrpcServerErrorInterceptor>();
+});
 
-await using WebApplication app = builder.Build();
+await using WebApplication? app = TryBuildApplication(builder, startupLogger);
+if (app is null)
+{
+    lanCertificate?.Dispose();
+    Environment.ExitCode = ConfigurationFailureExitCode;
+    return;
+}
 if (lanCertificate is not null)
 {
     app.Lifetime.ApplicationStopped.Register(lanCertificate.Dispose);
@@ -192,4 +221,25 @@ app.MapGrpcService<MatchmakingGrpcService>();
 app.MapGet("/", () =>
     "Communication with gRPC endpoints must be made through a gRPC client.");
 
-await app.RunAsync();
+try
+{
+    await app.RunAsync();
+}
+catch (Exception exception)
+{
+    ServerFailureDiagnostics.Report(startupLogger, exception, "Run server host");
+    Environment.ExitCode = ConfigurationFailureExitCode;
+}
+
+static WebApplication? TryBuildApplication(WebApplicationBuilder builder, ILogger startupLogger)
+{
+    try
+    {
+        return builder.Build();
+    }
+    catch (Exception exception)
+    {
+        ServerFailureDiagnostics.Report(startupLogger, exception, "Build server host");
+        return null;
+    }
+}

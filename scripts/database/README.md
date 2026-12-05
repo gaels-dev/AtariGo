@@ -200,10 +200,10 @@ controlado y no inicia el reloj de partidas.
 El cliente recibe únicamente `server-unavailable` y un mensaje localizado de problema del
 servidor. La respuesta no identifica tablas, columnas, permisos ni el motivo interno.
 El log del servidor explica en inglés qué falló, en qué etapa y qué revisar antes de reiniciar.
-Incluye, cuando están disponibles, tabla, número SQL, estado, severidad, procedimiento, línea,
-tipo de excepción, mensaje de SQL Server y pila. Estas operaciones de arranque consultan
-estructura y recuperan partidas; no reciben contraseñas ni tokens de jugadores. El diagnóstico
-no vuelca cadenas de conexión ni objetos de solicitud.
+El archivo `server-*.log` se guarda en `%LOCALAPPDATA%\AtariGo\logs` de la cuenta del servidor.
+Incluye, cuando están disponibles, tabla, número SQL, estado, severidad, procedimiento, línea
+y traza de la excepción. El diagnóstico utiliza una descripción controlada de la causa y
+excluye mensajes SQL completos, cadenas de conexión y objetos de solicitud.
 Esta comprobación no audita todos los permisos de escritura ni sustituye las restricciones
 SQL. Si falló la preparación inicial, corregir la BD o los permisos y reiniciar el servidor.
 

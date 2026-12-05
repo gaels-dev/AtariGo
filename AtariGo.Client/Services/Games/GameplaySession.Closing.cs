@@ -37,17 +37,15 @@ public sealed partial class GameplaySession
         try
         {
             await CompleteConnectionAsync(closing.Token).ConfigureAwait(false);
-            Trace.TraceInformation("Game session closed gracefully. GameId: {0}.", _gameId);
+            Trace.TraceInformation("Game session closed gracefully.");
         }
         catch (OperationCanceledException) when (closing.IsCancellationRequested)
         {
-            Trace.TraceInformation("Game session close cancelled or timed out. GameId: {0}.",
-                _gameId);
+            Trace.TraceInformation("Game session close cancelled or timed out.");
         }
         catch (Exception exception) when (IsTransportFailure(exception))
         {
-            Trace.TraceWarning("Game session close interrupted. GameId: {0}. Error: {1}.",
-                _gameId, exception.GetType().Name);
+            Trace.TraceWarning("Game session close interrupted.");
         }
         finally
         {

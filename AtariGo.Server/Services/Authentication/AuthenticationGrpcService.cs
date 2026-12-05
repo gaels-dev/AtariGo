@@ -3,10 +3,11 @@ using Grpc.Core;
 using AtariGo.Contracts;
 using AtariGo.Server.Application.Authentication;
 using AtariGo.Server.Configuration;
+using AtariGo.Server.Diagnostics;
 
-namespace AtariGo.Server.Services;
+namespace AtariGo.Server.Services.Authentication;
 
-public sealed class AuthenticationGrpcService : Authentication.AuthenticationBase
+public sealed class AuthenticationGrpcService : AtariGo.Contracts.Authentication.AuthenticationBase
 {
     private static readonly IReadOnlyDictionary<LoginStatus, LoginResult> loginResults =
         new Dictionary<LoginStatus, LoginResult>
@@ -64,7 +65,7 @@ public sealed class AuthenticationGrpcService : Authentication.AuthenticationBas
             catch (Exception exception) when (exception is InvalidOperationException
                 && !DatabaseConnectionSettings.IsOperationFailure(exception))
             {
-                _logger.LogError("Login failed with {ErrorType}.", exception.GetType().Name);
+                ServerFailureDiagnostics.Report(_logger, exception, context.Method);
                 throw new RpcException(new Status(StatusCode.Unavailable,
                     "The login operation was not confirmed."));
             }

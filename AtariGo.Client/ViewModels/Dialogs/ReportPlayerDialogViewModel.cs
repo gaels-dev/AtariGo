@@ -113,9 +113,9 @@ public sealed class ReportPlayerDialogViewModel : DialogViewModelBase, IDisposab
         }
         if (!DescriptionRules.IsValid(Details))
         {
-            Trace.TraceInformation("Report validation rejected. GameId: {0}. "
-                + "Reason: DescriptionTooLong. DescriptionLength: {1}. MaximumLength: {2}.",
-                _gameId, Details.Length, MaximumDetailsLength);
+            Trace.TraceInformation("Report validation rejected. Reason: DescriptionTooLong. "
+                + "DescriptionLength: {0}. MaximumLength: {1}.",
+                Details.Length, MaximumDetailsLength);
             StatusMessage = GetTooLongMessage();
             return;
         }
@@ -163,8 +163,7 @@ public sealed class ReportPlayerDialogViewModel : DialogViewModelBase, IDisposab
         {
             return;
         }
-        Trace.TraceWarning("Report presentation failed with {0}.",
-            exception.GetType().Name);
+        Trace.TraceWarning("Report presentation failed.");
         StatusMessage = Localize("ReportPlayer_Err_Unavailable");
     }
 

@@ -17,7 +17,10 @@ public static class GrpcClientFailures
                 when rpc.Trailers.GetValue(GrpcFailureCodes.TrailerKey)
                     == GrpcFailureCodes.CredentialRevoked => ClientFailureReason.CredentialRevoked,
             RpcException
-            { StatusCode: StatusCode.FailedPrecondition or StatusCode.Unavailable } rpc
+            {
+                StatusCode: StatusCode.FailedPrecondition or StatusCode.Unavailable
+                    or StatusCode.Internal
+            } rpc
                 when rpc.Trailers.GetValue(GrpcFailureCodes.TrailerKey)
                     == GrpcFailureCodes.ServerUnavailable =>
                 ClientFailureReason.ServerUnavailable,

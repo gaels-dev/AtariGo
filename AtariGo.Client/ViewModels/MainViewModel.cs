@@ -5,6 +5,7 @@ using System.Windows;
 
 using AtariGo.Client.Models;
 using AtariGo.Client.Services;
+using AtariGo.Client.Services.Diagnostics;
 using AtariGo.Client.Services.Games;
 using AtariGo.Client.Services.Matchmaking;
 using AtariGo.Client.Services.Navigation;
@@ -287,7 +288,7 @@ namespace AtariGo.Client.ViewModels
             {
                 Trace.TraceWarning(
                     "Guest identity revocation failed with status {0}.",
-                    GrpcClientFailures.GetReason(exception));
+                    ClientDiagnostics.GetPublicResult(GrpcClientFailures.GetReason(exception)));
             }
         }
 
@@ -441,7 +442,7 @@ namespace AtariGo.Client.ViewModels
         {
             Trace.TraceWarning(
                 "Real-time connection failed. Reason: {0}.",
-                reason);
+                ClientDiagnostics.GetPublicResult(reason));
             SetPresenceStatus(
                 ClientFailureMessages.GetResourceKey(reason));
         }
@@ -589,8 +590,8 @@ namespace AtariGo.Client.ViewModels
         private void HandleLogoutFailure(Exception exception)
         {
             Trace.TraceError(
-                "Session logout failed. RPC status: {0}.",
-                GrpcClientFailures.GetReason(exception));
+                "Session logout failed. Result: {0}.",
+                ClientDiagnostics.GetPublicResult(GrpcClientFailures.GetReason(exception)));
             HandleRealtimeFailure(GrpcClientFailures.GetReason(exception));
         }
 

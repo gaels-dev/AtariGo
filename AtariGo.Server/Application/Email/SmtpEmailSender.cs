@@ -5,6 +5,8 @@ using MailKit.Net.Smtp;
 using MailKit.Security;
 using MimeKit;
 
+using AtariGo.Contracts.Diagnostics;
+
 namespace AtariGo.Server.Application.Email;
 
 public sealed class SmtpEmailSender : IEmailSender
@@ -41,17 +43,7 @@ public sealed class SmtpEmailSender : IEmailSender
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(message);
-        try
-        {
-            await SendMessageAsync(message, cancellationToken);
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException
-            && EmailDeliveryService.IsDeliveryFailure(exception))
-        {
-            _logger.LogWarning("Email delivery failed with {ErrorType}.",
-                exception.GetType().Name);
-            throw;
-        }
+        await SendMessageAsync(message, cancellationToken);
     }
 
     private async Task SendMessageAsync(EmailMessage email,
@@ -65,10 +57,27 @@ public sealed class SmtpEmailSender : IEmailSender
         using ISmtpClient client = _createClient();
         SecureSocketOptions security = _options.Port == SmtpOptions.ImplicitTlsPort
             ? SecureSocketOptions.SslOnConnect : SecureSocketOptions.StartTls;
-        await client.ConnectAsync(_options.Host, _options.Port, security, cancellationToken);
-        await client.AuthenticateAsync(_options.UserName, _options.Password, cancellationToken);
-        await client.SendAsync(message, cancellationToken);
-        await client.DisconnectAsync(true, cancellationToken);
+        string stage = "Connect to SMTP server";
+        try
+        {
+            await client.ConnectAsync(_options.Host, _options.Port, security, cancellationToken);
+            stage = "Authenticate with SMTP server";
+            await client.AuthenticateAsync(_options.UserName, _options.Password, cancellationToken);
+            stage = "Send SMTP message";
+            await client.SendAsync(message, cancellationToken);
+            stage = "Disconnect from SMTP server";
+            await client.DisconnectAsync(true, cancellationToken);
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested
+            && EmailDeliveryService.IsDeliveryFailure(exception))
+        {
+            SmtpCommandException? smtpException = exception as SmtpCommandException;
+            _logger.LogWarning("Email delivery failed with {ErrorType}. Stage: {Stage}. "
+                + "SMTP status: {SmtpStatus}. {ExceptionTrace}", exception.GetType().Name,
+                stage, smtpException?.StatusCode,
+                DiagnosticLogFormatter.FormatException(exception));
+            throw;
+        }
     }
 
     private static ISmtpClient CreateSmtpClient()

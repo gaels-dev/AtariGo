@@ -72,9 +72,7 @@ public sealed class GuestLobbyViewModel : ViewModelBase
 
     private static void HandleFailure(Exception exception)
     {
-        Trace.TraceError(
-            "Guest sign-out failed with exception type {0}.",
-            exception.GetType().Name);
+        Trace.TraceError("Guest sign-out failed.");
     }
 
     private static string GetLocalizedMessage(string key)

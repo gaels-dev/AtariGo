@@ -711,7 +711,7 @@
     <value>Der Server hat nicht innerhalb von 10 Sekunden geantwortet. Prüfe deine Verbindung und versuche es erneut.</value>
   </data>
   <data name="Connection_Err_Unavailable" xml:space="preserve">
-    <value>Die Verbindung zum Server ist fehlgeschlagen. Prüfe deine Netzwerkverbindung.</value>
+    <value>Die Verbindung zum Server ist fehlgeschlagen.</value>
   </data>
   <data name="Registration_Err_Unconfirmed" xml:space="preserve">
     <value>Die Kontoerstellung konnte nicht bestätigt werden. Versuche vor einer neuen Registrierung, dich anzumelden.</value>
@@ -1069,7 +1069,7 @@
     <value>Aufgeben</value>
   </data>
   <data name="Server_Err_Unavailable" xml:space="preserve">
-    <value>Der Vorgang konnte wegen eines Serverproblems nicht abgeschlossen werden. Versuche es später erneut.</value>
+    <value>Der Server konnte den Vorgang nicht abschließen. Versuche es später erneut.</value>
   </data>
   <data name="Connection_Err_CredentialRevoked" xml:space="preserve">
     <value>Dein Zugang konnte nicht bestätigt werden. Melde dich erneut an.</value>

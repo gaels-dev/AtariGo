@@ -23,7 +23,7 @@ using AtariGo.Server.Configuration;
 using AtariGo.Server.Data;
 using AtariGo.Server.Data.Entities;
 using AtariGo.Server.Security;
-using AtariGo.Server.Services;
+using AtariGo.Server.Services.Authentication;
 using AtariGo.Server.Tests.Games;
 using AtariGo.Server.Tests.PasswordRecovery;
 

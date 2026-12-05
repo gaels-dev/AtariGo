@@ -1,8 +1,8 @@
-using System.Diagnostics;
 using System.Globalization;
 
 using AtariGo.Client.Models;
 using AtariGo.Client.Properties;
+using AtariGo.Client.Services.Diagnostics;
 using AtariGo.Client.Services.Transport;
 using AtariGo.Contracts;
 
@@ -13,10 +13,9 @@ namespace AtariGo.Client.Services
         public static string GetMessage(Exception exception)
         {
             ArgumentNullException.ThrowIfNull(exception);
-            Trace.TraceWarning("Client request failed. Exception type: {0}.",
-                exception.GetType().Name);
-
-            string resourceKey = GetResourceKey(GrpcClientFailures.GetReason(exception));
+            ClientFailureReason reason = GrpcClientFailures.GetReason(exception);
+            ReportTechnicalFailure(exception, reason);
+            string resourceKey = GetResourceKey(reason);
 
             return GetLocalizedMessage(resourceKey);
         }
@@ -56,7 +55,7 @@ namespace AtariGo.Client.Services
         {
             ArgumentNullException.ThrowIfNull(exception);
             ClientFailureReason reason = GrpcClientFailures.GetReason(exception);
-            Trace.TraceWarning("Registration request failed. Reason: {0}.", reason);
+            ReportTechnicalFailure(exception, reason);
 
             string resourceKey = reason switch
             {
@@ -95,6 +94,17 @@ namespace AtariGo.Client.Services
                 _ => "GameAccess_Err_PermissionDenied"
             };
             return GetLocalizedMessage(resourceKey);
+        }
+
+        private static void ReportTechnicalFailure(Exception exception, ClientFailureReason reason)
+        {
+            if (reason is ClientFailureReason.Unavailable or ClientFailureReason.Timeout
+                or ClientFailureReason.RequestFailed or ClientFailureReason.ServerUnavailable
+                or ClientFailureReason.DatabaseUnavailable
+                or ClientFailureReason.DatabaseSchemaMissing)
+            {
+                ClientDiagnostics.ReportFailure(exception, "Complete client request");
+            }
         }
 
         private static string GetLocalizedMessage(string resourceKey)

@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
-using System.Windows;
 using System.Windows.Media;
 
 namespace AtariGo.Client.Services.Audio;
@@ -114,7 +113,7 @@ public sealed class AudioPlaybackService : IDisposable
         }
         if (!File.Exists(path))
         {
-            ReportFailure(path, "The audio file is missing or inaccessible.");
+            ReportFailure(path);
             return false;
         }
         try
@@ -124,7 +123,7 @@ public sealed class AudioPlaybackService : IDisposable
         }
         catch (Exception exception) when (IsPlaybackFailure(exception))
         {
-            ReportFailure(path, $"{exception.GetType().Name}: {exception.Message}");
+            ReportFailure(path);
             return false;
         }
     }
@@ -146,7 +145,7 @@ public sealed class AudioPlaybackService : IDisposable
         }
         catch (Exception exception) when (IsPlaybackFailure(exception))
         {
-            ReportFailure(path, $"{exception.GetType().Name}: {exception.Message}");
+            ReportFailure(path);
         }
     }
 
@@ -162,18 +161,17 @@ public sealed class AudioPlaybackService : IDisposable
     {
         if (!_isDisposed && sender is MediaPlayer player)
         {
-            Exception exception = eventArgs.ErrorException;
-            ReportFailure(player.Source?.LocalPath ?? "unavailable",
-                $"{exception.GetType().Name}: {exception.Message}");
+            ReportFailure(player.Source?.LocalPath ?? "unavailable");
             player.Close();
         }
     }
 
-    private void ReportFailure(string path, string reason)
+    private void ReportFailure(string path)
     {
         if (_failedFiles.Add(path))
         {
-            Trace.TraceError("Audio playback failed. File: {0}. Reason: {1}", path, reason);
+            Trace.TraceError("Operation: PlayAudio{0}  Result: PlaybackFailed",
+                Environment.NewLine);
         }
     }
 

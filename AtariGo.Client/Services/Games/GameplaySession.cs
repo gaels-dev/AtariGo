@@ -250,7 +250,7 @@ public sealed partial class GameplaySession : IGameplaySession
         }
         catch (Exception exception)
         {
-            Trace.TraceWarning("Gameplay session failed: {0}.", exception.GetType().Name);
+            Trace.TraceWarning("Gameplay session failed.");
             lock (_sync)
             {
                 _state = GameplayConnectionState.Closed;
@@ -347,8 +347,7 @@ public sealed partial class GameplaySession : IGameplaySession
             _failure = ClientFailureReason.None;
             if (ShouldLogAttempt(FirstRetryAttemptNumber))
             {
-                Trace.TraceInformation("Retrying game stream. GameId: {0}. Attempt: {1}.",
-                    _gameId, _attemptNumber);
+                Trace.TraceInformation("Retrying game stream. Attempt: {0}.", _attemptNumber);
             }
         }
         PublishCurrent(connectionStarted: true);
@@ -493,7 +492,7 @@ public sealed partial class GameplaySession : IGameplaySession
     {
         if (_state != GameplayConnectionState.Connected && _attemptNumber > 1)
         {
-            Trace.TraceInformation("Game stream restored. GameId: {0}.", _gameId);
+            Trace.TraceInformation("Game stream restored.");
         }
         _version = snapshot.Version;
         _isFinished = snapshot.Status is "Completed" or "Cancelled";
@@ -597,8 +596,7 @@ public sealed partial class GameplaySession : IGameplaySession
         }
         if (shouldLog)
         {
-            Trace.TraceWarning("Game stream failed. GameId: {0}. Error: {1}. Attempt: {2}.",
-                _gameId, exception.GetType().Name, _attemptNumber);
+            Trace.TraceWarning("Game stream failed. Attempt: {0}.", _attemptNumber);
         }
         PublishCurrent(chatSendFailed: chatSendFailed);
         lock (_sync)

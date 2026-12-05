@@ -8,7 +8,9 @@ using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.Extensions.Logging.Abstractions;
 
 using AtariGo.Contracts;
+using AtariGo.Contracts.Diagnostics;
 using AtariGo.Server.Data;
+using AtariGo.Server.Diagnostics;
 
 namespace AtariGo.Server.Configuration
 {
@@ -16,8 +18,7 @@ namespace AtariGo.Server.Configuration
     {
         public const string ConnectionName = "AtariGoConnection";
         public const string PermissionDeniedFailure = "database-permission-denied";
-        public const string OperationFailureMessage =
-            "The server cannot complete this operation. Try again later.";
+        public const string OperationFailureMessage = ServerFailureDiagnostics.PublicMessage;
         private const string TableContextKey = "AtariGo.DatabaseTable";
         private const string UnidentifiedObjectName = "not identified";
         private const int ProbeRowLimit = 0;
@@ -87,20 +88,16 @@ namespace AtariGo.Server.Configuration
             ArgumentNullException.ThrowIfNull(exception);
             ArgumentNullException.ThrowIfNull(logger);
             ArgumentException.ThrowIfNullOrWhiteSpace(stage);
-            SqlException? sql = exception as SqlException
-                ?? exception.InnerException as SqlException;
+            SqlException? sql = FindDatabaseException(exception) as SqlException;
             string cause = GetFailureDescription(sql?.Number, exception);
-            string details = sql?.Message
-                ?? "Use the technical error fields and stack trace below.";
-            logger.LogError("Database startup blocked while {Stage}: {Cause} Table: {Table}. "
+            logger.LogError("Database startup blocked. Stage: {Stage}. Cause: {Cause} "
+                + "Table: {Table}. "
                 + "SQL error: {SqlNumber}; state: {SqlState}; severity: {SqlSeverity}; "
                 + "procedure: {SqlProcedure}; line: {SqlLine}; server: {SqlServer}. "
-                + "Details: {Details} Error type: {ErrorType}; inner type: {InnerType}. "
-                + "Stack trace: {StackTrace}", stage, cause,
+                + "{ExceptionTrace}", stage, cause,
                 exception.Data[TableContextKey] ?? UnidentifiedObjectName, sql?.Number, sql?.State,
-                sql?.Class, sql?.Procedure, sql?.LineNumber, sql?.Server, details,
-                exception.GetType().Name, exception.InnerException?.GetType().Name,
-                exception.StackTrace);
+                sql?.Class, sql?.Procedure, sql?.LineNumber, sql?.Server,
+                DiagnosticLogFormatter.FormatException(exception));
             return sql?.Number switch
             {
                 PermissionDeniedError or ColumnPermissionDeniedError => PermissionDeniedFailure,
@@ -120,8 +117,9 @@ namespace AtariGo.Server.Configuration
             catch (InvalidOperationException exception)
             {
                 logger.LogError("Database startup blocked: invalid database configuration. "
-                    + "{ConfigurationError} Review the private settings and restart the server.",
-                    exception.Message);
+                    + "{Cause} Review the private settings and restart the server. "
+                    + "{ExceptionTrace}",
+                    exception.Message, DiagnosticLogFormatter.FormatException(exception));
                 isValid = false;
             }
 
@@ -146,12 +144,11 @@ namespace AtariGo.Server.Configuration
                 + "Object or column: {ObjectName}. "
                 + "SQL error: {SqlNumber}; state: {SqlState}; severity: {SqlSeverity}; "
                 + "procedure: {SqlProcedure}; line: {SqlLine}; database error: {DatabaseError}. "
-                + "Error type: {ErrorType}; inner type: {InnerType}. Stack trace: {StackTrace}",
+                + "{ExceptionTrace}",
                 operation, GetOperationFailureDescription(sql?.Number), GetFailedObject(sql),
-                sql?.Number, sql?.State,
-                sql?.Class, sql?.Procedure, sql?.LineNumber, database?.ErrorCode,
-                exception.GetType().Name, exception.InnerException?.GetType().Name,
-                exception.StackTrace);
+                sql?.Number, sql?.State, sql?.Class, sql?.Procedure, sql?.LineNumber,
+                database?.ErrorCode,
+                DiagnosticLogFormatter.FormatException(exception));
         }
 
         public static string GetConnectionString(IConfiguration configuration)
@@ -193,6 +190,7 @@ namespace AtariGo.Server.Configuration
                     + "Check its name and login access, then restart the server.",
                 SqlTimeoutError => "SQL Server did not respond before the startup deadline. "
                     + "Check its availability and load, then restart the server.",
+                OutputWithTriggerError => GetOperationFailureDescription(number),
                 _ when exception is OperationCanceledException =>
                     "The database startup deadline expired. "
                         + "Check SQL Server availability and load, then restart the server.",

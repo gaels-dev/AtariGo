@@ -1,6 +1,7 @@
 using Grpc.Core;
 
 using AtariGo.Contracts;
+using AtariGo.Contracts.Diagnostics;
 using AtariGo.Server.Application.Games;
 using AtariGo.Server.Application.Rooms;
 using AtariGo.Server.Application.Sessions;
@@ -63,9 +64,9 @@ public sealed class GameLifecycleGrpcService : GameLifecycle.GameLifecycleBase
         }
         catch (PrivateGameConfirmationException exception)
         {
-            _logger.LogError(exception,
-                "Saved private game {GameId} could not be confirmed for room {RoomId}.",
-                exception.GameId, request.RoomId);
+            _logger.LogError("Saved private game {GameId} could not be confirmed for room "
+                + "{RoomId}. {ExceptionTrace}", exception.GameId, request.RoomId,
+                DiagnosticLogFormatter.FormatException(exception));
             throw new RpcException(new Status(StatusCode.Unavailable,
                 "The game could not be started. Try again."));
         }

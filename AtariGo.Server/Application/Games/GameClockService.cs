@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 
+using AtariGo.Contracts.Diagnostics;
 using AtariGo.Server.Application.Games.Sessions;
 using AtariGo.Server.Configuration;
 
@@ -47,7 +48,8 @@ public sealed class GameClockService : BackgroundService
         }
         catch (DbUpdateConcurrencyException exception)
         {
-            _logger.LogWarning(exception, "A concurrent game transition will be reloaded.");
+            _logger.LogWarning("A concurrent game transition will be reloaded. Game: {GameId}. "
+                + "{ExceptionTrace}", gameId, DiagnosticLogFormatter.FormatException(exception));
         }
         catch (System.Data.Common.DbException exception)
         {

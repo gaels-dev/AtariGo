@@ -712,7 +712,7 @@
     <value>The server did not respond within 10 seconds. Check your connection and try again.</value>
   </data>
   <data name="Connection_Err_Unavailable" xml:space="preserve">
-    <value>Could not communicate with the server. Check your network connection.</value>
+    <value>Could not connect to the server.</value>
   </data>
   <data name="Registration_Err_Unconfirmed" xml:space="preserve">
     <value>We could not confirm whether your account was created. Try signing in before registering again.</value>
@@ -1070,7 +1070,7 @@
     <value>Abandon</value>
   </data>
   <data name="Server_Err_Unavailable" xml:space="preserve">
-    <value>The operation could not be completed because of a server problem. Try again later.</value>
+    <value>The server could not complete the operation. Try again later.</value>
   </data>
   <data name="Connection_Err_CredentialRevoked" xml:space="preserve">
     <value>Your access could not be validated. Sign in again.</value>

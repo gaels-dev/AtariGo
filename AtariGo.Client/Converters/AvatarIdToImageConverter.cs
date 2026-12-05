@@ -58,24 +58,23 @@ public sealed class AvatarIdToImageConverter : IValueConverter
             image.Freeze();
             return image;
         }
-        catch (IOException exception)
+        catch (IOException)
         {
-            LogAvatarFailure(avatarId, exception);
+            LogAvatarFailure(avatarId);
         }
-        catch (FormatException exception)
+        catch (FormatException)
         {
-            LogAvatarFailure(avatarId, exception);
+            LogAvatarFailure(avatarId);
         }
-        catch (NotSupportedException exception)
+        catch (NotSupportedException)
         {
-            LogAvatarFailure(avatarId, exception);
+            LogAvatarFailure(avatarId);
         }
         return null;
     }
 
-    private static void LogAvatarFailure(int avatarId, Exception exception)
+    private static void LogAvatarFailure(int avatarId)
     {
-        Trace.TraceWarning("Avatar {0} could not be loaded: {1}.",
-            avatarId, exception.GetType().Name);
+        Trace.TraceWarning("Avatar {0} could not be loaded.", avatarId);
     }
 }

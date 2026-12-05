@@ -361,10 +361,9 @@ public partial class GameBoardViewModel
         {
             return;
         }
-        catch (Exception exception)
+        catch (Exception)
         {
-            Trace.TraceError("Game session shutdown failed. Error: {0}.",
-                exception.GetType().Name);
+            Trace.TraceError("Game session shutdown failed.");
         }
         if (!_isDisposed)
         {
@@ -384,7 +383,7 @@ public partial class GameBoardViewModel
     {
         if (!_isDisposed)
         {
-            Trace.TraceWarning("Gameplay command failed: {0}.", exception.GetType().Name);
+            Trace.TraceWarning("Gameplay command failed.");
             ActionStatusMessage = GetLocalizedMessage("Connection_Err_RequestFailed");
         }
     }

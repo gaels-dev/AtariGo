@@ -4,6 +4,7 @@ using AtariGo.Contracts;
 using AtariGo.Server.Application.GameHistory;
 using AtariGo.Server.Application.Sessions;
 using AtariGo.Server.Configuration;
+using AtariGo.Server.Diagnostics;
 
 namespace AtariGo.Server.Services;
 
@@ -60,8 +61,7 @@ public sealed class GameHistoryGrpcService : GameHistory.GameHistoryBase
 
     private RpcException CreateFailure(Exception exception, StatusCode status)
     {
-        _logger.LogError("Game history query failed with {ErrorType}: {Status}.",
-            exception.GetType().Name, status);
+        ServerFailureDiagnostics.Report(_logger, exception, "Read game history");
         return new RpcException(new Status(status, "The game history is unavailable."));
     }
 

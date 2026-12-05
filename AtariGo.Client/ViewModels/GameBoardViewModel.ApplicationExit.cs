@@ -41,10 +41,9 @@ public partial class GameBoardViewModel
         {
             await CloseApplicationSessionAsync(cancellationToken);
         }
-        catch (Exception exception)
+        catch (Exception)
         {
-            Trace.TraceError("Application game shutdown failed. Error: {0}.",
-                exception.GetType().Name);
+            Trace.TraceError("Application game shutdown failed.");
             _session?.Dispose();
         }
     }

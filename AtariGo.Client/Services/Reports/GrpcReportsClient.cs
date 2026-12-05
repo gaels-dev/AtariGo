@@ -3,6 +3,7 @@ using System.Diagnostics;
 using Grpc.Core;
 
 using AtariGo.Client.Models;
+using AtariGo.Client.Services.Diagnostics;
 using AtariGo.Client.Services.Transport;
 using AtariGo.Contracts;
 
@@ -91,7 +92,8 @@ public sealed class GrpcReportsClient : IReportClient
     {
         if (failure != ClientFailureReason.Cancelled)
         {
-            Trace.TraceWarning("Report submission failed: {0}.", failure);
+            Trace.TraceWarning("Report submission failed: {0}.",
+                ClientDiagnostics.GetPublicResult(failure));
         }
         return new PlayerReportResult { Failure = failure };
     }

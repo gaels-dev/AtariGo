@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Windows.Input;
 
+using AtariGo.Client.Services.Diagnostics;
+
 namespace AtariGo.Client.Commands;
 
 public sealed class AsyncRelayCommand : ICommand
@@ -49,9 +51,7 @@ public sealed class AsyncRelayCommand : ICommand
         }
         catch (Exception exception)
         {
-            Trace.TraceError(
-                "Async command failed. Exception type: {0}.",
-                exception.GetType().Name);
+            ClientDiagnostics.ReportFailure(exception, "Execute user command");
 
             try
             {
@@ -59,10 +59,7 @@ public sealed class AsyncRelayCommand : ICommand
             }
             catch (Exception handlerException)
             {
-                Trace.TraceError(
-                    "Async command failure handler failed. Exception types: {0}, {1}.",
-                    exception.GetType().Name,
-                    handlerException.GetType().Name);
+                ClientDiagnostics.ReportFailure(handlerException, "Present user command failure");
             }
         }
         finally
