@@ -4,6 +4,7 @@ using System.Reflection;
 using AtariGo.Client.Models;
 using AtariGo.Client.Services.Leaderboard;
 using AtariGo.Client.Services.Navigation;
+using AtariGo.Client.Services.Sessions;
 using AtariGo.Client.Tests.Services;
 using AtariGo.Client.ViewModels;
 using AtariGo.Client.ViewModels.Dialogs;
@@ -158,6 +159,102 @@ public sealed class MainViewModelTests
         Assert.AreEqual("TopPlayer", thirdLobby.LeaderboardEntries.Single().UserName);
     }
 
+    [TestMethod]
+    public void UpdatePlayerProfile_RegisteredLobby_UsesUpdatedNameAndAvatar()
+    {
+        // Arrange
+        INavigationService navigation =
+            DispatchProxy.Create<INavigationService, RecordingNavigationProxy>();
+        var recorder = (RecordingNavigationProxy)navigation;
+        recorder.RegisteredLobbyFactory = context =>
+            new RegisteredPlayerLobbyViewModel(navigation,
+                new PendingLeaderboardClient(), context);
+        using var model = new MainViewModel(
+            new ClientSessionContext { PlayerName = "Original" }, navigation);
+        var updatedProfile = new UserProfile
+        {
+            UserName = "UpdatedPlayer",
+            AvatarId = 7
+        };
+
+        // Act
+        model.UpdatePlayerProfile(updatedProfile);
+        model.NavigateToMainMenu();
+
+        // Assert
+        var lobby = (RegisteredPlayerLobbyViewModel)model.CurrentViewModel;
+        Assert.AreEqual("UpdatedPlayer", model.PlayerName);
+        Assert.AreEqual(7, model.PlayerAvatarId);
+        Assert.AreEqual("UpdatedPlayer", lobby.PlayerName);
+        Assert.AreEqual(7, lobby.PlayerAvatarId);
+    }
+
+    [TestMethod]
+    public void OpenDialog_ReplacingAndClosingDialog_UpdatesVisibility()
+    {
+        // Arrange
+        using MainViewModel model = CreateModel();
+        var firstDialog = new OptionsDialogViewModel();
+        var secondDialog = new OptionsDialogViewModel();
+        var changedProperties = new List<string?>();
+        model.PropertyChanged += (_, args) => changedProperties.Add(args.PropertyName);
+
+        // Act
+        model.OpenDialog(firstDialog);
+        model.OpenDialog(secondDialog);
+        firstDialog.Close();
+
+        // Assert
+        Assert.AreSame(secondDialog, model.CurrentDialogViewModel);
+        Assert.IsTrue(model.IsDialogVisible);
+        Assert.AreEqual(3, changedProperties.Count(
+            name => name == nameof(MainViewModel.IsDialogVisible)));
+
+        // Act
+        secondDialog.Close();
+
+        // Assert
+        Assert.IsNull(model.CurrentDialogViewModel);
+        Assert.IsFalse(model.IsDialogVisible);
+        Assert.AreEqual(4, changedProperties.Count(
+            name => name == nameof(MainViewModel.IsDialogVisible)));
+    }
+
+    [TestMethod]
+    public async Task SignOutAsync_ActiveSession_CancelsRealtimeBeforeLogoutAsync()
+    {
+        // Arrange
+        INavigationService navigation =
+            DispatchProxy.Create<INavigationService, RecordingNavigationProxy>();
+        var recorder = (RecordingNavigationProxy)navigation;
+        var sessionClient = new RecordingSessionClient();
+        RegisteredLobbyContext? lobbyContext = null;
+        recorder.RegisteredLobbyFactory = context =>
+        {
+            lobbyContext = context;
+            return new RegisteredPlayerLobbyViewModel(navigation,
+                new PendingLeaderboardClient(), context);
+        };
+        using var model = new MainViewModel(
+            new ClientSessionContext
+            {
+                PlayerName = "PlayerOne",
+                SessionToken = "session-token"
+            }, navigation, sessionClient);
+        Assert.IsNotNull(lobbyContext);
+        Assert.IsNotNull(lobbyContext.SignOutAsync);
+
+        // Act
+        await lobbyContext.SignOutAsync().WaitAsync(TimeSpan.FromSeconds(5));
+
+        // Assert
+        Assert.IsTrue(sessionClient.RealtimeToken.IsCancellationRequested);
+        Assert.IsTrue(sessionClient.LogoutCalled);
+        Assert.IsTrue(sessionClient.RealtimeWasCancelledAtLogout);
+        CollectionAssert.Contains(recorder.Calls.ToList(),
+            nameof(INavigationService.SignOut));
+    }
+
     private static MainViewModel CreateModel()
     {
         INavigationService navigation = DispatchProxy.Create<INavigationService,
@@ -183,6 +280,35 @@ public sealed class MainViewModelTests
         {
             RequestTokens.Add(cancellationToken);
             return Response.Task.WaitAsync(cancellationToken);
+        }
+    }
+
+    private sealed class RecordingSessionClient : ISessionClient
+    {
+        public CancellationToken RealtimeToken { get; private set; }
+
+        public bool LogoutCalled { get; private set; }
+
+        public bool RealtimeWasCancelledAtLogout { get; private set; }
+
+        public async Task RunRealtimeAsync(SessionRealtimeCallbacks callbacks,
+            CancellationToken cancellationToken)
+        {
+            RealtimeToken = cancellationToken;
+            try
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+            }
+        }
+
+        public Task LogoutAsync(CancellationToken cancellationToken = default)
+        {
+            LogoutCalled = true;
+            RealtimeWasCancelledAtLogout = RealtimeToken.IsCancellationRequested;
+            return Task.CompletedTask;
         }
     }
 }
