@@ -1,0 +1,46 @@
+using System.Collections.ObjectModel;
+
+using AtariGo.Client.Services.Friends;
+using AtariGo.Client.Services.Profiles;
+
+namespace AtariGo.Client.ViewModels
+{
+    public sealed record RegisteredLobbyContext
+    {
+        public RoomInvitationsViewModel? RoomInvitations
+        {
+            get; init;
+        }
+
+        public IFriendshipsClient? FriendshipsClient
+        {
+            get; init;
+        }
+
+        public IProfileClient? ProfileClient
+        {
+            get; init;
+        }
+
+        public int? InitialAvatarId
+        {
+            get; init;
+        }
+
+        public Action<int>? AvatarLoaded
+        {
+            get; init;
+        }
+
+        public ObservableCollection<FriendItemViewModel> Friends
+        {
+            get; init;
+        } =
+            new ObservableCollection<FriendItemViewModel>();
+
+        public Func<Task>? SignOutAsync
+        {
+            get; init;
+        }
+    }
+}
