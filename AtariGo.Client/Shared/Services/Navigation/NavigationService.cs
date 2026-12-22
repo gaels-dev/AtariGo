@@ -20,7 +20,12 @@ using AtariGo.Client.Shared.Services.Audio;
 using AtariGo.Client.Features.Social.Services;
 using AtariGo.Client.Features.Games.Services;
 using AtariGo.Client.Features.Leaderboard.Services;
+using AtariGo.Client.Features.Moderation.Services;
+using AtariGo.Client.Features.Matchmaking.Models;
+using AtariGo.Client.Features.Matchmaking.Services;
+using AtariGo.Client.Features.Matchmaking.ViewModels;
 using AtariGo.Client.Features.Profiles.Services;
+using AtariGo.Client.Shared.Services.Transport;
 using AtariGo.Client.Shared.ViewModels.Dialogs;
 
 namespace AtariGo.Client.Shared.Services.Navigation
@@ -59,19 +64,19 @@ namespace AtariGo.Client.Shared.Services.Navigation
 
         public void NavigateToLobby()
         {
-            Dispatch(() => GetMainViewModel()?.NavigateToLobby());
+            Dispatch(ShowPublicMatchSearch);
         }
 
         public void NavigateToSharedGame(PrivateRoomNavigationContext navigationContext)
         {
             ArgumentNullException.ThrowIfNull(navigationContext);
-            Dispatch(() => GetMainViewModel()?.NavigateToSharedGame(navigationContext));
+            Dispatch(() => ShowSharedGame(navigationContext));
         }
 
         public void NavigateToPublicGame(PublicMatchNavigationContext navigationContext)
         {
             ArgumentNullException.ThrowIfNull(navigationContext);
-            Dispatch(() => OpenPreparedPublicGame(navigationContext));
+            Dispatch(() => ShowPublicGame(navigationContext));
         }
 
         public void NavigateToProfileCustomization()
@@ -178,15 +183,45 @@ namespace AtariGo.Client.Shared.Services.Navigation
             Dispatch(() => ReplaceMainWindowWithLogin(reason));
         }
 
-        private static void OpenPreparedPublicGame(PublicMatchNavigationContext context)
+        private void ShowPublicGame(PublicMatchNavigationContext navigationContext)
         {
-            MainViewModel? main = GetMainViewModel();
-            if (main is null)
+            MainViewModel? mainViewModel = GetMainViewModel();
+            if (mainViewModel is null)
             {
-                context.PreparedSession?.Dispose();
+                navigationContext.PreparedSession?.Dispose();
                 return;
             }
-            main.NavigateToPublicGame(context);
+
+            GameplaySession? session = navigationContext.PreparedSession;
+            if (session is null)
+            {
+                session = CreatePublicGameplaySession(
+                    mainViewModel.SessionToken, mainViewModel.GuestCredential);
+            }
+
+            IReportClient? reportClient = null;
+            if (!string.IsNullOrWhiteSpace(mainViewModel.SessionToken))
+            {
+                reportClient = new GrpcReportsClient(mainViewModel.SessionToken);
+            }
+
+            GameBoardViewModelContext boardContext = new GameBoardViewModelContext(
+                session,
+                navigationContext.IsGuest,
+                navigationContext.PlayerName)
+            {
+                ReportClient = reportClient
+            };
+            GameBoardViewModel gameBoard = new GameBoardViewModel(this, boardContext);
+            gameBoard.OpenPublicGame(navigationContext);
+            mainViewModel.CurrentViewModel = gameBoard;
+        }
+
+        private static GameplaySession CreatePublicGameplaySession(
+            string? sessionToken, string? guestCredential)
+        {
+            return new GameplaySession(new GrpcGameSessionClient(sessionToken, guestCredential),
+                !GrpcClientConnection.Shared.ServerAddress.IsLoopback);
         }
 
         private static MainViewModel? GetMainViewModel()
@@ -246,6 +281,62 @@ namespace AtariGo.Client.Shared.Services.Navigation
             Application.Current.MainWindow = loginView;
             loginView.Show();
             CloseLoginWindow(loginView);
+        }
+
+        private void ShowPublicMatchSearch()
+        {
+            MainViewModel? mainViewModel = GetMainViewModel();
+            if (mainViewModel is null)
+            {
+                return;
+            }
+
+            GameplaySession CreateGameplaySession()
+            {
+                return CreatePublicGameplaySession(
+                    mainViewModel.SessionToken, mainViewModel.GuestCredential);
+            }
+
+            ClientSessionContext player = new ClientSessionContext
+            {
+                IsGuest = mainViewModel.IsGuest,
+                PlayerName = mainViewModel.PlayerName
+            };
+            PublicMatchSearchContext searchContext = new PublicMatchSearchContext(
+                player, CreateGameplaySession);
+            GrpcMatchmakingClient matchmakingClient = new GrpcMatchmakingClient(
+                mainViewModel.SessionToken, mainViewModel.GuestCredential);
+            mainViewModel.CurrentViewModel = new SearchingOpponentViewModel(
+                this, matchmakingClient, searchContext);
+        }
+
+        private void ShowSharedGame(PrivateRoomNavigationContext navigationContext)
+        {
+            MainViewModel? mainViewModel = GetMainViewModel();
+            if (mainViewModel is null)
+            {
+                return;
+            }
+
+            IReportClient? reportClient = null;
+            if (!string.IsNullOrWhiteSpace(mainViewModel.SessionToken))
+            {
+                reportClient = new GrpcReportsClient(mainViewModel.SessionToken);
+            }
+
+            GameplaySession session = new GameplaySession(
+                new GrpcGameSessionClient(mainViewModel.SessionToken, null),
+                !GrpcClientConnection.Shared.ServerAddress.IsLoopback);
+            GameBoardViewModelContext boardContext = new GameBoardViewModelContext(
+                session,
+                false,
+                mainViewModel.PlayerName)
+            {
+                ReportClient = reportClient
+            };
+            GameBoardViewModel gameBoard = new GameBoardViewModel(this, boardContext);
+            gameBoard.OpenSharedGame(navigationContext);
+            mainViewModel.CurrentViewModel = gameBoard;
         }
 
         private void ShowProfileCustomization()

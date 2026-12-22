@@ -265,7 +265,18 @@ navegación y los consumidores de presencia actualizan sus imports; conservan su
 `Shell` es el contenedor de la aplicación después del acceso. `MainWindow` presenta
 la pantalla y el diálogo activos, y `MainViewModel` conserva la coordinación de sesión,
 presencia, navegación y cierre que ya tenía. Ambos mantienen sus nombres y su comportamiento.
-La composición de clientes existente no se modifica durante este movimiento.
+La composición del tablero privado está en `NavigationService.ShowSharedGame`:
+crea la sesión de juego y el cliente de reportes, construye el tablero y lo inicializa
+con la sala antes de asignarlo a `MainViewModel.CurrentViewModel`. Ese setter conserva
+la liberación de la pantalla anterior.
+
+La búsqueda pública se compone en `NavigationService.ShowPublicMatchSearch`, que entrega
+a `SearchingOpponentViewModel` el cliente de emparejamiento y la función que crea su sesión
+de juego. Al confirmar el inicio, la búsqueda transfiere esa sesión en `PreparedSession`.
+`ShowPublicGame` la reutiliza al construir el tablero y solo crea otra cuando el contexto
+no contiene una sesión preparada. Si ya no existe la ventana principal, libera la sesión
+recibida. `MainViewModel` conserva el reemplazo y liberación de pantallas; estos ajustes
+no modifican presencia, confirmaciones de emparejamiento ni reconexión.
 
 `Features/Lobby` contiene el menú principal registrado y el invitado. El lobby registrado
 reúne las acciones de juego, perfil y Social, además de la clasificación. Esos servicios

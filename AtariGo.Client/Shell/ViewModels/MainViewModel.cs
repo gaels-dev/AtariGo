@@ -7,21 +7,16 @@ using AtariGo.Client.Features.Lobby.Models;
 using AtariGo.Client.Features.Lobby.ViewModels;
 using AtariGo.Client.Shared.ViewModels;
 using AtariGo.Client.Features.Games.ViewModels;
-using AtariGo.Client.Features.Games.Models;
 using AtariGo.Client.Features.Social.ViewModels;
-using AtariGo.Client.Features.Matchmaking.Models;
 using AtariGo.Client.Features.Matchmaking.Services;
-using AtariGo.Client.Features.Matchmaking.ViewModels;
 using AtariGo.Client.Features.Rooms.Models;
 using AtariGo.Client.Features.Rooms.Services;
 using AtariGo.Client.Features.Rooms.ViewModels;
 using AtariGo.Client.Shared.Models;
 using AtariGo.Client.Shared.Services;
 using AtariGo.Client.Shared.Services.Diagnostics;
-using AtariGo.Client.Features.Games.Services;
 using AtariGo.Client.Shared.Services.Navigation;
 using AtariGo.Client.Features.Profiles.Services;
-using AtariGo.Client.Features.Moderation.Services;
 using AtariGo.Client.Features.Sessions.Services;
 using AtariGo.Client.Shared.Services.Transport;
 using AtariGo.Client.Shared.ViewModels.Dialogs;
@@ -248,36 +243,6 @@ namespace AtariGo.Client.Shell.ViewModels
             _realtimeCancellation?.Cancel();
         }
 
-        public void NavigateToLobby()
-        {
-            CurrentViewModel = new SearchingOpponentViewModel(
-                _navigationService,
-                new GrpcMatchmakingClient(SessionToken, GuestCredential),
-                new PublicMatchSearchContext(new ClientSessionContext
-                {
-                    IsGuest = _isGuest,
-                    PlayerName = _playerName
-                }, CreatePublicGameplaySession));
-        }
-
-        public void NavigateToPublicGame(PublicMatchNavigationContext navigationContext)
-        {
-            ArgumentNullException.ThrowIfNull(navigationContext);
-            GameBoardViewModelContext boardContext = new GameBoardViewModelContext(
-                navigationContext.PreparedSession ?? CreatePublicGameplaySession(),
-                navigationContext.IsGuest,
-                navigationContext.PlayerName)
-            {
-                ReportClient = string.IsNullOrWhiteSpace(SessionToken)
-                    ? null : new GrpcReportsClient(SessionToken)
-            };
-            GameBoardViewModel gameBoard = new GameBoardViewModel(
-                _navigationService,
-                boardContext);
-            gameBoard.OpenPublicGame(navigationContext);
-            CurrentViewModel = gameBoard;
-        }
-
         public async Task RevokeGuestIdentityAsync()
         {
             if (!_isGuest || _guestCredentialRevoked
@@ -300,25 +265,6 @@ namespace AtariGo.Client.Shell.ViewModels
                     "Guest identity revocation failed with status {0}.",
                     ClientDiagnostics.GetPublicResult(GrpcClientFailures.GetReason(exception)));
             }
-        }
-
-        public void NavigateToSharedGame(PrivateRoomNavigationContext navigationContext)
-        {
-            ArgumentNullException.ThrowIfNull(navigationContext);
-            GameBoardViewModelContext boardContext = new GameBoardViewModelContext(
-                new GameplaySession(new GrpcGameSessionClient(SessionToken, null),
-                    !GrpcClientConnection.Shared.ServerAddress.IsLoopback),
-                false,
-                _playerName)
-            {
-                ReportClient = string.IsNullOrWhiteSpace(SessionToken)
-                    ? null : new GrpcReportsClient(SessionToken)
-            };
-            GameBoardViewModel gameBoard = new GameBoardViewModel(
-                _navigationService,
-                boardContext);
-            gameBoard.OpenSharedGame(navigationContext);
-            CurrentViewModel = gameBoard;
         }
 
         public void SetAudioOptions(bool musicEnabled, bool soundEffectsEnabled)
@@ -352,12 +298,6 @@ namespace AtariGo.Client.Shell.ViewModels
                 dialog.DialogClosed -= OnDialogClosed;
                 (dialog as IDisposable)?.Dispose();
             }
-        }
-
-        private GameplaySession CreatePublicGameplaySession()
-        {
-            return new GameplaySession(new GrpcGameSessionClient(SessionToken, GuestCredential),
-                !GrpcClientConnection.Shared.ServerAddress.IsLoopback);
         }
 
         private void ApplyOptions(OptionsDialogViewModel dialog, bool? result)
