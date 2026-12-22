@@ -1,12 +1,14 @@
 using System.Windows;
 using System.Windows.Threading;
 
+using AtariGo.Client.Features.Authentication.Services;
+using AtariGo.Client.Features.Authentication.ViewModels;
+using AtariGo.Client.Features.Authentication.Views;
 using AtariGo.Client.Features.Rooms.Models;
 using AtariGo.Client.Features.Rooms.Services;
 using AtariGo.Client.Features.Rooms.ViewModels;
 using AtariGo.Client.Models;
 using AtariGo.Client.Services.Audio;
-using AtariGo.Client.Services.Authentication;
 using AtariGo.Client.Services.Friends;
 using AtariGo.Client.Services.Games;
 using AtariGo.Client.Services.Leaderboard;

@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 
 using AtariGo.Contracts;
 using AtariGo.Server.Configuration;
+using AtariGo.Server.Tests.Features.Authentication.Transport.Credentials;
 using AtariGo.Server.Tests.Games;
 
 namespace AtariGo.Server.Tests.Configuration
@@ -21,7 +22,7 @@ namespace AtariGo.Server.Tests.Configuration
             using var factory = new LoggerFactory();
             factory.AddProvider(logs);
             var failure = new DbUpdateException("PRIVATE_PASSWORD_MARKER",
-                new Credentials.CredentialWriteFailureException());
+                new CredentialWriteFailureException());
             DatabaseConnectionSettings.ReportOperationFailure(failure,
                 factory.CreateLogger("Runtime"), "Update profile");
             string message = logs.Entries.Single().Message;

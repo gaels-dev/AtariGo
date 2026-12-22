@@ -5,6 +5,8 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:matchmakingVm="clr-namespace:AtariGo.Client.Features.Matchmaking.ViewModels"
         xmlns:matchmakingViews="clr-namespace:AtariGo.Client.Features.Matchmaking.Views"
+        xmlns:authenticationVm="clr-namespace:AtariGo.Client.Features.Authentication.ViewModels"
+        xmlns:authenticationViews="clr-namespace:AtariGo.Client.Features.Authentication.Views"
         xmlns:roomVm="clr-namespace:AtariGo.Client.Features.Rooms.ViewModels"
         xmlns:roomViews="clr-namespace:AtariGo.Client.Features.Rooms.Views"
         xmlns:vm="clr-namespace:AtariGo.Client.ViewModels"
@@ -77,8 +79,8 @@
             <dialogViews:OptionsDialogView/>
         </DataTemplate>
 
-        <DataTemplate DataType="{x:Type dialogVm:ChangePasswordDialogViewModel}">
-            <dialogViews:ChangePasswordDialogView/>
+        <DataTemplate DataType="{x:Type authenticationVm:ChangePasswordDialogViewModel}">
+            <authenticationViews:ChangePasswordDialogView/>
         </DataTemplate>
 
         <DataTemplate DataType="{x:Type dialogVm:GameOverDialogViewModel}">

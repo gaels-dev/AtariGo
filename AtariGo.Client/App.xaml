@@ -1,7 +1,7 @@
 <Application x:Class="AtariGo.Client.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             StartupUri="Views/LoginView.xaml">
+             StartupUri="Features/Authentication/Views/LoginView.xaml">
     <Application.Resources>
         <Style x:Key="RoundedButtonStyle" TargetType="Button">
             <Setter Property="HorizontalContentAlignment" Value="Center"/>
