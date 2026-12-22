@@ -3034,9 +3034,8 @@ public void PlaceStone_ValidMove_UpdatesBoardState()
     var player = new Player(StoneColor.Black);
     var position = new Vector2Int(4, 4);
     // Act
-    bool result = board.PlaceStone(player, position);
+    board.PlaceStone(player, position);
     // Assert
-    Assert.IsTrue(result);
     Assert.AreEqual(StoneColor.Black, board.GetStoneAt(position));
 }
 ```
@@ -3054,10 +3053,15 @@ public void TestPlaceStone()
 }
 ```
 
-Cada prueba verifica un comportamiento identificable; puede incluir varias aserciones
-sobre ese resultado. Una integración puede necesitar una secuencia como guardar y volver
-a consultar. No imponer una única llamada literal ni extraer helpers artificiales para
-ocultar pasos necesarios. Separar escenarios sin relación que dificulten localizar un fallo.
+Cada prueba debe recorrer un solo flujo y verificar un comportamiento identificable.
+Por defecto, debe tener una sola aserción. Solo se permiten varias cuando sea
+estrictamente necesario comprobar más de un efecto indispensable del mismo resultado;
+por ejemplo, verificar que una operación fallida no guardó cambios parciales en
+distintos datos. En ese caso, el nombre y las comprobaciones de la prueba deben dejar
+claro por qué todos esos efectos pertenecen al mismo flujo. Si una comprobación puede
+probarse de forma independiente sin perder el sentido del resultado, debe ir en otra
+prueba. No agrupar comprobaciones en una expresión o un helper solo para aparentar una
+única aserción, ni mezclar flujos distintos en una prueba.
 
 <a id="seccion-9-5"></a>
 
@@ -3091,6 +3095,11 @@ límites de la comprobación realizada.
 Los nombres de pruebas seguirán la convención de la sección 2.19. Las pruebas podrán utilizar
 datos literales representativos del escenario sin extraerlos a constantes, siempre que no
 sean políticas compartidas del sistema.
+
+Usar `[DataRow]` cuando distintas entradas permitan ejecutar el mismo flujo y verificar
+el resultado con el mismo criterio. Cada fila debe representar un caso útil y mantener
+la prueba comprensible. Si una entrada exige otro flujo o un comportamiento esperado
+distinto, escribir una prueba separada en lugar de ocultar esa diferencia en condicionales.
 
 **Correcto**
 

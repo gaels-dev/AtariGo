@@ -4,10 +4,12 @@ using System.Runtime.CompilerServices;
 
 using Grpc.Core;
 
+using AtariGo.Client.Features.Matchmaking.Models;
+using AtariGo.Client.Features.Matchmaking.Services;
+using AtariGo.Client.Features.Matchmaking.ViewModels;
 using AtariGo.Client.Models;
 using AtariGo.Client.Properties;
 using AtariGo.Client.Services.Games;
-using AtariGo.Client.Services.Matchmaking;
 using AtariGo.Client.Services.Navigation;
 using AtariGo.Client.Tests.Services;
 using AtariGo.Client.ViewModels;

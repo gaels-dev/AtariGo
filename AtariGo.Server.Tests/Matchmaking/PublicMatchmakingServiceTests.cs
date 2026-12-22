@@ -1,5 +1,5 @@
 using AtariGo.Server.Application.Games;
-using AtariGo.Server.Application.Matchmaking;
+using AtariGo.Server.Features.Matchmaking.Application;
 using AtariGo.Server.Tests.RoomInvitations;
 
 namespace AtariGo.Server.Tests.Matchmaking;
@@ -122,6 +122,38 @@ public sealed class PublicMatchmakingServiceTests
         Assert.IsInstanceOfType<MatchCountdownCancelledNotification>(cancellationEvent);
         Assert.IsInstanceOfType<SearchQueuedNotification>(remaining.Current);
         Assert.AreEqual(0, _lifecycle.CreationCount);
+    }
+
+    [TestMethod]
+    public async Task ReadEventsAsync_CancelledCountdown_RequeuedPlayerStartsNextMatchAsync()
+    {
+        // Arrange
+        MatchmakingTicket remainingTicket = Join("Remaining");
+        MatchmakingTicket leavingTicket = Join("Leaving");
+        MatchmakingTicket waitingTicket = Join("Waiting");
+        await using IAsyncEnumerator<MatchmakingNotification> remaining =
+            CreateReader(remainingTicket);
+        await using IAsyncEnumerator<MatchmakingNotification> leaving =
+            CreateReader(leavingTicket);
+        await using IAsyncEnumerator<MatchmakingNotification> waiting =
+            CreateReader(waitingTicket);
+        await ReadUntilAsync<MatchCountdownStartedNotification>(remaining);
+        await ReadUntilAsync<MatchCountdownStartedNotification>(leaving);
+
+        // Act
+        await leaving.DisposeAsync();
+        await ReadUntilAsync<MatchCountdownStartedNotification>(remaining);
+        await ReadUntilAsync<MatchCountdownStartedNotification>(waiting);
+        _time.Advance(TimeSpan.FromSeconds(PublicGameRules.CountdownSeconds));
+        _lifecycle.Completion.SetResult(42);
+        await ReadUntilAsync<PublicGamePreparedNotification>(remaining);
+        await ReadUntilAsync<PublicGamePreparedNotification>(waiting);
+        ConfirmBothPlayers();
+        PublicGameStartedNotification started =
+            await ReadUntilAsync<PublicGameStartedNotification>(remaining);
+
+        // Assert
+        Assert.AreEqual("Black", started.StoneColor);
     }
 
     [TestMethod]
@@ -282,5 +314,21 @@ public sealed class PublicMatchmakingServiceTests
         Assert.IsInstanceOfType<SearchQueuedNotification>(reader.Current);
         Assert.IsTrue(await reader.MoveNextAsync().AsTask().WaitAsync(completionTimeout));
         Assert.IsInstanceOfType<MatchCountdownStartedNotification>(reader.Current);
+    }
+
+    private static async Task<TNotification> ReadUntilAsync<TNotification>(
+        IAsyncEnumerator<MatchmakingNotification> reader)
+        where TNotification : MatchmakingNotification
+    {
+        while (await reader.MoveNextAsync().AsTask().WaitAsync(completionTimeout))
+        {
+            if (reader.Current is TNotification notification)
+            {
+                return notification;
+            }
+        }
+
+        throw new InvalidOperationException(
+            $"The stream ended before {typeof(TNotification).Name} arrived.");
     }
 }

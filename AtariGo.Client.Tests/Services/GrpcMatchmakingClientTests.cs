@@ -2,8 +2,8 @@ using System.Net.Http;
 
 using Grpc.Net.Client;
 
+using AtariGo.Client.Features.Matchmaking.Services;
 using AtariGo.Client.Models;
-using AtariGo.Client.Services.Matchmaking;
 using AtariGo.Contracts;
 
 namespace AtariGo.Client.Tests.Services;

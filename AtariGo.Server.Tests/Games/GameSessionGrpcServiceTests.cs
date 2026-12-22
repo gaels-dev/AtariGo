@@ -10,10 +10,10 @@ using Grpc.Net.Client;
 
 using AtariGo.Contracts;
 using AtariGo.Server.Application.Games;
-using AtariGo.Server.Application.Matchmaking;
 using AtariGo.Server.Configuration;
 using AtariGo.Server.Data;
 using AtariGo.Server.Data.Entities;
+using AtariGo.Server.Features.Matchmaking.Application;
 using AtariGo.Server.Services.Games;
 using AtariGo.Server.Tests.Rooms;
 

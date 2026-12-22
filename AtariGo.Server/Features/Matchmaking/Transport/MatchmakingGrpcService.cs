@@ -3,12 +3,13 @@ using Grpc.Core;
 using AtariGo.Contracts;
 using AtariGo.Contracts.Validation;
 using AtariGo.Server.Application.Games;
-using AtariGo.Server.Application.Matchmaking;
 using AtariGo.Server.Application.Reports;
 using AtariGo.Server.Application.Sessions;
 using AtariGo.Server.Configuration;
+using AtariGo.Server.Features.Matchmaking.Application;
+using AtariGo.Server.Services;
 
-namespace AtariGo.Server.Services.Matchmaking;
+namespace AtariGo.Server.Features.Matchmaking.Transport;
 
 public sealed class MatchmakingGrpcService : AtariGo.Contracts.Matchmaking.MatchmakingBase
 {

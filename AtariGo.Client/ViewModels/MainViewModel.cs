@@ -3,11 +3,13 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Windows;
 
+using AtariGo.Client.Features.Matchmaking.Models;
+using AtariGo.Client.Features.Matchmaking.Services;
+using AtariGo.Client.Features.Matchmaking.ViewModels;
 using AtariGo.Client.Models;
 using AtariGo.Client.Services;
 using AtariGo.Client.Services.Diagnostics;
 using AtariGo.Client.Services.Games;
-using AtariGo.Client.Services.Matchmaking;
 using AtariGo.Client.Services.Navigation;
 using AtariGo.Client.Services.Profiles;
 using AtariGo.Client.Services.Reports;

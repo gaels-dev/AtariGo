@@ -4,7 +4,7 @@ using System.Text;
 using AtariGo.Contracts.Validation;
 using AtariGo.Server.Application.Games.Sessions;
 
-namespace AtariGo.Server.Application.Matchmaking;
+namespace AtariGo.Server.Features.Matchmaking.Application;
 
 public sealed class GuestIdentityRegistry : IGuestIdentityRegistry
 {

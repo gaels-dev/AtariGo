@@ -2,11 +2,11 @@ using System.Diagnostics;
 using System.Windows.Input;
 
 using AtariGo.Client.Commands;
+using AtariGo.Client.Features.Matchmaking.Services;
 using AtariGo.Client.Models;
-using AtariGo.Client.Services.Transport;
 using AtariGo.Client.Services.Authentication;
-using AtariGo.Client.Services.Matchmaking;
 using AtariGo.Client.Services.Navigation;
+using AtariGo.Client.Services.Transport;
 using AtariGo.Contracts.Validation;
 
 namespace AtariGo.Client.ViewModels.Dialogs;

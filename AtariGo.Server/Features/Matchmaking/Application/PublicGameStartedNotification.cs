@@ -1,6 +1,6 @@
 using AtariGo.Server.Application.Rooms;
 
-namespace AtariGo.Server.Application.Matchmaking;
+namespace AtariGo.Server.Features.Matchmaking.Application;
 
 public sealed record PublicGameStartedNotification(
     long GameId, string OpponentName, string StoneColor) : MatchmakingNotification

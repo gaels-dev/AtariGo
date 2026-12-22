@@ -1,6 +1,6 @@
 using System.Threading.Channels;
 
-namespace AtariGo.Server.Application.Matchmaking;
+namespace AtariGo.Server.Features.Matchmaking.Application;
 
 public sealed class MatchmakingTicket
 {

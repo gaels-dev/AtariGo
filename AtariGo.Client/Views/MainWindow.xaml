@@ -3,6 +3,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:matchmakingVm="clr-namespace:AtariGo.Client.Features.Matchmaking.ViewModels"
+        xmlns:matchmakingViews="clr-namespace:AtariGo.Client.Features.Matchmaking.Views"
         xmlns:vm="clr-namespace:AtariGo.Client.ViewModels"
         xmlns:dialogVm="clr-namespace:AtariGo.Client.ViewModels.Dialogs"
         xmlns:views="clr-namespace:AtariGo.Client.Views"
@@ -24,8 +26,8 @@
             <views:GuestLobbyView/>
         </DataTemplate>
 
-        <DataTemplate DataType="{x:Type vm:SearchingOpponentViewModel}">
-            <views:SearchingOpponentView/>
+        <DataTemplate DataType="{x:Type matchmakingVm:SearchingOpponentViewModel}">
+            <matchmakingViews:SearchingOpponentView/>
         </DataTemplate>
 
         <DataTemplate DataType="{x:Type vm:GameBoardViewModel}">

@@ -3,9 +3,12 @@ using Grpc.Net.Client;
 
 using AtariGo.Contracts;
 using AtariGo.Server.Application.Games;
-using AtariGo.Server.Application.Matchmaking;
 using AtariGo.Server.Data.Entities;
+using AtariGo.Server.Features.Matchmaking.Application;
+
 using GameSessionSnapshot = AtariGo.Contracts.GameSessionSnapshot;
+using GameStreamCall = Grpc.Core.AsyncDuplexStreamingCall<
+    AtariGo.Contracts.GameSessionClientEvent, AtariGo.Contracts.GameSessionServerEvent>;
 
 namespace AtariGo.Server.Tests.Games;
 
@@ -14,12 +17,10 @@ namespace AtariGo.Server.Tests.Games;
 public sealed class PublicGameEntryGrpcTests
 {
     [TestMethod]
-    [DataRow(0, true, true)]
-    [DataRow(2, true, true)]
-    [DataRow(PublicGameRules.EntryGraceSeconds, true, false)]
-    [DataRow(PublicGameRules.EntryGraceSeconds, false, false)]
-    public async Task Connect_PreparedMatch_UsesFreshConfirmationsAsync(
-        int confirmationDelay, bool sendsConfirmation, bool shouldStart)
+    [DataRow(0)]
+    [DataRow(PublicGameRules.EntryGraceSeconds - 1)]
+    public async Task Connect_BothPlayersConfirmWithinGrace_StartsGameAsync(
+        int confirmationDelay)
     {
         // Arrange
         await using GameplayGrpcTestHost host = await GameplayGrpcTestHost.StartAsync();
@@ -27,41 +28,140 @@ public sealed class PublicGameEntryGrpcTests
         using CancellationTokenSource timeout = new CancellationTokenSource(
             TimeSpan.FromSeconds(15));
         var client = new GameSession.GameSessionClient(channel);
-        PublicGameEntry entry = await PrepareGameAsync(host.Database);
-        using var black = OpenStream(client, host.BlackIdentity.Credential, timeout.Token);
-        using var white = OpenStream(client, host.WhiteIdentity.Credential, timeout.Token);
-        await JoinAsync(black, host.Database.GameId, timeout.Token);
-        await JoinAsync(white, host.Database.GameId, timeout.Token);
-        Assert.AreEqual(GameRuntimeState.Waiting, (await host.Database.ReadAsync()).State);
+        (PublicGameEntry Entry, GameStreamCall Black, GameStreamCall White) readyMatch =
+            await PrepareFirstConfirmationAsync(host, client, timeout.Token);
+        using GameStreamCall black = readyMatch.Black;
+        using GameStreamCall white = readyMatch.White;
 
         // Act
-        host.Database.Time.Advance(TimeSpan.FromSeconds(PublicGameRules.PreparationLeadSeconds));
-        await host.Coordinator.AdvanceAsync(host.Database.GameId, timeout.Token);
-        await ReadSnapshotAsync(black, IsConfirmationRequest, timeout.Token);
-        await ReadSnapshotAsync(white, IsConfirmationRequest, timeout.Token);
-        await ConfirmAsync(black, timeout.Token);
-        await ReadSnapshotAsync(black, IsConfirmationRequest, timeout.Token);
-        Assert.AreEqual(GameRuntimeState.Waiting, (await host.Database.ReadAsync()).State);
         host.Database.Time.Advance(TimeSpan.FromSeconds(confirmationDelay));
-        if (sendsConfirmation)
-        {
-            await ConfirmAsync(white, timeout.Token);
-        }
-        else
-        {
-            await host.Coordinator.AdvanceAsync(host.Database.GameId, timeout.Token);
-        }
-        PublicGameEntryResult result = await entry.Completion.WaitAsync(timeout.Token);
+        await ConfirmAsync(white, timeout.Token);
+        PublicGameEntryResult result = await readyMatch.Entry.Completion.WaitAsync(timeout.Token);
 
         // Assert
-        Assert.AreEqual(shouldStart, result.Started);
-        Assert.AreEqual(new GameConnectionPresence(true, shouldStart), result.Presence);
+        Assert.IsTrue(result.Started);
+        Assert.AreEqual(new GameConnectionPresence(true, true), result.Presence);
         Game stored = await host.Database.ReadAsync();
-        Assert.AreEqual(shouldStart ? GameRuntimeState.Playing : GameRuntimeState.Cancelled,
-            stored.State);
-        Assert.AreEqual(shouldStart ? null : "ConnectionTimeout", stored.EndReason);
-        Assert.IsFalse(stored.GamePlayers.Any(player => player.Result == "Won"));
-        await ReadSnapshotAsync(black, snapshot => snapshot.Status == stored.State, timeout.Token);
+        Assert.AreEqual(GameRuntimeState.Playing, stored.State);
+        Assert.IsNull(stored.EndReason);
+        AssertNoWinner(stored);
+        await ReadSnapshotAsync(black, IsPlaying, timeout.Token);
+        await ReadSnapshotAsync(white, IsPlaying, timeout.Token);
+    }
+
+    [TestMethod]
+    public async Task Connect_FirstPlayerConfirms_WaitsForSecondConfirmationAsync()
+    {
+        // Arrange
+        await using GameplayGrpcTestHost host = await GameplayGrpcTestHost.StartAsync();
+        using GrpcChannel channel = GrpcChannel.ForAddress(host.Address);
+        using CancellationTokenSource timeout = new CancellationTokenSource(
+            TimeSpan.FromSeconds(15));
+        var client = new GameSession.GameSessionClient(channel);
+
+        // Act
+        (PublicGameEntry Entry, GameStreamCall Black, GameStreamCall White) readyMatch =
+            await PrepareFirstConfirmationAsync(host, client, timeout.Token);
+        using GameStreamCall black = readyMatch.Black;
+        using GameStreamCall white = readyMatch.White;
+        Game stored = await host.Database.ReadAsync();
+
+        // Assert
+        Assert.AreEqual(GameRuntimeState.Waiting, stored.State);
+    }
+
+    [TestMethod]
+    public async Task Connect_SecondConfirmationAtGraceDeadline_CancelsGameAsync()
+    {
+        // Arrange
+        await using GameplayGrpcTestHost host = await GameplayGrpcTestHost.StartAsync();
+        using GrpcChannel channel = GrpcChannel.ForAddress(host.Address);
+        using CancellationTokenSource timeout = new CancellationTokenSource(
+            TimeSpan.FromSeconds(15));
+        var client = new GameSession.GameSessionClient(channel);
+        (PublicGameEntry Entry, GameStreamCall Black, GameStreamCall White) readyMatch =
+            await PrepareFirstConfirmationAsync(host, client, timeout.Token);
+        using GameStreamCall black = readyMatch.Black;
+        using GameStreamCall white = readyMatch.White;
+
+        // Act
+        host.Database.Time.Advance(TimeSpan.FromSeconds(PublicGameRules.EntryGraceSeconds));
+        await ConfirmAsync(white, timeout.Token);
+        PublicGameEntryResult result = await readyMatch.Entry.Completion.WaitAsync(timeout.Token);
+
+        // Assert
+        Assert.IsFalse(result.Started);
+        Assert.AreEqual(new GameConnectionPresence(true, false), result.Presence);
+        Game stored = await host.Database.ReadAsync();
+        Assert.AreEqual(GameRuntimeState.Cancelled, stored.State);
+        Assert.AreEqual("ConnectionTimeout", stored.EndReason);
+        AssertNoWinner(stored);
+        await ReadSnapshotAsync(black, IsCancelled, timeout.Token);
+        await ReadSnapshotAsync(white, IsCancelled, timeout.Token);
+    }
+
+    [TestMethod]
+    public async Task Connect_SecondPlayerDoesNotConfirmByDeadline_CancelsGameAsync()
+    {
+        // Arrange
+        await using GameplayGrpcTestHost host = await GameplayGrpcTestHost.StartAsync();
+        using GrpcChannel channel = GrpcChannel.ForAddress(host.Address);
+        using CancellationTokenSource timeout = new CancellationTokenSource(
+            TimeSpan.FromSeconds(15));
+        var client = new GameSession.GameSessionClient(channel);
+        (PublicGameEntry Entry, GameStreamCall Black, GameStreamCall White) readyMatch =
+            await PrepareFirstConfirmationAsync(host, client, timeout.Token);
+        using GameStreamCall black = readyMatch.Black;
+        using GameStreamCall white = readyMatch.White;
+
+        // Act
+        host.Database.Time.Advance(TimeSpan.FromSeconds(PublicGameRules.EntryGraceSeconds));
+        await host.Coordinator.AdvanceAsync(host.Database.GameId, timeout.Token);
+        PublicGameEntryResult result = await readyMatch.Entry.Completion.WaitAsync(timeout.Token);
+
+        // Assert
+        Assert.IsFalse(result.Started);
+        Assert.AreEqual(new GameConnectionPresence(true, false), result.Presence);
+        Game stored = await host.Database.ReadAsync();
+        Assert.AreEqual(GameRuntimeState.Cancelled, stored.State);
+        Assert.AreEqual("ConnectionTimeout", stored.EndReason);
+        AssertNoWinner(stored);
+        await ReadSnapshotAsync(black, IsCancelled, timeout.Token);
+        await ReadSnapshotAsync(white, IsCancelled, timeout.Token);
+    }
+
+    private static async Task<(PublicGameEntry Entry, GameStreamCall Black, GameStreamCall White)>
+        PrepareFirstConfirmationAsync(GameplayGrpcTestHost host,
+            GameSession.GameSessionClient client, CancellationToken cancellationToken)
+    {
+        PublicGameEntry entry = await PrepareGameAsync(host.Database);
+        GameStreamCall? black = null;
+        GameStreamCall? white = null;
+        bool prepared = false;
+        try
+        {
+            black = OpenStream(client, host.BlackIdentity.Credential, cancellationToken);
+            white = OpenStream(client, host.WhiteIdentity.Credential, cancellationToken);
+            await JoinAsync(black, host.Database.GameId, cancellationToken);
+            await JoinAsync(white, host.Database.GameId, cancellationToken);
+            host.Database.Time.Advance(TimeSpan.FromSeconds(
+                PublicGameRules.PreparationLeadSeconds));
+            await host.Coordinator.AdvanceAsync(host.Database.GameId, cancellationToken);
+            await ReadSnapshotAsync(black, IsConfirmationRequest, cancellationToken);
+            await ReadSnapshotAsync(white, IsConfirmationRequest, cancellationToken);
+            await ConfirmAsync(black, cancellationToken);
+            await ReadSnapshotAsync(black, IsConfirmationRequest, cancellationToken);
+            prepared = true;
+            return (entry, black, white);
+        }
+        finally
+        {
+            if (!prepared)
+            {
+                white?.Dispose();
+                black?.Dispose();
+            }
+        }
     }
 
     private static async Task<PublicGameEntry> PrepareGameAsync(GameplayTestDatabase database)
@@ -78,7 +178,7 @@ public sealed class PublicGameEntryGrpcTests
         return entry;
     }
 
-    private static AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent>
+    private static GameStreamCall
         OpenStream(GameSession.GameSessionClient client, string credential,
             CancellationToken cancellationToken)
     {
@@ -87,19 +187,18 @@ public sealed class PublicGameEntryGrpcTests
     }
 
     private static async Task JoinAsync(
-        AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> stream,
+        GameStreamCall stream,
         long gameId, CancellationToken cancellationToken)
     {
         await stream.RequestStream.WriteAsync(new GameSessionClientEvent
         {
             JoinGame = new JoinGame { GameId = gameId }
         }, cancellationToken);
-        await ReadSnapshotAsync(stream, snapshot => snapshot.Status == GameRuntimeState.Waiting,
-            cancellationToken);
+        await ReadSnapshotAsync(stream, IsWaiting, cancellationToken);
     }
 
     private static Task ConfirmAsync(
-        AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> stream,
+        GameStreamCall stream,
         CancellationToken cancellationToken)
     {
         return stream.RequestStream.WriteAsync(new GameSessionClientEvent
@@ -113,10 +212,34 @@ public sealed class PublicGameEntryGrpcTests
         return snapshot.EntryConfirmationRequired;
     }
 
+    private static bool IsWaiting(GameSessionSnapshot snapshot)
+    {
+        return snapshot.Status == GameRuntimeState.Waiting;
+    }
+
+    private static bool IsPlaying(GameSessionSnapshot snapshot)
+    {
+        return snapshot.Status == GameRuntimeState.Playing;
+    }
+
+    private static bool IsCancelled(GameSessionSnapshot snapshot)
+    {
+        return snapshot.Status == GameRuntimeState.Cancelled;
+    }
+
+    private static void AssertNoWinner(Game stored)
+    {
+        string playerResults = string.Join(", ", stored.GamePlayers.Select(player =>
+            $"{player.StoneColor}: {player.Result}"));
+        Assert.IsFalse(stored.GamePlayers.Any(player => player.Result == "Won"),
+            $"A player was marked as winner. Player results: {playerResults}.");
+    }
+
     private static async Task ReadSnapshotAsync(
-        AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> stream,
+        GameStreamCall stream,
         Func<GameSessionSnapshot, bool> matches, CancellationToken cancellationToken)
     {
+        GameSessionSnapshot? lastSnapshot = null;
         while (await stream.ResponseStream.MoveNext(cancellationToken))
         {
             if (stream.ResponseStream.Current.Snapshot is GameSessionSnapshot snapshot
@@ -124,7 +247,10 @@ public sealed class PublicGameEntryGrpcTests
             {
                 return;
             }
+            lastSnapshot = stream.ResponseStream.Current.Snapshot;
         }
-        Assert.Fail("The stream ended before the expected snapshot arrived.");
+        Assert.Fail($"The stream ended before a snapshot matching {matches.Method.Name} "
+            + $"arrived. Last status: {lastSnapshot?.Status}; confirmation required: "
+            + $"{lastSnapshot?.EntryConfirmationRequired}.");
     }
 }

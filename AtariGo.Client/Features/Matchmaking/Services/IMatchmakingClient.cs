@@ -1,6 +1,6 @@
 using AtariGo.Contracts;
 
-namespace AtariGo.Client.Services.Matchmaking;
+namespace AtariGo.Client.Features.Matchmaking.Services;
 
 public interface IMatchmakingClient
 {

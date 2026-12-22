@@ -1,12 +1,12 @@
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 
-using AtariGo.Server.Application.Matchmaking;
+using AtariGo.Contracts.Validation;
 using AtariGo.Server.Application.Games;
 using AtariGo.Server.Application.Games.Sessions;
+using AtariGo.Server.Features.Matchmaking.Application;
+using AtariGo.Server.Security;
 using AtariGo.Server.Tests.Games;
 using AtariGo.Server.Tests.RoomInvitations;
-using AtariGo.Server.Security;
 
 namespace AtariGo.Server.Tests.Matchmaking;
 
@@ -14,107 +14,236 @@ namespace AtariGo.Server.Tests.Matchmaking;
 [TestCategory("Unit")]
 public sealed class GuestIdentityRegistryTests
 {
+    private const int IdentityLifetimeSeconds = 3600;
+    private const string GuestName = "Guest-Alex";
+
     [TestMethod]
-    [DataRow(3599, true)]
-    [DataRow(3600, false)]
-    [DataRow(3601, false)]
-    public void Find_ExpiryBoundary_LogsKnownCauseAndRenewsOnlyValidIdentity(
-        int elapsedSeconds, bool valid)
+    public void Find_BeforeExpiry_RenewsValidIdentity()
     {
-        var time = new ManualTimeProvider();
-        using var operations = new GameOperationGate();
-        var games = new GameSessionRegistry(time, operations);
-        using var logs = new GameStreamLogProvider();
-        using var factory = new LoggerFactory();
-        factory.AddProvider(logs);
-        var registry = new GuestIdentityRegistry(time, games,
-            factory.CreateLogger<GuestIdentityRegistry>());
-        IssuedGuestIdentity issued = registry.Create("Guest-Alex");
-        time.Advance(TimeSpan.FromSeconds(elapsedSeconds));
-        GuestIdentity? identity = registry.Find(issued.Credential);
-        Assert.AreEqual(valid, identity is not null);
-        if (valid)
-        {
-            Assert.AreEqual(time.GetUtcNow().AddHours(1), identity!.ExpiresAt);
-            Assert.AreEqual(0, logs.Entries.Count);
-        }
-        else
-        {
-            (LogLevel level, string message, Exception? exception) = logs.Entries.Single();
-            Assert.AreEqual(LogLevel.Warning, level);
-            Assert.IsTrue(message.Contains("guest identity expired", StringComparison.Ordinal));
-            Assert.IsTrue(message.Contains(issued.Identity.GuestId.ToString(),
-                StringComparison.Ordinal));
-            Assert.IsFalse(message.Contains(issued.Credential, StringComparison.Ordinal));
-            Assert.IsFalse(message.Contains(new SessionTokenProvider().Hash(issued.Credential),
-                StringComparison.Ordinal));
-            Assert.IsNull(exception);
-            Assert.IsNull(registry.Find(issued.Credential));
-            Assert.IsTrue(logs.Entries.Last().Message.Contains("does not match a stored guest",
-                StringComparison.Ordinal));
-        }
+        // Arrange
+        using GuestIdentityTestContext context = new GuestIdentityTestContext();
+        IssuedGuestIdentity issued = context.Registry.Create(GuestName);
+        context.Time.Advance(TimeSpan.FromSeconds(IdentityLifetimeSeconds - 1));
+
+        // Act
+        GuestIdentity? identity = context.Registry.Find(issued.Credential);
+
+        // Assert
+        Assert.AreEqual(context.Time.GetUtcNow().AddHours(1), identity?.ExpiresAt);
+    }
+
+    [TestMethod]
+    public void Find_ValidCredential_DoesNotWriteLog()
+    {
+        // Arrange
+        using GuestIdentityTestContext context = new GuestIdentityTestContext();
+        IssuedGuestIdentity issued = context.Registry.Create(GuestName);
+
+        // Act
+        context.Registry.Find(issued.Credential);
+
+        // Assert
+        Assert.AreEqual(0, context.Logs.Entries.Count);
+    }
+
+    [TestMethod]
+    [DataRow(IdentityLifetimeSeconds)]
+    [DataRow(IdentityLifetimeSeconds + 1)]
+    public void Find_AtOrAfterExpiry_ReturnsNoIdentity(int elapsedSeconds)
+    {
+        // Arrange
+        using GuestIdentityTestContext context = new GuestIdentityTestContext();
+        IssuedGuestIdentity issued = context.Registry.Create(GuestName);
+        context.Time.Advance(TimeSpan.FromSeconds(elapsedSeconds));
+
+        // Act
+        GuestIdentity? identity = context.Registry.Find(issued.Credential);
+
+        // Assert
+        Assert.IsNull(identity);
+    }
+
+    [TestMethod]
+    public void Find_ExpiredIdentity_LogsCauseWithoutCredential()
+    {
+        // Arrange
+        using GuestIdentityTestContext context = new GuestIdentityTestContext();
+        IssuedGuestIdentity issued = context.Registry.Create(GuestName);
+        context.Time.Advance(TimeSpan.FromSeconds(IdentityLifetimeSeconds));
+
+        // Act
+        context.Registry.Find(issued.Credential);
+
+        // Assert
+        (LogLevel level, string message, Exception? exception) = context.Logs.Entries.Single();
+        Assert.AreEqual(LogLevel.Warning, level);
+        Assert.IsTrue(message.Contains("guest identity expired", StringComparison.Ordinal));
+        Assert.IsTrue(message.Contains(issued.Identity.GuestId.ToString(),
+            StringComparison.Ordinal));
+        Assert.IsFalse(message.Contains(issued.Credential, StringComparison.Ordinal));
+        Assert.IsFalse(message.Contains(new SessionTokenProvider().Hash(issued.Credential),
+            StringComparison.Ordinal));
+        Assert.IsNull(exception);
+    }
+
+    [TestMethod]
+    public void Find_AfterExpiredIdentityWasRemoved_ReturnsNoIdentity()
+    {
+        // Arrange
+        using GuestIdentityTestContext context = new GuestIdentityTestContext();
+        IssuedGuestIdentity issued = context.Registry.Create(GuestName);
+        context.Time.Advance(TimeSpan.FromSeconds(IdentityLifetimeSeconds));
+        context.Registry.Find(issued.Credential);
+
+        // Act
+        GuestIdentity? identity = context.Registry.Find(issued.Credential);
+
+        // Assert
+        Assert.IsNull(identity);
+    }
+
+    [TestMethod]
+    public void Find_AfterExpiredIdentityWasRemoved_LogsUnknownCredential()
+    {
+        // Arrange
+        using GuestIdentityTestContext context = new GuestIdentityTestContext();
+        IssuedGuestIdentity issued = context.Registry.Create(GuestName);
+        context.Time.Advance(TimeSpan.FromSeconds(IdentityLifetimeSeconds));
+        context.Registry.Find(issued.Credential);
+
+        // Act
+        context.Registry.Find(issued.Credential);
+
+        // Assert
+        Assert.IsTrue(context.Logs.Entries.Last().Message.Contains(
+            "does not match a stored guest", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    public async Task Revoke_KnownGuest_ReturnsSuccessAsync()
+    {
+        // Arrange
+        using GuestIdentityTestContext context = new GuestIdentityTestContext();
+        IssuedGuestIdentity issued = context.Registry.Create(GuestName);
+
+        // Act
+        bool revoked = await context.Registry.RevokeAsync(issued.Credential);
+
+        // Assert
+        Assert.IsTrue(revoked);
+    }
+
+    [TestMethod]
+    public async Task Revoke_KnownGuest_RemovesIdentityAsync()
+    {
+        // Arrange
+        using GuestIdentityTestContext context = new GuestIdentityTestContext();
+        IssuedGuestIdentity issued = context.Registry.Create(GuestName);
+
+        // Act
+        await context.Registry.RevokeAsync(issued.Credential);
+        GuestIdentity? identity = context.Registry.Find(issued.Credential);
+
+        // Assert
+        Assert.IsNull(identity);
     }
 
     [TestMethod]
     public async Task Revoke_KnownGuest_LogsRevocationWithoutCredentialAsync()
     {
-        using var operations = new GameOperationGate();
-        var games = new GameSessionRegistry(TimeProvider.System, operations);
-        using var logs = new GameStreamLogProvider();
-        using var factory = new LoggerFactory();
-        factory.AddProvider(logs);
-        var registry = new GuestIdentityRegistry(TimeProvider.System, games,
-            factory.CreateLogger<GuestIdentityRegistry>());
-        IssuedGuestIdentity issued = registry.Create("Guest-Alex");
-        Assert.IsTrue(await registry.RevokeAsync(issued.Credential));
-        Assert.AreEqual(LogLevel.Information, logs.Entries.Single().Level);
-        Assert.IsTrue(logs.Entries.Single().Message.Contains("Guest identity revoked",
-            StringComparison.Ordinal));
-        Assert.IsFalse(logs.Entries.Single().Message.Contains(issued.Credential,
-            StringComparison.Ordinal));
-        Assert.IsNull(registry.Find(issued.Credential));
-        Assert.IsTrue(logs.Entries.Last().Message.Contains("does not match a stored guest",
-            StringComparison.Ordinal));
+        // Arrange
+        using GuestIdentityTestContext context = new GuestIdentityTestContext();
+        IssuedGuestIdentity issued = context.Registry.Create(GuestName);
+
+        // Act
+        await context.Registry.RevokeAsync(issued.Credential);
+
+        // Assert
+        (LogLevel level, string message, _) = context.Logs.Entries.Single();
+        Assert.AreEqual(LogLevel.Information, level);
+        Assert.IsTrue(message.Contains("Guest identity revoked", StringComparison.Ordinal));
+        Assert.IsFalse(message.Contains(issued.Credential, StringComparison.Ordinal));
     }
 
     [TestMethod]
-    public void Create_MaximumGuestName_PreservesPrefixAndRejectsLongerName()
+    public void Create_MaximumGuestName_PreservesDisplayName()
     {
-        using var operations = new GameOperationGate();
-        var games = new GameSessionRegistry(TimeProvider.System, operations);
-        GuestIdentityRegistry registry = new GuestIdentityRegistry(TimeProvider.System, games,
-            NullLogger<GuestIdentityRegistry>.Instance);
-        string name = "Guest-" + new string('A', 15);
+        // Arrange
+        using GuestIdentityTestContext context = new GuestIdentityTestContext();
+        string displayName = CreateMaximumGuestName();
 
-        IssuedGuestIdentity issued = registry.Create(name);
+        // Act
+        IssuedGuestIdentity issued = context.Registry.Create(displayName);
 
-        Assert.AreEqual(21, issued.Identity.DisplayName.Length);
+        // Assert
+        Assert.AreEqual(displayName, issued.Identity.DisplayName);
+    }
+
+    [TestMethod]
+    public void Create_NameBeyondMaximum_ThrowsArgumentOutOfRangeException()
+    {
+        // Arrange
+        using GuestIdentityTestContext context = new GuestIdentityTestContext();
+        string displayName = CreateMaximumGuestName() + "A";
+
+        // Act
         void CreateLongerIdentity()
         {
-            registry.Create(name + "A");
+            context.Registry.Create(displayName);
         }
+
+        // Assert
         Assert.Throws<ArgumentOutOfRangeException>(CreateLongerIdentity);
     }
 
     [TestMethod]
-    public async Task Create_FindAndRevoke_UsesTemporaryCredentialAsync()
+    public void Find_CreatedCredential_ReturnsIssuedGuestIdentity()
     {
         // Arrange
-        using var operations = new GameOperationGate();
-        var games = new GameSessionRegistry(TimeProvider.System, operations);
-        IGuestIdentityRegistry registry = new GuestIdentityRegistry(TimeProvider.System, games,
-            NullLogger<GuestIdentityRegistry>.Instance);
+        using GuestIdentityTestContext context = new GuestIdentityTestContext();
+        IssuedGuestIdentity issued = context.Registry.Create(GuestName);
 
         // Act
-        IssuedGuestIdentity issuedIdentity = registry.Create("Guest-Alex");
-        GuestIdentity? foundIdentity = registry.Find(issuedIdentity.Credential);
-        bool wasRevoked = await registry.RevokeAsync(issuedIdentity.Credential);
+        GuestIdentity? identity = context.Registry.Find(issued.Credential);
 
         // Assert
-        Assert.IsNotNull(foundIdentity);
-        Assert.AreEqual(issuedIdentity.Identity.GuestId, foundIdentity.GuestId);
-        Assert.AreEqual("Guest-Alex", foundIdentity.DisplayName);
-        Assert.IsTrue(wasRevoked);
-        Assert.IsNull(registry.Find(issuedIdentity.Credential));
+        Assert.AreEqual(issued.Identity.GuestId, identity?.GuestId);
+    }
+
+    private static string CreateMaximumGuestName()
+    {
+        const string prefix = "Guest-";
+        int suffixLength = UserNameRules.MaximumGuestDisplayNameLength - prefix.Length;
+        return prefix + new string('A', suffixLength);
+    }
+
+    private sealed class GuestIdentityTestContext : IDisposable
+    {
+        private readonly GameOperationGate _operations;
+        private readonly LoggerFactory _loggerFactory;
+
+        public GuestIdentityTestContext()
+        {
+            Time = new ManualTimeProvider();
+            _operations = new GameOperationGate();
+            GameSessionRegistry games = new GameSessionRegistry(Time, _operations);
+            Logs = new GameStreamLogProvider();
+            _loggerFactory = new LoggerFactory();
+            _loggerFactory.AddProvider(Logs);
+            Registry = new GuestIdentityRegistry(Time, games,
+                _loggerFactory.CreateLogger<GuestIdentityRegistry>());
+        }
+
+        public ManualTimeProvider Time { get; }
+
+        public GameStreamLogProvider Logs { get; }
+
+        public GuestIdentityRegistry Registry { get; }
+
+        public void Dispose()
+        {
+            _loggerFactory.Dispose();
+            _operations.Dispose();
+        }
     }
 }

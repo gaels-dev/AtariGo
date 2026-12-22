@@ -2,7 +2,7 @@ using AtariGo.Server.Application.Games;
 using AtariGo.Server.Application.Rooms;
 using AtariGo.Server.Data;
 
-namespace AtariGo.Server.Application.Matchmaking;
+namespace AtariGo.Server.Features.Matchmaking.Application;
 
 public sealed class InMemoryPublicMatchmakingQueue
 {

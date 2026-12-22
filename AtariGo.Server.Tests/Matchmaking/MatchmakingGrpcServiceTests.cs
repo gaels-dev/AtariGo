@@ -12,15 +12,15 @@ using Grpc.Net.Client;
 using AtariGo.Contracts;
 using AtariGo.Server.Application.Games;
 using AtariGo.Server.Application.Games.Sessions;
-using AtariGo.Server.Application.Matchmaking;
 using AtariGo.Server.Application.Reports;
 using AtariGo.Server.Application.RoomInvitations;
 using AtariGo.Server.Application.Rooms;
 using AtariGo.Server.Application.Sessions;
 using AtariGo.Server.Configuration;
-using AtariGo.Server.Services.Matchmaking;
-using AtariGo.Server.Tests.Rooms;
+using AtariGo.Server.Features.Matchmaking.Application;
+using AtariGo.Server.Features.Matchmaking.Transport;
 using AtariGo.Server.Tests.Reports;
+using AtariGo.Server.Tests.Rooms;
 
 namespace AtariGo.Server.Tests.Matchmaking;
 

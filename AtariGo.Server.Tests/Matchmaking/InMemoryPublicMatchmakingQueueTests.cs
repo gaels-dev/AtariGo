@@ -1,4 +1,4 @@
-using AtariGo.Server.Application.Matchmaking;
+using AtariGo.Server.Features.Matchmaking.Application;
 
 namespace AtariGo.Server.Tests.Matchmaking;
 

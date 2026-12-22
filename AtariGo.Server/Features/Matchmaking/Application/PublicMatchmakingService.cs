@@ -3,7 +3,7 @@ using System.Runtime.CompilerServices;
 using AtariGo.Server.Application.Games;
 using AtariGo.Server.Application.Rooms;
 
-namespace AtariGo.Server.Application.Matchmaking;
+namespace AtariGo.Server.Features.Matchmaking.Application;
 
 public sealed class PublicMatchmakingService
 {

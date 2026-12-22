@@ -6,7 +6,7 @@ using AtariGo.Client.Models;
 using AtariGo.Client.Services.Transport;
 using AtariGo.Contracts;
 
-namespace AtariGo.Client.Services.Matchmaking;
+namespace AtariGo.Client.Features.Matchmaking.Services;
 
 public sealed class GrpcMatchmakingClient : IGuestIdentityClient, IMatchmakingClient
 {

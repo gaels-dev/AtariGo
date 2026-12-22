@@ -1,6 +1,6 @@
 using System.Windows.Controls;
 
-namespace AtariGo.Client.Views
+namespace AtariGo.Client.Features.Matchmaking.Views
 {
     public partial class SearchingOpponentView : UserControl
     {

@@ -1,7 +1,7 @@
 using System.Windows;
 
+using AtariGo.Client.Features.Matchmaking.Services;
 using AtariGo.Client.Services.Authentication;
-using AtariGo.Client.Services.Matchmaking;
 using AtariGo.Client.Services.Navigation;
 using AtariGo.Client.ViewModels;
 

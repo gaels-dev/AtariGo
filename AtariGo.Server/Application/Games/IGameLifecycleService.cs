@@ -1,5 +1,5 @@
 using AtariGo.Server.Application.Rooms;
-using AtariGo.Server.Application.Matchmaking;
+using AtariGo.Server.Features.Matchmaking.Application;
 
 namespace AtariGo.Server.Application.Games;
 

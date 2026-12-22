@@ -6,9 +6,9 @@ using AtariGo.Contracts;
 using AtariGo.Contracts.Diagnostics;
 using AtariGo.Server.Application.Games;
 using AtariGo.Server.Application.Games.Sessions;
-using AtariGo.Server.Application.Matchmaking;
 using AtariGo.Server.Application.Sessions;
 using AtariGo.Server.Configuration;
+using AtariGo.Server.Features.Matchmaking.Application;
 
 namespace AtariGo.Server.Services.Games;
 
