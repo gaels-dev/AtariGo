@@ -32,10 +32,11 @@ public sealed class GrpcMatchmakingClientTests
             client.SearchPublicMatchAsync(testTimeout.Token).GetAsyncEnumerator();
 
         // Act
-        ClientRequestException exception = await Assert.ThrowsExactlyAsync<ClientRequestException>(
-            () => search.MoveNextAsync().AsTask());
+        Task<bool> initialRead = search.MoveNextAsync().AsTask();
 
         // Assert
+        ClientRequestException exception = await Assert.ThrowsExactlyAsync<ClientRequestException>(
+            () => initialRead);
         Assert.AreEqual(ClientFailureReason.Timeout, exception.Reason);
         Assert.IsFalse(testTimeout.IsCancellationRequested);
     }

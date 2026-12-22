@@ -3,8 +3,9 @@ using System.Threading.Channels;
 
 using Grpc.Core;
 
+using AtariGo.Client.Features.Rooms.Models;
+using AtariGo.Client.Features.Rooms.Services;
 using AtariGo.Client.Models;
-using AtariGo.Client.Services.Rooms;
 using AtariGo.Contracts;
 
 namespace AtariGo.Client.Tests.Services;

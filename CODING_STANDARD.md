@@ -2819,19 +2819,26 @@ El código debe expresar su intención mediante nombres y responsabilidades clar
 prohibido añadir comentarios al código de producción salvo autorización explícita para
 un comentario específico. 
 
-Los comentarios de pruebas están permitidos y siguen 10.4. Se conserva la excepción sin
+En los proyectos de pruebas solo se permiten los marcadores exactos `// Arrange`,
+`// Act` y `// Assert`, para identificar las fases de 9.4. Los demás comentarios están
+prohibidos también en pruebas, incluidos los explicativos, XML, TODO y FIXME, salvo
+autorización explícita para un comentario específico. La necesidad de justificar varias
+aserciones no autoriza añadir comentarios; el nombre, la estructura y las comprobaciones
+de la prueba deben expresar su propósito. Se conserva la excepción sin
 comentarios del módulo MFA y sus pruebas relacionadas de autenticación, credenciales,
 correo de autenticación, recuperación y protección de códigos. La excepción no se extiende
 a cualquier otra prueba por utilizar un servicio que también intervenga en MFA.
 
-Los ejemplos de comentarios de este capítulo describen formato para contextos autorizados
-o de pruebas. No autorizan incorporarlos automáticamente en producción.
+Los ejemplos de comentarios de este capítulo describen formato para contextos con
+autorización explícita, excepto los tres marcadores permitidos en pruebas. No autorizan
+incorporar otros comentarios automáticamente en producción ni en pruebas.
 
 <a id="seccion-7-2"></a>
 
 ### 7.2 Comentarios de una línea
 
-Cuando estén permitidos, usar `//` en una línea independiente, redactar en inglés y explicar
+Cuando se autorice expresamente un comentario explicativo, usar `//` en una línea
+independiente, redactar en inglés y explicar
 una intención no evidente. Una oración comienza con mayúscula y termina con punto. Los
 marcadores estructurales `// Arrange`, `// Act` y `// Assert` no requieren punto.
 
@@ -3015,7 +3022,8 @@ SQLite, SQL Server, transporte local o una conexión real entre computadoras.
 
 Las pruebas se organizan en preparar (Arrange), ejecutar (Act) y validar (Assert).
 Fuera de la excepción sin comentarios definida en 7.1, esas fases se identifican con
-`// Arrange`, `// Act` y `// Assert`. Las pruebas del módulo exceptuado conservan las
+`// Arrange`, `// Act` y `// Assert`, únicos comentarios permitidos en pruebas sin
+autorización específica. Las pruebas del módulo exceptuado conservan las
 fases reconocibles mediante estructura y espacios, sin añadir esos marcadores.
 
 - Arrange: Configura el estado inicial, inicializa variables y prepara los objetos necesarios.

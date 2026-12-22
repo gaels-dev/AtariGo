@@ -1,6 +1,6 @@
 using AtariGo.Server.Application.Email;
-using AtariGo.Server.Application.RoomInvitations;
-using AtariGo.Server.Application.Rooms;
+using AtariGo.Server.Features.Rooms.Application;
+using AtariGo.Server.Features.Rooms.Application.Invitations;
 
 namespace AtariGo.Server.Tests.Email;
 

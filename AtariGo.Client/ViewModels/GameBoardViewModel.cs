@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Windows.Input;
 
 using AtariGo.Client.Commands;
+using AtariGo.Client.Features.Rooms.Models;
 using AtariGo.Client.Models;
 using AtariGo.Client.Services.Games;
 using AtariGo.Client.Services.Navigation;

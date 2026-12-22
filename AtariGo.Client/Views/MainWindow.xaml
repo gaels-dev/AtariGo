@@ -5,6 +5,8 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:matchmakingVm="clr-namespace:AtariGo.Client.Features.Matchmaking.ViewModels"
         xmlns:matchmakingViews="clr-namespace:AtariGo.Client.Features.Matchmaking.Views"
+        xmlns:roomVm="clr-namespace:AtariGo.Client.Features.Rooms.ViewModels"
+        xmlns:roomViews="clr-namespace:AtariGo.Client.Features.Rooms.Views"
         xmlns:vm="clr-namespace:AtariGo.Client.ViewModels"
         xmlns:dialogVm="clr-namespace:AtariGo.Client.ViewModels.Dialogs"
         xmlns:views="clr-namespace:AtariGo.Client.Views"
@@ -38,16 +40,16 @@
             <views:ProfileCustomizationView/>
         </DataTemplate>
 
-        <DataTemplate DataType="{x:Type vm:CreatePrivateRoomViewModel}">
-            <views:CreatePrivateRoomView/>
+        <DataTemplate DataType="{x:Type roomVm:CreatePrivateRoomViewModel}">
+            <roomViews:CreatePrivateRoomView/>
         </DataTemplate>
 
-        <DataTemplate DataType="{x:Type vm:JoinPrivateRoomViewModel}">
-            <views:JoinPrivateRoomView/>
+        <DataTemplate DataType="{x:Type roomVm:JoinPrivateRoomViewModel}">
+            <roomViews:JoinPrivateRoomView/>
         </DataTemplate>
 
-        <DataTemplate DataType="{x:Type vm:PrivateRoomLobbyViewModel}">
-            <views:PrivateRoomLobbyView/>
+        <DataTemplate DataType="{x:Type roomVm:PrivateRoomLobbyViewModel}">
+            <roomViews:PrivateRoomLobbyView/>
         </DataTemplate>
 
         <DataTemplate DataType="{x:Type vm:FriendSearchViewModel}">
@@ -99,7 +101,7 @@
                         MaxWidth="520" Padding="24" CornerRadius="8"
                         BorderBrush="#2C2A29" BorderThickness="1.5"
                         HorizontalAlignment="Stretch" VerticalAlignment="Center">
-                    <views:RoomInvitationsView/>
+                    <roomViews:RoomInvitationsView/>
                 </Border>
             </ScrollViewer>
         </Grid>

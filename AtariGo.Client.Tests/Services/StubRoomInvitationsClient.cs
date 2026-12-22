@@ -1,4 +1,4 @@
-using AtariGo.Client.Services.Rooms;
+using AtariGo.Client.Features.Rooms.Services;
 using AtariGo.Contracts;
 
 namespace AtariGo.Client.Tests.Services;

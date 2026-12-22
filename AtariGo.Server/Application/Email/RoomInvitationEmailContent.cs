@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Resources;
 
-using AtariGo.Server.Application.RoomInvitations;
+using AtariGo.Server.Features.Rooms.Application.Invitations;
 
 namespace AtariGo.Server.Application.Email;
 

@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 
+using AtariGo.Client.Features.Rooms.ViewModels;
 using AtariGo.Client.Models;
 using AtariGo.Client.Services.Navigation;
 using AtariGo.Client.Services.Sessions;

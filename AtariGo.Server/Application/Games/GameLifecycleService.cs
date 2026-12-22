@@ -2,10 +2,10 @@ using Microsoft.EntityFrameworkCore;
 
 using AtariGo.Server.Application.Games.Sessions;
 using AtariGo.Server.Application.Reports;
-using AtariGo.Server.Application.Rooms;
 using AtariGo.Server.Data;
 using AtariGo.Server.Data.Entities;
 using AtariGo.Server.Features.Matchmaking.Application;
+using AtariGo.Server.Features.Rooms.Application;
 
 namespace AtariGo.Server.Application.Games;
 

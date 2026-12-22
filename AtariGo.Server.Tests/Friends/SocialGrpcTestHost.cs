@@ -6,16 +6,16 @@ using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-using AtariGo.Server.Application.Friends;
 using AtariGo.Server.Application.Email;
+using AtariGo.Server.Application.Friends;
 using AtariGo.Server.Application.Friendships;
 using AtariGo.Server.Application.Reports;
-using AtariGo.Server.Application.RoomInvitations;
-using AtariGo.Server.Application.Rooms;
 using AtariGo.Server.Application.Sessions;
 using AtariGo.Server.Application.Social;
+using AtariGo.Server.Features.Rooms.Application;
+using AtariGo.Server.Features.Rooms.Application.Invitations;
+using AtariGo.Server.Features.Rooms.Transport;
 using AtariGo.Server.Services.Friends;
-using AtariGo.Server.Services.Rooms;
 using AtariGo.Server.Services.Sessions;
 using AtariGo.Server.Tests.Reports;
 

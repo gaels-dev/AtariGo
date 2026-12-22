@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 
+using AtariGo.Client.Features.Rooms.ViewModels;
 using AtariGo.Client.Services.Friends;
 using AtariGo.Client.Services.Profiles;
 

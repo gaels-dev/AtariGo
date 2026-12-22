@@ -2,6 +2,8 @@ using System.Reflection;
 
 using Grpc.Core;
 
+using AtariGo.Client.Features.Rooms.Models;
+using AtariGo.Client.Features.Rooms.ViewModels;
 using AtariGo.Client.Models;
 using AtariGo.Client.Services.Navigation;
 using AtariGo.Client.Tests.Services;

@@ -15,8 +15,8 @@ permiso para trabajo ya solicitado ni detenerse por decisiones rutinarias.
 
 ## Estructura actual
 
-La migración por funcionalidades comenzó con `Matchmaking`. Esta área reúne aplicación y
-transporte en el servidor, y presentación y servicios de búsqueda en el cliente. Las demás
+La migración por funcionalidades está aplicada en `Matchmaking` y `Rooms`. Estas áreas
+reúnen aplicación y transporte en el servidor, y presentación y servicios en el cliente. Las demás
 áreas conservan su ubicación actual; los esquemas por capas de este documento siguen
 describiendo esas áreas pendientes de migración.
 
@@ -30,6 +30,17 @@ AtariGo.Client/Features/Matchmaking/
   ViewModels/   Estado, cuenta regresiva y coordinación de la búsqueda
   Services/     Cliente gRPC de búsqueda e interfaces de búsqueda e identidad invitada
   Models/       Contexto de entrada a la búsqueda pública
+
+AtariGo.Server/Features/Rooms/
+  Application/  Estado de salas, configuración, observación y reservas de inicio
+    Invitations/ Invitaciones, validación de amistad y entrega de correo
+  Transport/    Endpoints gRPC de salas e invitaciones y mapeador de salas
+
+AtariGo.Client/Features/Rooms/
+  Views/        Creación, entrada, lobby privado y panel de invitaciones
+  ViewModels/   Estado y comandos de esas pantallas y elementos de invitación
+  Services/     Clientes gRPC y sesión de observación e inicio de sala privada
+  Models/       Contextos de navegación y actualizaciones de la sesión de sala
 ```
 
 `Transport` convierte contratos gRPC a tipos de `Application`; la cola y el servicio de
@@ -44,13 +55,25 @@ Las pruebas conservan sus carpetas actuales y actualizan las referencias a los n
 nuevos. `MainWindow.xaml` asocia la ViewModel con la vista mediante sus namespaces de
 `Features/Matchmaking`; la composición y los contratos Protobuf mantienen su comportamiento.
 
+En `Rooms`, `RoomsService` conserva el bloqueo que coordina ocupar una plaza e invalidar
+invitaciones. `RoomInvitationsService` conserva la validación de amistad y la coordinación
+de la entrega; el transporte de correo y sus recursos permanecen en sus ubicaciones actuales.
+La persistencia e inicio de partidas siguen en `Application/Games`, que consume las reservas
+de `Features/Rooms/Application`. `LobbyConfiguration` conserva una única definición en esa
+carpeta y sigue siendo utilizada por `Matchmaking`. No se añaden proyectos ni modelos
+duplicados para eliminar estas dependencias entre funcionalidades.
+
+`MainWindow.xaml` usa los namespaces de `Features/Rooms` para sus plantillas. El lobby privado
+incluye la vista de invitaciones mediante ese mismo namespace de vistas. Las interfaces de
+navegación y los consumidores de presencia actualizan sus imports; conservan su responsabilidad.
+
 | Proyecto o carpeta | Responsabilidad actual |
 | --- | --- |
 | `AtariGo.Client/Views` | Presentación WPF e interacción necesaria con controles. |
 | `AtariGo.Client/ViewModels` | Estado, comandos y comportamiento de las pantallas; algunas ViewModels construyen clientes gRPC concretos. |
 | `AtariGo.Client/Services` | Servicios del cliente agrupados por área y mensajes de fallo compartidos. |
 | `AtariGo.Client/Services/Navigation` | Servicio de navegación del cliente y su interfaz. |
-| `AtariGo.Client/Services/Rooms` | Clientes gRPC de salas e invitaciones, sesión de sala privada e interfaces correspondientes. |
+| `AtariGo.Client/Features/Rooms/Services` | Clientes gRPC de salas e invitaciones, sesión de sala privada e interfaces correspondientes. |
 | `AtariGo.Client/Services/Games` | Sesión de partida, cliente y stream gRPC, sincronización del reloj, validación de snapshots y consulta del historial de partidas. |
 | `AtariGo.Client/Features/Matchmaking/Services` | Cliente gRPC e interfaces para la búsqueda pública y la creación y revocación de credenciales de invitado. |
 | `AtariGo.Client/Services/Authentication` | Clientes de inicio de sesión, registro y contraseñas, mensajes de autenticación y fábrica de diálogos de inicio de sesión. |
@@ -69,7 +92,7 @@ nuevos. `MainWindow.xaml` asocia la ViewModel con la vista mediante sus namespac
 | `AtariGo.Server/Diagnostics` | Escribe `server-<fecha-y-hora-UTC>-<id-del-proceso>.log` en `%LOCALAPPDATA%\AtariGo\logs` de la cuenta del servidor. Contiene el interceptor que registra excepciones gRPC imprevistas. |
 | `AtariGo.Server/Services/Games` | Adaptadores gRPC para iniciar una partida privada y conectar a los jugadores, contexto del stream dúplex y conversión de mensajes de partida. |
 | `AtariGo.Server/Features/Matchmaking/Transport` | Adaptador gRPC para la búsqueda pública y la creación y revocación de identidades invitadas. |
-| `AtariGo.Server/Services/Rooms` | Adaptadores gRPC de salas e invitaciones y conversión compartida de salas, participantes y resultados. |
+| `AtariGo.Server/Features/Rooms/Transport` | Adaptadores gRPC de salas e invitaciones y conversión compartida de salas, participantes y resultados. |
 | `AtariGo.Server/Services/Sessions` | Adaptador gRPC de conexión de cuenta, presencia y cierre de sesión, junto con los streams de sesión. |
 | `AtariGo.Server/Services/Authentication` | Adaptadores gRPC de acceso, registro, recuperación y cambio de contraseña. |
 | `AtariGo.Server/Services/Friends` | Adaptadores gRPC de búsqueda, solicitudes y eliminación de amistades, con la paginación de solicitudes enviadas. |
@@ -246,8 +269,8 @@ del servidor o continuidad tras reinicios.
 ## Organización de los adaptadores gRPC del servidor
 
 `Services/Games` agrupa los adaptadores de partida, el contexto del stream y su mapeador.
-`Services/Rooms` agrupa los adaptadores de salas e invitaciones y su mapeador compartido.
-`Services/Matchmaking` contiene el adaptador de búsqueda pública e identidad invitada.
+`Features/Rooms/Transport` agrupa los adaptadores de salas e invitaciones y su mapeador compartido.
+`Features/Matchmaking/Transport` contiene el adaptador de búsqueda pública e identidad invitada.
 `Services/Sessions` agrupa el adaptador de sesión de cuenta y el par de streams de la
 conexión dúplex. `SessionRequestAuthentication` vive en `Services` y sirve a varios endpoints.
 `Services/Authentication` agrupa los endpoints de acceso, registro, recuperación y cambio
@@ -264,12 +287,13 @@ en buena parte y `Services/Games` es la primera agrupación de adaptadores gRPC.
 AtariGo.Server/
   Services/       Entradas gRPC y traducción de mensajes
     Games/        Inicio y conexión de partida, contexto y mapeo de mensajes
-    Rooms/        Operaciones e invitaciones de salas, con su mapeo compartido
-    Matchmaking/  Búsqueda pública e identidad invitada
     Sessions/     Conexión de cuenta, presencia y cierre de sesión
     Authentication/ Acceso, registro, recuperación y cambio de contraseña
     Friends/      Búsqueda de usuarios, solicitudes y eliminación de amistades
-  Application/    Casos de uso organizados por área y su estado en ejecución
+  Features/       Funcionalidades migradas
+    Matchmaking/  Aplicación y transporte del emparejamiento público
+    Rooms/        Aplicación y transporte de salas e invitaciones
+  Application/    Casos de uso pendientes de migrar y su estado en ejecución
     Games/        Coordinación, reglas y persistencia de partidas
       Sessions/   Registro de conexiones, progreso en memoria y entrega de eventos de partida
       Persistence/ Lectura, escritura y reconstrucción de partidas
@@ -283,8 +307,8 @@ AtariGo.Server/
 
 Cada área puede usar los casos de uso que necesite, aunque sus carpetas de transporte y aplicación
 tengan nombres distintos. Los endpoints de salas e invitaciones están agrupados en transporte
-y sus casos de uso siguen en `Application/Rooms` y
-`Application/RoomInvitations`. Los modelos internos se traducen a Protobuf en `Services`.
+y sus casos de uso siguen en `Features/Rooms/Application` y
+`Features/Rooms/Application/Invitations`. Los modelos internos se traducen a Protobuf en los adaptadores de transporte.
 Las reglas del tablero pertenecen a `GameLogic` y las decisiones de la partida en línea a
 `Application/Games`.
 
@@ -320,7 +344,7 @@ Si el estado es correcto pero se envía mal un campo, se revisa
 [GameSessionMapping](../AtariGo.Server/Services/Games/GameSessionMapping.cs).
 
 Las operaciones de sala, la aceptación de invitaciones y el inicio de partida privada
-convierten la sala con [RoomGrpcMapping](../AtariGo.Server/Services/Rooms/RoomGrpcMapping.cs).
+convierten la sala con [RoomGrpcMapping](../AtariGo.Server/Features/Rooms/Transport/RoomGrpcMapping.cs).
 
 Para revisar qué ocurre al vencer un plazo de partida, consultar
 [GameClock](../AtariGo.Server/Application/Games/Transitions/GameClock.cs) y las reglas
@@ -335,7 +359,7 @@ de conexión y confirmación de turno en `Application/Games/Transitions`.
 2. **Aplicado.** Reunir las conversiones de acciones, resultados, chat y snapshots en
    `GameSessionMapping`, incluida la representación de los relojes. `GameSessionGrpcService`
    autentica al jugador y coordina la apertura, el intercambio y el cierre del stream.
-3. **Aplicado.** Agrupar los adaptadores de salas e invitaciones en `Services/Rooms`.
+3. **Aplicado.** Agrupar los adaptadores de salas e invitaciones en `Features/Rooms/Transport`.
    `RoomGrpcMapping` convierte las salas y sus participantes a Protobuf y traduce los
    resultados de operaciones de sala a estados gRPC cuando corresponde.
 4. **Aplicado.** Agrupar el registro de conexiones y progreso de partidas en memoria con
@@ -349,7 +373,7 @@ de conexión y confirmación de turno en `Application/Games/Transitions`.
 7. **Aplicado.** `Begin` y `Acknowledge` reciben un `GameTurnConfirmationContext` con la
    versión, la hora y la duración del turno. `Reconnect` restablece la conexión del jugador
    y delega la recuperación del reloj a `RestoreTurnTiming`.
-8. **Aplicado.** Ubicar `MatchmakingGrpcService` en `Services/Matchmaking` y actualizar
+8. **Aplicado.** Ubicar `MatchmakingGrpcService` en `Features/Matchmaking/Transport` y actualizar
    sus referencias en el arranque y en las pruebas de integración.
 9. **Aplicado.** Agrupar `SessionGrpcService` y `SessionDuplexStreams` en
    `Services/Sessions` y actualizar sus referencias en el arranque y en las pruebas de integración.

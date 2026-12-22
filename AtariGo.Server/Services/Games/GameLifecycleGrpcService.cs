@@ -3,10 +3,10 @@ using Grpc.Core;
 using AtariGo.Contracts;
 using AtariGo.Contracts.Diagnostics;
 using AtariGo.Server.Application.Games;
-using AtariGo.Server.Application.Rooms;
 using AtariGo.Server.Application.Sessions;
 using AtariGo.Server.Configuration;
-using AtariGo.Server.Services.Rooms;
+using AtariGo.Server.Features.Rooms.Application;
+using AtariGo.Server.Features.Rooms.Transport;
 
 namespace AtariGo.Server.Services.Games;
 

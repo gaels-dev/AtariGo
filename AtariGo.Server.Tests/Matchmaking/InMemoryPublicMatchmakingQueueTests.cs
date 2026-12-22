@@ -1,4 +1,5 @@
 using AtariGo.Server.Features.Matchmaking.Application;
+using AtariGo.Server.Tests.RoomInvitations;
 
 namespace AtariGo.Server.Tests.Matchmaking;
 
@@ -6,66 +7,79 @@ namespace AtariGo.Server.Tests.Matchmaking;
 [TestCategory("Unit")]
 public sealed class InMemoryPublicMatchmakingQueueTests
 {
+    private readonly InMemoryPublicMatchmakingQueue _queue =
+        new InMemoryPublicMatchmakingQueue(new ManualTimeProvider());
+
     [TestMethod]
-    public void Join_TwoPlayersWaiting_PairsFifoPlayers()
+    public void Join_SecondPlayerArrives_NotifiesBothOpponents()
     {
         // Arrange
-        InMemoryPublicMatchmakingQueue queue = new InMemoryPublicMatchmakingQueue(
-            TimeProvider.System);
-        MatchmakingTicket firstTicket = JoinPlayer(queue, "first", "First");
+        MatchmakingTicket firstTicket = JoinPlayer("first", "First");
 
         // Act
-        MatchmakingTicket secondTicket = JoinPlayer(queue, "second", "Second");
-
-        // Assert
+        MatchmakingTicket secondTicket = JoinPlayer("second", "Second");
         ReadEvent<SearchQueuedNotification>(firstTicket);
         MatchCountdownStartedNotification firstCountdownEvent =
             ReadEvent<MatchCountdownStartedNotification>(firstTicket);
-        Assert.AreEqual("Second", firstCountdownEvent.OpponentName);
         ReadEvent<SearchQueuedNotification>(secondTicket);
         MatchCountdownStartedNotification secondCountdownEvent =
             ReadEvent<MatchCountdownStartedNotification>(secondTicket);
+
+        // Assert
+        Assert.AreEqual("Second", firstCountdownEvent.OpponentName);
         Assert.AreEqual("First", secondCountdownEvent.OpponentName);
+    }
+
+    [TestMethod]
+    public void Join_SecondPlayerArrives_UsesSameCountdownDeadlineForBothPlayers()
+    {
+        // Arrange
+        MatchmakingTicket firstTicket = JoinPlayer("first", "First");
+
+        // Act
+        MatchmakingTicket secondTicket = JoinPlayer("second", "Second");
+        ReadEvent<SearchQueuedNotification>(firstTicket);
+        MatchCountdownStartedNotification firstCountdownEvent =
+            ReadEvent<MatchCountdownStartedNotification>(firstTicket);
+        ReadEvent<SearchQueuedNotification>(secondTicket);
+        MatchCountdownStartedNotification secondCountdownEvent =
+            ReadEvent<MatchCountdownStartedNotification>(secondTicket);
+
+        // Assert
         Assert.AreEqual(firstCountdownEvent.CountdownEndsAt, secondCountdownEvent.CountdownEndsAt);
     }
 
     [TestMethod]
-    public void Disconnect_DuringCountdown_RequeuesRemainingPlayer()
+    public void Disconnect_DuringCountdown_RemainingPlayerPairsWithNextArrival()
     {
         // Arrange
-        InMemoryPublicMatchmakingQueue queue = new InMemoryPublicMatchmakingQueue(
-            TimeProvider.System);
-        MatchmakingTicket leavingTicket = JoinPlayer(queue, "leaving", "Leaving");
-        MatchmakingTicket remainingTicket = JoinPlayer(
-            queue, "remaining", "Remaining");
-
-        // Act
-        queue.Disconnect(leavingTicket);
-
-        // Assert
+        MatchmakingTicket leavingTicket = JoinPlayer("leaving", "Leaving");
+        MatchmakingTicket remainingTicket = JoinPlayer("remaining", "Remaining");
         ReadEvent<SearchQueuedNotification>(remainingTicket);
         ReadEvent<MatchCountdownStartedNotification>(remainingTicket);
+
+        // Act
+        _queue.Disconnect(leavingTicket);
         ReadEvent<MatchCountdownCancelledNotification>(remainingTicket);
         ReadEvent<SearchQueuedNotification>(remainingTicket);
-
-        MatchmakingTicket nextTicket = JoinPlayer(queue, "next", "Next");
+        MatchmakingTicket nextTicket = JoinPlayer("next", "Next");
         MatchCountdownStartedNotification nextCountdownEvent =
             ReadEvent<MatchCountdownStartedNotification>(remainingTicket);
-        Assert.AreEqual("Next", nextCountdownEvent.OpponentName);
         ReadEvent<SearchQueuedNotification>(nextTicket);
         ReadEvent<MatchCountdownStartedNotification>(nextTicket);
+
+        // Assert
+        Assert.AreEqual("Next", nextCountdownEvent.OpponentName);
     }
 
     [TestMethod]
     public void Join_SamePlayerAlreadyQueued_RejectsDuplicateTicket()
     {
         // Arrange
-        InMemoryPublicMatchmakingQueue queue = new InMemoryPublicMatchmakingQueue(
-            TimeProvider.System);
-        JoinPlayer(queue, "same", "Same");
+        JoinPlayer("same", "Same");
 
         // Act
-        MatchmakingTicket? duplicateTicket = queue.Join(
+        MatchmakingTicket? duplicateTicket = _queue.Join(
             CreatePlayer("same", "Same"));
 
         // Assert
@@ -82,12 +96,9 @@ public sealed class InMemoryPublicMatchmakingQueueTests
         };
     }
 
-    private static MatchmakingTicket JoinPlayer(
-        InMemoryPublicMatchmakingQueue queue,
-        string key,
-        string displayName)
+    private MatchmakingTicket JoinPlayer(string key, string displayName)
     {
-        MatchmakingTicket? ticket = queue.Join(CreatePlayer(key, displayName));
+        MatchmakingTicket? ticket = _queue.Join(CreatePlayer(key, displayName));
         if (ticket is null)
         {
             throw new InvalidOperationException("The test player was not queued.");
@@ -104,7 +115,12 @@ public sealed class InMemoryPublicMatchmakingQueueTests
             throw new InvalidOperationException("The expected event was not queued.");
         }
 
-        Assert.IsInstanceOfType<TNotification>(notification);
-        return (TNotification)notification;
+        if (notification is TNotification expectedNotification)
+        {
+            return expectedNotification;
+        }
+
+        throw new InvalidOperationException(
+            $"Expected {typeof(TNotification).Name}; received {notification?.GetType().Name}.");
     }
 }

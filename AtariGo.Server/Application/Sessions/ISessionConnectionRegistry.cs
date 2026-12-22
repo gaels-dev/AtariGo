@@ -1,5 +1,5 @@
-using AtariGo.Server.Application.RoomInvitations;
 using AtariGo.Server.Concurrency;
+using AtariGo.Server.Features.Rooms.Application.Invitations;
 
 namespace AtariGo.Server.Application.Sessions;
 

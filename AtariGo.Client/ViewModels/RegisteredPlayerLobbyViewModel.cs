@@ -7,6 +7,7 @@ using System.Windows.Data;
 using System.Windows.Input;
 
 using AtariGo.Client.Commands;
+using AtariGo.Client.Features.Rooms.ViewModels;
 using AtariGo.Client.Properties;
 using AtariGo.Client.Services;
 using AtariGo.Client.Services.Diagnostics;
