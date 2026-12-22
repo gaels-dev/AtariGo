@@ -6,6 +6,7 @@ using AtariGo.Client.Features.Lobby.ViewModels;
 using AtariGo.Client.Shell.ViewModels;
 using AtariGo.Client.Shell.Views;
 using AtariGo.Client.Features.Profiles.ViewModels;
+using AtariGo.Client.Features.Games.Services;
 using AtariGo.Client.Features.Games.ViewModels;
 using AtariGo.Client.Features.Games.Models;
 using AtariGo.Client.Features.Social.ViewModels;
@@ -18,20 +19,22 @@ using AtariGo.Client.Features.Rooms.ViewModels;
 using AtariGo.Client.Shared.Models;
 using AtariGo.Client.Shared.Services.Audio;
 using AtariGo.Client.Features.Social.Services;
-using AtariGo.Client.Features.Games.Services;
 using AtariGo.Client.Features.Leaderboard.Services;
-using AtariGo.Client.Features.Moderation.Services;
-using AtariGo.Client.Features.Matchmaking.Models;
-using AtariGo.Client.Features.Matchmaking.Services;
-using AtariGo.Client.Features.Matchmaking.ViewModels;
 using AtariGo.Client.Features.Profiles.Services;
-using AtariGo.Client.Shared.Services.Transport;
+using AtariGo.Client.Shell.Services;
 using AtariGo.Client.Shared.ViewModels.Dialogs;
 
 namespace AtariGo.Client.Shared.Services.Navigation
 {
     public sealed class NavigationService : INavigationService
     {
+        private readonly GameScreenFactory _gameScreenFactory;
+
+        public NavigationService()
+        {
+            _gameScreenFactory = new GameScreenFactory(this);
+        }
+
         public void NavigateToMainWindow(ClientSessionContext context)
         {
             ArgumentNullException.ThrowIfNull(context);
@@ -192,36 +195,19 @@ namespace AtariGo.Client.Shared.Services.Navigation
                 return;
             }
 
-            GameplaySession? session = navigationContext.PreparedSession;
-            if (session is null)
-            {
-                session = CreatePublicGameplaySession(
-                    mainViewModel.SessionToken, mainViewModel.GuestCredential);
-            }
-
-            IReportClient? reportClient = null;
-            if (!string.IsNullOrWhiteSpace(mainViewModel.SessionToken))
-            {
-                reportClient = new GrpcReportsClient(mainViewModel.SessionToken);
-            }
-
-            GameBoardViewModelContext boardContext = new GameBoardViewModelContext(
-                session,
-                navigationContext.IsGuest,
-                navigationContext.PlayerName)
-            {
-                ReportClient = reportClient
-            };
-            GameBoardViewModel gameBoard = new GameBoardViewModel(this, boardContext);
-            gameBoard.OpenPublicGame(navigationContext);
-            mainViewModel.CurrentViewModel = gameBoard;
+            mainViewModel.CurrentViewModel = _gameScreenFactory.CreatePublicGame(
+                CreatePlayerContext(mainViewModel), navigationContext);
         }
 
-        private static GameplaySession CreatePublicGameplaySession(
-            string? sessionToken, string? guestCredential)
+        private static ClientSessionContext CreatePlayerContext(MainViewModel mainViewModel)
         {
-            return new GameplaySession(new GrpcGameSessionClient(sessionToken, guestCredential),
-                !GrpcClientConnection.Shared.ServerAddress.IsLoopback);
+            return new ClientSessionContext
+            {
+                IsGuest = mainViewModel.IsGuest,
+                PlayerName = mainViewModel.PlayerName,
+                SessionToken = mainViewModel.SessionToken,
+                GuestCredential = mainViewModel.GuestCredential
+            };
         }
 
         private static MainViewModel? GetMainViewModel()
@@ -291,23 +277,8 @@ namespace AtariGo.Client.Shared.Services.Navigation
                 return;
             }
 
-            GameplaySession CreateGameplaySession()
-            {
-                return CreatePublicGameplaySession(
-                    mainViewModel.SessionToken, mainViewModel.GuestCredential);
-            }
-
-            ClientSessionContext player = new ClientSessionContext
-            {
-                IsGuest = mainViewModel.IsGuest,
-                PlayerName = mainViewModel.PlayerName
-            };
-            PublicMatchSearchContext searchContext = new PublicMatchSearchContext(
-                player, CreateGameplaySession);
-            GrpcMatchmakingClient matchmakingClient = new GrpcMatchmakingClient(
-                mainViewModel.SessionToken, mainViewModel.GuestCredential);
-            mainViewModel.CurrentViewModel = new SearchingOpponentViewModel(
-                this, matchmakingClient, searchContext);
+            mainViewModel.CurrentViewModel = _gameScreenFactory.CreatePublicMatchSearch(
+                CreatePlayerContext(mainViewModel));
         }
 
         private void ShowSharedGame(PrivateRoomNavigationContext navigationContext)
@@ -318,25 +289,8 @@ namespace AtariGo.Client.Shared.Services.Navigation
                 return;
             }
 
-            IReportClient? reportClient = null;
-            if (!string.IsNullOrWhiteSpace(mainViewModel.SessionToken))
-            {
-                reportClient = new GrpcReportsClient(mainViewModel.SessionToken);
-            }
-
-            GameplaySession session = new GameplaySession(
-                new GrpcGameSessionClient(mainViewModel.SessionToken, null),
-                !GrpcClientConnection.Shared.ServerAddress.IsLoopback);
-            GameBoardViewModelContext boardContext = new GameBoardViewModelContext(
-                session,
-                false,
-                mainViewModel.PlayerName)
-            {
-                ReportClient = reportClient
-            };
-            GameBoardViewModel gameBoard = new GameBoardViewModel(this, boardContext);
-            gameBoard.OpenSharedGame(navigationContext);
-            mainViewModel.CurrentViewModel = gameBoard;
+            mainViewModel.CurrentViewModel = _gameScreenFactory.CreatePrivateGame(
+                CreatePlayerContext(mainViewModel), navigationContext);
         }
 
         private void ShowProfileCustomization()

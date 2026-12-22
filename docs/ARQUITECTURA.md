@@ -24,6 +24,7 @@ generales de jugadores registrados e invitados están en `Client/Features/Lobby`
 
 ```text
 AtariGo.Client/Shell/
+  Services/     Composición de la búsqueda pública y tableros mediante GameScreenFactory
   ViewModels/   MainViewModel: pantalla activa, diálogos y ciclo de vida de sesión
   Views/        MainWindow: ventana contenedora y plantillas de pantallas y diálogos
 
@@ -265,18 +266,24 @@ navegación y los consumidores de presencia actualizan sus imports; conservan su
 `Shell` es el contenedor de la aplicación después del acceso. `MainWindow` presenta
 la pantalla y el diálogo activos, y `MainViewModel` conserva la coordinación de sesión,
 presencia, navegación y cierre que ya tenía. Ambos mantienen sus nombres y su comportamiento.
-La composición del tablero privado está en `NavigationService.ShowSharedGame`:
-crea la sesión de juego y el cliente de reportes, construye el tablero y lo inicializa
-con la sala antes de asignarlo a `MainViewModel.CurrentViewModel`. Ese setter conserva
-la liberación de la pantalla anterior.
+`Shell/Services/GameScreenFactory` compone la búsqueda pública y los tableros privado y
+público. Recibe la navegación y los datos del jugador mediante `ClientSessionContext`,
+sin depender de `MainViewModel`. Crea los clientes de emparejamiento, juego y reportes
+que necesita cada pantalla y devuelve su ViewModel inicializada. No posee ni destruye
+el canal gRPC compartido.
 
-La búsqueda pública se compone en `NavigationService.ShowPublicMatchSearch`, que entrega
-a `SearchingOpponentViewModel` el cliente de emparejamiento y la función que crea su sesión
-de juego. Al confirmar el inicio, la búsqueda transfiere esa sesión en `PreparedSession`.
-`ShowPublicGame` la reutiliza al construir el tablero y solo crea otra cuando el contexto
-no contiene una sesión preparada. Si ya no existe la ventana principal, libera la sesión
-recibida. `MainViewModel` conserva el reemplazo y liberación de pantallas; estos ajustes
-no modifican presencia, confirmaciones de emparejamiento ni reconexión.
+La búsqueda transfiere su sesión de juego mediante `PreparedSession`. La fábrica la
+reutiliza para el tablero público y solo crea una nueva cuando falta esa preparación.
+El tablero devuelto es propietario de la sesión; si su inicialización falla, la fábrica
+libera el tablero o la sesión adquirida y propaga el error. La pantalla anterior no se
+sustituye hasta que la creación termina correctamente.
+
+`NavigationService` conserva el despacho al hilo de interfaz, la selección de pantalla y
+la asignación a `MainViewModel.CurrentViewModel`. Si ya no existe la ventana principal,
+libera la sesión preparada recibida sin llamar a la fábrica. El setter de la pantalla
+activa conserva la liberación de su predecesora. Estos ajustes no modifican presencia,
+confirmaciones de emparejamiento ni reconexión. Las pruebas específicas de la fábrica
+están en `Client.Tests/Shell/Services`.
 
 `Features/Lobby` contiene el menú principal registrado y el invitado. El lobby registrado
 reúne las acciones de juego, perfil y Social, además de la clasificación. Esos servicios
