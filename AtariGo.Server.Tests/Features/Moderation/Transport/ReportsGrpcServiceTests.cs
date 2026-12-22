@@ -10,7 +10,6 @@ using AtariGo.Contracts;
 using AtariGo.Server.Features.Moderation.Application.Reports;
 using AtariGo.Server.Infrastructure.Configuration;
 using AtariGo.Server.Data;
-using AtariGo.Server.Tests.Rooms;
 
 namespace AtariGo.Server.Tests.Features.Moderation.Transport;
 

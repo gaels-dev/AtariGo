@@ -6,7 +6,6 @@ using AtariGo.Server.Features.Moderation.Application.Reports;
 using AtariGo.Server.Features.Sessions.Application;
 using AtariGo.Server.Data;
 using AtariGo.Server.Data.Entities;
-using AtariGo.Server.Tests.RoomInvitations;
 
 namespace AtariGo.Server.Tests.Features.Moderation.Application.Reports;
 

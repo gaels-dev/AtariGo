@@ -135,10 +135,42 @@ de invitados permanece en acceso y consume `IGuestIdentityClient` de esta funcio
 `PublicMatchNavigationContext`, utilizado para abrir el tablero, pertenece a los modelos
 de `Features/Games` del cliente. No se añaden proyectos ni interfaces por este movimiento.
 
-Las pruebas de `Matchmaking` y `Rooms` conservan sus carpetas actuales y actualizan sus
-referencias. Las de acceso se agrupan en `Features/Authentication` dentro de ambos proyectos
-de pruebas: el servidor distingue `Application` y `Transport`, y el cliente refleja modelos,
-servicios, ViewModels y vistas. Sus escenarios y aserciones se conservan.
+Las pruebas de `Matchmaking` y `Rooms` están agrupadas en `Features` dentro de ambos
+proyectos de pruebas. El servidor distingue `Application`, `Transport` y `Support`;
+las pruebas de aplicación de invitaciones están en `Rooms/Application/Invitations`.
+El cliente distingue `Services` y `ViewModels`; los clientes simulados de salas están
+en `Rooms/Support`. Las pruebas de acceso siguen en `Features/Authentication`.
+Los movimientos conservan escenarios, aserciones y cuerpos de métodos.
+
+```text
+AtariGo.Server.Tests/Features/
+  Matchmaking/
+    Application/  Cola, emparejamiento e identidad invitada
+    Transport/    Endpoint gRPC de emparejamiento
+    Support/      Ciclo de partida controlado y reloj de emparejamiento
+  Rooms/
+    Application/  Estado de salas e inicio privado
+      Invitations/ Invitaciones y límites y contenido del correo
+    Transport/    Endpoints gRPC de salas e invitaciones
+    Support/      Contexto de inicio privado, confirmación fallida y dobles de entrega
+
+AtariGo.Client.Tests/Features/
+  Matchmaking/
+    Services/     Cliente gRPC de emparejamiento
+    ViewModels/   Pantalla de búsqueda de rival
+  Rooms/
+    Services/     Clientes gRPC y sesión de sala privada
+    ViewModels/   Creación, entrada, lobby privado e invitaciones
+    Support/      Clientes simulados de salas e invitaciones
+```
+
+`ManualTimeProvider` y `TestRoomSessionService` están en `Server.Tests/Support`
+porque también los utilizan acceso, partidas, Social o reportes. Los auxiliares de inicio
+privado permanecen en `Features/Rooms/Support`, aunque los consuman pruebas de Games.
+Las carpetas generales de pruebas `Rooms`, `RoomInvitations`, `Matchmaking`, `Services`
+y `ViewModels` que contenían estos archivos ya no son necesarias. Las pruebas existentes
+de integración y validación compartida conservan sus carpetas; no se crean proyectos nuevos.
+
 `Shell/Views/MainWindow.xaml` asocia la ViewModel con la vista mediante sus namespaces de
 `Features/Matchmaking`; la composición y los contratos Protobuf mantienen su comportamiento.
 

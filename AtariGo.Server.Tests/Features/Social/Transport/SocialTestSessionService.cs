@@ -1,8 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 
+using AtariGo.Server.Tests.Support;
 using AtariGo.Server.Features.Sessions.Application;
 using AtariGo.Server.Data;
-using AtariGo.Server.Tests.Rooms;
 
 namespace AtariGo.Server.Tests.Features.Social.Transport;
 

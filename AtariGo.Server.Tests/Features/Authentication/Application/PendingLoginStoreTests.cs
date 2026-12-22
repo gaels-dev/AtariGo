@@ -1,8 +1,8 @@
 using Microsoft.Extensions.Options;
 
+using AtariGo.Server.Tests.Support;
 using AtariGo.Server.Infrastructure.Concurrency;
 using AtariGo.Server.Features.Authentication.Application;
-using AtariGo.Server.Tests.RoomInvitations;
 
 namespace AtariGo.Server.Tests.Features.Authentication.Application;
 

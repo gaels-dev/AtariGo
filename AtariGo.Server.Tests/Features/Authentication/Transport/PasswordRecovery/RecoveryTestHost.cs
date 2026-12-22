@@ -24,7 +24,6 @@ using AtariGo.Server.Features.Authentication.Application.PasswordRecovery;
 using AtariGo.Server.Features.Authentication.Transport;
 using AtariGo.Server.Infrastructure.Security;
 using AtariGo.Server.Features.Sessions.Transport;
-using AtariGo.Server.Tests.RoomInvitations;
 
 namespace AtariGo.Server.Tests.Features.Authentication.Transport.PasswordRecovery;
 

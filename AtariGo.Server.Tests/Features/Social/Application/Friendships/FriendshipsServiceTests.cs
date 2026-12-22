@@ -1,13 +1,13 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 
+using AtariGo.Server.Tests.Support;
 using AtariGo.Server.Tests.Features.Social.Support;
 using AtariGo.Contracts;
 using AtariGo.Server.Features.Social.Application.Friendships;
 using AtariGo.Server.Features.Sessions.Application;
 using AtariGo.Server.Features.Social.Application;
 using AtariGo.Server.Data;
-using AtariGo.Server.Tests.Rooms;
 
 namespace AtariGo.Server.Tests.Features.Social.Application.Friendships;
 

@@ -17,7 +17,6 @@ using AtariGo.Server.Data;
 using AtariGo.Server.Data.Entities;
 using AtariGo.Server.Features.Matchmaking.Application;
 using AtariGo.Server.Features.Games.Transport;
-using AtariGo.Server.Tests.Rooms;
 
 using GameSessionSnapshot = AtariGo.Contracts.GameSessionSnapshot;
 using ProtoChatRejectionReason = AtariGo.Contracts.ChatMessageRejectionReason;

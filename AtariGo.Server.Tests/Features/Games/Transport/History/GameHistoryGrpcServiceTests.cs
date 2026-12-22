@@ -17,7 +17,6 @@ using AtariGo.Server.Features.Games.Application.History;
 using AtariGo.Server.Features.Sessions.Application;
 using AtariGo.Server.Data;
 using AtariGo.Server.Data.Entities;
-using AtariGo.Server.Tests.Rooms;
 
 namespace AtariGo.Server.Tests.Features.Games.Transport.History;
 

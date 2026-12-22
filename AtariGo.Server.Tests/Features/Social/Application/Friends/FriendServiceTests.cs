@@ -1,12 +1,12 @@
 using Microsoft.EntityFrameworkCore;
 
+using AtariGo.Server.Tests.Support;
 using AtariGo.Server.Tests.Features.Social.Support;
 using AtariGo.Server.Infrastructure.Concurrency;
 using AtariGo.Server.Features.Social.Application.Friends;
 using AtariGo.Server.Features.Sessions.Application;
 using AtariGo.Server.Features.Social.Application;
 using AtariGo.Server.Data;
-using AtariGo.Server.Tests.Rooms;
 
 namespace AtariGo.Server.Tests.Features.Social.Application.Friends;
 
