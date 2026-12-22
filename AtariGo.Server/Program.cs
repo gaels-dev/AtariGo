@@ -9,6 +9,8 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Grpc.AspNetCore.Server;
 using Grpc.Core;
 
+using AtariGo.Server.Features.Moderation.Transport;
+using AtariGo.Server.Features.Moderation.Application.Sanctions;
 using AtariGo.Server.Features.Leaderboard.Transport;
 using AtariGo.Server.Features.Profiles.Transport;
 using AtariGo.Contracts;
@@ -25,7 +27,7 @@ using AtariGo.Server.Features.Games.Application.Sessions;
 using AtariGo.Server.Features.Leaderboard.Application;
 using AtariGo.Server.Features.Authentication.Application.PasswordRecovery;
 using AtariGo.Server.Features.Profiles.Application;
-using AtariGo.Server.Application.Reports;
+using AtariGo.Server.Features.Moderation.Application.Reports;
 using AtariGo.Server.Features.Sessions.Application;
 using AtariGo.Server.Features.Social.Application;
 using AtariGo.Server.Configuration;

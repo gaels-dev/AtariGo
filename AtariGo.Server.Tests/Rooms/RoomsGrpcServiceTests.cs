@@ -8,15 +8,15 @@ using Microsoft.Extensions.DependencyInjection;
 using Grpc.Core;
 using Grpc.Net.Client;
 
+using AtariGo.Server.Tests.Features.Moderation.Support;
+using AtariGo.Server.Features.Moderation.Application.Sanctions;
 using AtariGo.Contracts;
 using AtariGo.Server.Features.Games.Application;
-using AtariGo.Server.Application.Reports;
 using AtariGo.Server.Features.Sessions.Application;
 using AtariGo.Server.Features.Rooms.Application;
 using AtariGo.Server.Features.Rooms.Application.Invitations;
 using AtariGo.Server.Features.Rooms.Transport;
 using AtariGo.Server.Features.Games.Transport;
-using AtariGo.Server.Tests.Reports;
 
 namespace AtariGo.Server.Tests.Rooms;
 

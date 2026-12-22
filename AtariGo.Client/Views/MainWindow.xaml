@@ -13,6 +13,8 @@
         xmlns:gameViews="clr-namespace:AtariGo.Client.Features.Games.Views"
         xmlns:profilesVm="clr-namespace:AtariGo.Client.Features.Profiles.ViewModels"
         xmlns:profilesViews="clr-namespace:AtariGo.Client.Features.Profiles.Views"
+        xmlns:moderationVm="clr-namespace:AtariGo.Client.Features.Moderation.ViewModels"
+        xmlns:moderationViews="clr-namespace:AtariGo.Client.Features.Moderation.Views"
         xmlns:roomVm="clr-namespace:AtariGo.Client.Features.Rooms.ViewModels"
         xmlns:roomViews="clr-namespace:AtariGo.Client.Features.Rooms.Views"
         xmlns:vm="clr-namespace:AtariGo.Client.ViewModels"
@@ -77,8 +79,8 @@
             <dialogViews:ConfirmActionDialogView/>
         </DataTemplate>
 
-        <DataTemplate DataType="{x:Type dialogVm:ReportPlayerDialogViewModel}">
-            <dialogViews:ReportPlayerDialogView/>
+        <DataTemplate DataType="{x:Type moderationVm:ReportPlayerDialogViewModel}">
+            <moderationViews:ReportPlayerDialogView/>
         </DataTemplate>
 
         <DataTemplate DataType="{x:Type dialogVm:OptionsDialogViewModel}">

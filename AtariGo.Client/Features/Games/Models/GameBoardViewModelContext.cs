@@ -1,5 +1,5 @@
 using AtariGo.Client.Features.Games.Services;
-using AtariGo.Client.Services.Reports;
+using AtariGo.Client.Features.Moderation.Services;
 
 namespace AtariGo.Client.Features.Games.Models;
 

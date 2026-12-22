@@ -3,13 +3,14 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Windows.Input;
 
+using AtariGo.Client.Features.Moderation.ViewModels;
 using AtariGo.Client.ViewModels;
 using AtariGo.Client.Features.Games.Models;
 using AtariGo.Client.Commands;
 using AtariGo.Client.Features.Rooms.Models;
 using AtariGo.Client.Features.Games.Services;
 using AtariGo.Client.Services.Navigation;
-using AtariGo.Client.Services.Reports;
+using AtariGo.Client.Features.Moderation.Services;
 using AtariGo.Client.ViewModels.Dialogs;
 using AtariGo.Contracts;
 

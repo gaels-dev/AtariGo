@@ -18,7 +18,7 @@ using AtariGo.Client.Services.Diagnostics;
 using AtariGo.Client.Features.Games.Services;
 using AtariGo.Client.Services.Navigation;
 using AtariGo.Client.Features.Profiles.Services;
-using AtariGo.Client.Services.Reports;
+using AtariGo.Client.Features.Moderation.Services;
 using AtariGo.Client.Features.Sessions.Services;
 using AtariGo.Client.Services.Transport;
 using AtariGo.Client.ViewModels.Dialogs;

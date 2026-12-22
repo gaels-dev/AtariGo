@@ -1,9 +1,9 @@
 using Grpc.Core;
 
+using AtariGo.Server.Features.Moderation.Application.Sanctions;
 using AtariGo.Contracts;
 using AtariGo.Contracts.Validation;
 using AtariGo.Server.Features.Games.Application;
-using AtariGo.Server.Application.Reports;
 using AtariGo.Server.Features.Sessions.Application;
 using AtariGo.Server.Configuration;
 using AtariGo.Server.Features.Matchmaking.Application;

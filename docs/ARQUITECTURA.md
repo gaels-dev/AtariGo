@@ -16,12 +16,24 @@ permiso para trabajo ya solicitado ni detenerse por decisiones rutinarias.
 ## Estructura actual
 
 La migración por funcionalidades está aplicada en `Matchmaking`, `Rooms`, `Authentication`,
-`Sessions`, `Social`, `Games`, `Profiles` y `Leaderboard`. Estas áreas
+`Sessions`, `Social`, `Games`, `Profiles`, `Leaderboard` y `Moderation`. Estas áreas
 reúnen aplicación y transporte en el servidor, y presentación y servicios en el cliente. Las demás
 áreas conservan su ubicación actual; los esquemas por capas de este documento siguen
 describiendo esas áreas pendientes de migración.
 
 ```text
+AtariGo.Server/Features/Moderation/
+  Application/
+    Reports/    Validación y guardado de reportes y creación de sanciones progresivas
+    Sanctions/  Consulta de suspensiones activas y rechazo de acceso a partidas
+  Transport/    Endpoint gRPC de reportes y conversión de resultados
+
+AtariGo.Client/Features/Moderation/
+  Models/       Categorías, datos y resultados de reporte
+  Services/     Cliente gRPC de reportes e interfaz
+  ViewModels/   Estado y comandos del diálogo de reporte
+  Views/        Diálogo para reportar al oponente
+
 AtariGo.Server/Features/Profiles/
   Application/  Consulta y actualización de nombre, avatar y datos del perfil
   Transport/    Endpoint gRPC de perfil y conversión de resultados
@@ -127,6 +139,19 @@ de `Features/Rooms/Application`. `LobbyConfiguration` conserva una única defini
 carpeta y sigue siendo utilizada por `Matchmaking`. No se añaden proyectos ni modelos
 duplicados para eliminar estas dependencias entre funcionalidades.
 
+`Moderation` reúne reportes y sanciones. `ReportService` conserva la transacción que guarda
+el reporte y crea la sanción cuando corresponde; `AccountSanctionService` consulta las
+suspensiones activas que comprueba el inicio de partidas. La política, los umbrales, las
+categorías y los resultados se mantienen. Las entidades y su configuración permanecen en
+`Data` y el contrato Protobuf conserva su definición.
+
+El diálogo, sus modelos y su cliente gRPC pertenecen a `Features/Moderation` en el cliente.
+El tablero los consume con los imports actualizados y `MainWindow.xaml` utiliza la plantilla
+del diálogo en su nuevo namespace. Los textos siguen en los recursos compartidos.
+Las pruebas directas siguen `Application/Reports` y `Transport` en el servidor y
+`ViewModels` y `Services` en el cliente. El doble de sanciones compartido está en
+`Server.Tests/Features/Moderation/Support`. Se conservan los casos y sus aserciones.
+
 `Profiles` agrupa la consulta y la edición del perfil con su pantalla de personalización.
 La actualización del nombre conserva la notificación a `Sessions`. Los recursos de avatar y
 `AvatarIdToImageConverter` siguen compartidos porque también los usa el lobby.
@@ -145,8 +170,8 @@ las reglas del tablero y su independencia de cliente, servidor y contratos.
 El cliente reúne la sesión de juego, sus relojes y snapshots con las pantallas de tablero,
 resultado e historial. `GameBoardVisuals.xaml` permanece en `Models` dentro de la funcionalidad;
 la vista del tablero conserva la referencia relativa `../Models/GameBoardVisuals.xaml`.
-La navegación, el audio, la presencia de cuenta y los reportes conservan sus componentes
-compartidos y actualizan las referencias necesarias.
+La navegación, el audio y la presencia de cuenta conservan sus componentes compartidos.
+Las partidas consumen los servicios y modelos de reportes de `Moderation`.
 
 Las pruebas de partidas se agrupan en `Features/Games`. Las del servidor distinguen
 `Application`, `Transport` y `Support`; las del cliente, `Services` y `ViewModels`.
@@ -196,7 +221,7 @@ navegación y los consumidores de presencia actualizan sus imports; conservan su
 | --- | --- |
 | `AtariGo.Client/Views` | Presentación WPF e interacción necesaria con controles. |
 | `AtariGo.Client/ViewModels` | Estado, comandos y comportamiento de las pantallas; algunas ViewModels construyen clientes gRPC concretos. |
-| `AtariGo.Client/Services` | Servicios del cliente agrupados por área y mensajes de fallo compartidos. |
+| `AtariGo.Client/Services` | Audio, navegación, transporte y diagnósticos compartidos. |
 | `AtariGo.Client/Services/Navigation` | Servicio de navegación del cliente y su interfaz. |
 | `AtariGo.Client/Features/Rooms/Services` | Clientes gRPC de salas e invitaciones, sesión de sala privada e interfaces correspondientes. |
 | `AtariGo.Client/Features/Games/Services` | Sesión de partida, cliente y stream gRPC, sincronización del reloj, validación de snapshots y consulta del historial de partidas. |
@@ -207,13 +232,13 @@ navegación y los consumidores de presencia actualizan sus imports; conservan su
 | `AtariGo.Client/Services/Transport` | Canal gRPC compartido, configuración de conexión, política de llamadas y clasificación de fallos de comunicación. |
 | `AtariGo.Client/Features/Profiles/Services` | Cliente gRPC e interfaz para consultar y actualizar perfiles de usuario. |
 | `AtariGo.Client/Features/Leaderboard/Services` | Cliente gRPC e interfaz para consultar la clasificación de jugadores. |
-| `AtariGo.Client/Services/Reports` | Cliente gRPC e interfaz para enviar reportes de jugadores desde una partida. |
+| `AtariGo.Client/Features/Moderation/Services` | Cliente gRPC e interfaz para enviar reportes de jugadores desde una partida. |
 | `AtariGo.Client/Services/Diagnostics` | Inicializa y escribe la bitácora local. Cada ejecución usa un archivo `client-<fecha-y-hora-UTC>-<id-del-proceso>.log` en `%LOCALAPPDATA%\AtariGo\logs`. |
 | `AtariGo.Client/Services/Audio` | Reproducción de música del menú y de partidas, y efectos de sonido del tablero. |
 | `AtariGo.Contracts/Protos` | Definiciones Protobuf y servicios gRPC compartidos por cliente y servidor. |
 | `AtariGo.Contracts/Diagnostics` | Formato común de fecha y traza de excepción e identificador de correlación usado por los dos procesos. |
 | `AtariGo.Contracts/Validation` | Reglas de entrada compartidas entre cliente y servidor. |
-| `AtariGo.Server/Services` | Endpoints gRPC, autenticación de solicitudes y traducción entre mensajes de transporte y tipos de aplicación. |
+| `AtariGo.Server/Services` | Autenticación de cabeceras compartida por los endpoints de las funcionalidades. |
 | `AtariGo.Server/Diagnostics` | Escribe `server-<fecha-y-hora-UTC>-<id-del-proceso>.log` en `%LOCALAPPDATA%\AtariGo\logs` de la cuenta del servidor. Contiene el interceptor que registra excepciones gRPC imprevistas. |
 | `AtariGo.Server/Features/Games/Transport` | Adaptadores gRPC para iniciar una partida privada y conectar a los jugadores, contexto del stream dúplex y conversión de mensajes de partida. |
 | `AtariGo.Server/Features/Matchmaking/Transport` | Adaptador gRPC para la búsqueda pública y la creación y revocación de identidades invitadas. |
@@ -222,7 +247,7 @@ navegación y los consumidores de presencia actualizan sus imports; conservan su
 | `AtariGo.Server/Features/Sessions/Transport` | Adaptador gRPC de conexión de cuenta, presencia y cierre de sesión, junto con los streams de sesión. |
 | `AtariGo.Server/Features/Authentication/Transport` | Adaptadores gRPC de acceso, registro, recuperación y cambio de contraseña. |
 | `AtariGo.Server/Features/Social/Transport` | Adaptadores gRPC de búsqueda, solicitudes y eliminación de amistades, con la paginación de solicitudes enviadas. |
-| `AtariGo.Server/Application` | Casos de uso, coordinación y estado del servidor; algunos componentes usan mensajes Protobuf y varios usan EF Core directamente. |
+| `AtariGo.Server/Application` | Correo compartido en `Email`; los casos de uso migrados están en `Features/*/Application`. |
 | `AtariGo.Server/Features/Games/Application/Sessions` | Registro de conexiones y progreso de partidas en memoria, con sus eventos, snapshots y modelos de chat. |
 | `AtariGo.Server/Features/Games/Application/Persistence` | Lectura y escritura de partidas y reconstrucción del tablero a partir de los movimientos guardados. |
 | `AtariGo.Server/Features/Games/Application/Transitions` | Reglas de inicio, reloj, reconexión y confirmación de turnos. |
@@ -299,7 +324,7 @@ sean reglas. Esta separación debe considerarse al ubicar comportamiento nuevo.
 ## Ajustes puntuales y orden sugerido
 
 El primer ajuste está aplicado en reportes: `ReportsGrpcService` convierte la categoría
-Protobuf a `Application/Reports/ReportSubmissionCategory`. `SubmitReportCommand` utiliza
+Protobuf a `Features/Moderation/Application/Reports/ReportSubmissionCategory`. `SubmitReportCommand` utiliza
 ese tipo y `ReportService` lo valida y convierte a `DatabaseValues` al crear la entidad.
 Las categorías no especificadas o desconocidas conservan el resultado `InvalidRequest`.
 El contrato Protobuf y los valores persistidos se mantienen.
@@ -411,8 +436,9 @@ en buena parte y `Features/Games/Transport` es la primera agrupación de adaptad
 
 ```text
 AtariGo.Server/
-  Services/       Entradas gRPC y traducción de mensajes
+  Services/       Autenticación de cabeceras compartida por las funcionalidades
   Features/       Funcionalidades migradas
+    Moderation/   Reportes de jugadores y sanciones
     Profiles/     Consulta y edición del perfil
     Leaderboard/  Clasificación global de jugadores
     Games/        Partidas, tablero, chat, relojes e historial
@@ -421,7 +447,7 @@ AtariGo.Server/
     Authentication/ Aplicación y transporte de acceso, registro y contraseñas
     Matchmaking/  Aplicación y transporte del emparejamiento público
     Rooms/        Aplicación y transporte de salas e invitaciones
-  Application/    Casos de uso pendientes de migrar y su estado en ejecución
+  Application/    Correo compartido en Email
   Data/           DbContext, entidades y configuración de SQL Server
   Security/       Protección de tokens y códigos
   Concurrency/    Mecanismos de sincronización compartidos
