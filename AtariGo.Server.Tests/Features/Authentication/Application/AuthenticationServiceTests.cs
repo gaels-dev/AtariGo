@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 using AtariGo.Server.Tests.Support;
-using AtariGo.Server.Application.Email;
+using AtariGo.Server.Infrastructure.Email;
 using AtariGo.Server.Features.Games.Application;
 using AtariGo.Server.Features.Games.Application.Sessions;
 using AtariGo.Server.Features.Sessions.Application;
@@ -11,7 +11,7 @@ using AtariGo.Server.Data;
 using AtariGo.Server.Data.Entities;
 using AtariGo.Server.Features.Authentication.Application;
 using AtariGo.Server.Features.Authentication.Application.PasswordRecovery;
-using AtariGo.Server.Security;
+using AtariGo.Server.Infrastructure.Security;
 using AtariGo.Server.Tests.Features.Authentication.Transport.PasswordRecovery;
 
 namespace AtariGo.Server.Tests.Features.Authentication.Application;

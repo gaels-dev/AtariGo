@@ -1,4 +1,4 @@
-using AtariGo.Client.ViewModels;
+using AtariGo.Client.Shared.ViewModels;
 
 namespace AtariGo.Client.Features.Social.ViewModels
 {

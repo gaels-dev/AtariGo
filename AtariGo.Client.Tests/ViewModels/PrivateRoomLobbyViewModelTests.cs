@@ -3,11 +3,14 @@ using System.Runtime.CompilerServices;
 
 using Grpc.Core;
 
+using AtariGo.Client.Tests.Shared.ViewModels;
+using AtariGo.Client.Tests.Shared.Commands;
+using AtariGo.Client.Tests.Shared.Services.Navigation;
 using AtariGo.Client.Features.Rooms.Models;
 using AtariGo.Client.Features.Rooms.Services;
 using AtariGo.Client.Features.Rooms.ViewModels;
-using AtariGo.Client.Models;
-using AtariGo.Client.Services.Navigation;
+using AtariGo.Client.Shared.Models;
+using AtariGo.Client.Shared.Services.Navigation;
 using AtariGo.Client.Tests.Services;
 using AtariGo.Contracts;
 

@@ -1,10 +1,10 @@
 using Grpc.Core;
 
+using AtariGo.Client.Tests.Shared.Commands;
 using AtariGo.Client.Features.Authentication.Models;
 using AtariGo.Client.Features.Authentication.ViewModels;
-using AtariGo.Client.Services;
+using AtariGo.Client.Shared.Services;
 using AtariGo.Client.Tests.Features.Authentication.Services;
-using AtariGo.Client.Tests.Services;
 using AtariGo.Contracts;
 
 namespace AtariGo.Client.Tests.Features.Authentication.ViewModels;

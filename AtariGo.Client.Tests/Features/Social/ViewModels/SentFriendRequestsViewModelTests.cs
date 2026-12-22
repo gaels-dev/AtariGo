@@ -1,8 +1,8 @@
 using Grpc.Core;
 
+using AtariGo.Client.Tests.Shared.Commands;
 using AtariGo.Client.Tests.Features.Social.Services;
 using AtariGo.Client.Features.Social.ViewModels;
-using AtariGo.Client.Tests.Services;
 using AtariGo.Contracts;
 
 namespace AtariGo.Client.Tests.Features.Social.ViewModels;

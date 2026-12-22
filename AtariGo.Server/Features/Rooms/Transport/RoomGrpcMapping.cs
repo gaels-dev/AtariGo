@@ -1,8 +1,8 @@
 using Grpc.Core;
 
+using AtariGo.Server.Features.Moderation.Transport;
 using AtariGo.Contracts;
 using AtariGo.Server.Features.Rooms.Application;
-using AtariGo.Server.Services;
 
 namespace AtariGo.Server.Features.Rooms.Transport;
 

@@ -3,13 +3,13 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Windows.Input;
 
-using AtariGo.Client.ViewModels;
+using AtariGo.Client.Shared.ViewModels;
 using AtariGo.Client.Features.Games.Models;
-using AtariGo.Client.Commands;
-using AtariGo.Client.Models;
+using AtariGo.Client.Shared.Commands;
+using AtariGo.Client.Shared.Models;
 using AtariGo.Client.Properties;
 using AtariGo.Client.Features.Games.Services;
-using AtariGo.Client.Services.Navigation;
+using AtariGo.Client.Shared.Services.Navigation;
 
 namespace AtariGo.Client.Features.Games.ViewModels;
 

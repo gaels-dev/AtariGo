@@ -5,7 +5,7 @@ using Grpc.Core;
 
 using AtariGo.Client.Features.Rooms.Models;
 using AtariGo.Client.Features.Rooms.Services;
-using AtariGo.Client.Models;
+using AtariGo.Client.Shared.Models;
 using AtariGo.Contracts;
 
 namespace AtariGo.Client.Tests.Services;

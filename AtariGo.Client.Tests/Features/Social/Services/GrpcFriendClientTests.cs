@@ -1,8 +1,8 @@
 using Grpc.Core;
 using Grpc.Core.Interceptors;
 
-using AtariGo.Client.Tests.Services;
-using AtariGo.Client.Services.Transport;
+using AtariGo.Client.Tests.Shared.Services.Transport;
+using AtariGo.Client.Shared.Services.Transport;
 using AtariGo.Client.Features.Social.Services;
 
 namespace AtariGo.Client.Tests.Features.Social.Services;

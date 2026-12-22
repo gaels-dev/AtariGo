@@ -1,4 +1,4 @@
-using AtariGo.Server.Concurrency;
+using AtariGo.Server.Infrastructure.Concurrency;
 using AtariGo.Server.Features.Rooms.Application.Invitations;
 
 namespace AtariGo.Server.Features.Sessions.Application;

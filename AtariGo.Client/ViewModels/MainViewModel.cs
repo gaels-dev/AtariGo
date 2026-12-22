@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Windows;
 
+using AtariGo.Client.Shared.ViewModels;
 using AtariGo.Client.Features.Games.ViewModels;
 using AtariGo.Client.Features.Games.Models;
 using AtariGo.Client.Features.Social.ViewModels;
@@ -12,16 +13,16 @@ using AtariGo.Client.Features.Matchmaking.ViewModels;
 using AtariGo.Client.Features.Rooms.Models;
 using AtariGo.Client.Features.Rooms.Services;
 using AtariGo.Client.Features.Rooms.ViewModels;
-using AtariGo.Client.Models;
-using AtariGo.Client.Services;
-using AtariGo.Client.Services.Diagnostics;
+using AtariGo.Client.Shared.Models;
+using AtariGo.Client.Shared.Services;
+using AtariGo.Client.Shared.Services.Diagnostics;
 using AtariGo.Client.Features.Games.Services;
-using AtariGo.Client.Services.Navigation;
+using AtariGo.Client.Shared.Services.Navigation;
 using AtariGo.Client.Features.Profiles.Services;
 using AtariGo.Client.Features.Moderation.Services;
 using AtariGo.Client.Features.Sessions.Services;
-using AtariGo.Client.Services.Transport;
-using AtariGo.Client.ViewModels.Dialogs;
+using AtariGo.Client.Shared.Services.Transport;
+using AtariGo.Client.Shared.ViewModels.Dialogs;
 using AtariGo.Contracts;
 
 namespace AtariGo.Client.ViewModels

@@ -15,7 +15,7 @@ using AtariGo.Contracts;
 using AtariGo.Server.Features.Games.Application;
 using AtariGo.Server.Features.Games.Application.Sessions;
 using AtariGo.Server.Features.Sessions.Application;
-using AtariGo.Server.Configuration;
+using AtariGo.Server.Infrastructure.Configuration;
 using AtariGo.Server.Features.Matchmaking.Application;
 using AtariGo.Server.Features.Matchmaking.Transport;
 using AtariGo.Server.Features.Rooms.Application;

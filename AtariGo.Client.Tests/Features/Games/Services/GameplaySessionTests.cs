@@ -3,7 +3,7 @@ using System.IO;
 using Grpc.Core;
 
 using AtariGo.Client.Features.Games.Models;
-using AtariGo.Client.Models;
+using AtariGo.Client.Shared.Models;
 using AtariGo.Client.Features.Games.Services;
 using AtariGo.Contracts;
 

@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 
 using AtariGo.Server.Features.Sessions.Application;
-using AtariGo.Server.Concurrency;
+using AtariGo.Server.Infrastructure.Concurrency;
 using AtariGo.Server.Data;
 using AtariGo.Server.Data.Entities;
 using AtariGo.Server.Features.Authentication.Application.PasswordRecovery;

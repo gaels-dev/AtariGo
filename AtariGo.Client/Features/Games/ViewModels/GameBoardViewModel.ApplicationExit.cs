@@ -1,6 +1,6 @@
 using System.Diagnostics;
 
-using AtariGo.Client.ViewModels.Dialogs;
+using AtariGo.Client.Shared.ViewModels.Dialogs;
 
 namespace AtariGo.Client.Features.Games.ViewModels;
 

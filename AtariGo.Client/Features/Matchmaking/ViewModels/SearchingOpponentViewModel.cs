@@ -3,20 +3,20 @@ using System.Globalization;
 using System.Windows.Input;
 using System.Windows.Threading;
 
+using AtariGo.Client.Shared.ViewModels;
 using AtariGo.Client.Features.Games.ViewModels;
 using AtariGo.Client.Features.Games.Models;
-using AtariGo.Client.Commands;
+using AtariGo.Client.Shared.Commands;
 using AtariGo.Client.Features.Matchmaking.Models;
 using AtariGo.Client.Features.Matchmaking.Services;
-using AtariGo.Client.Models;
+using AtariGo.Client.Shared.Models;
 using AtariGo.Client.Properties;
-using AtariGo.Client.Services;
-using AtariGo.Client.Services.Diagnostics;
+using AtariGo.Client.Shared.Services;
+using AtariGo.Client.Shared.Services.Diagnostics;
 using AtariGo.Client.Features.Games.Services;
-using AtariGo.Client.Services.Navigation;
-using AtariGo.Client.Services.Transport;
-using AtariGo.Client.ViewModels;
-using AtariGo.Client.ViewModels.Dialogs;
+using AtariGo.Client.Shared.Services.Navigation;
+using AtariGo.Client.Shared.Services.Transport;
+using AtariGo.Client.Shared.ViewModels.Dialogs;
 using AtariGo.Contracts;
 
 namespace AtariGo.Client.Features.Matchmaking.ViewModels;

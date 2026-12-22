@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 using AtariGo.Server.Data.Entities;
-using AtariGo.Server.Security;
+using AtariGo.Server.Infrastructure.Security;
 
 namespace AtariGo.Server.Data.Configurations;
 

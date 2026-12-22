@@ -2,12 +2,13 @@ using System.Reflection;
 
 using Grpc.Core;
 
+using AtariGo.Client.Tests.Shared.Commands;
+using AtariGo.Client.Tests.Shared.Services.Navigation;
 using AtariGo.Client.Features.Authentication.Models;
 using AtariGo.Client.Features.Authentication.ViewModels;
-using AtariGo.Client.Services;
-using AtariGo.Client.Services.Navigation;
+using AtariGo.Client.Shared.Services;
+using AtariGo.Client.Shared.Services.Navigation;
 using AtariGo.Client.Tests.Features.Authentication.Services;
-using AtariGo.Client.Tests.Services;
 using AtariGo.Contracts;
 
 namespace AtariGo.Client.Tests.Features.Authentication.ViewModels;

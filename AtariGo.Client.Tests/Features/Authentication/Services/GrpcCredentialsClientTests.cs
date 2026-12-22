@@ -3,7 +3,7 @@ using Grpc.Core.Interceptors;
 
 using AtariGo.Client.Features.Authentication.Models;
 using AtariGo.Client.Features.Authentication.Services;
-using AtariGo.Client.Services.Transport;
+using AtariGo.Client.Shared.Services.Transport;
 using AtariGo.Client.Tests.Features.Authentication.ViewModels;
 using AtariGo.Contracts;
 

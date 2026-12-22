@@ -1,11 +1,12 @@
 using Grpc.Core;
 
+using AtariGo.Server.Features.Moderation.Transport;
+using AtariGo.Server.Infrastructure.Grpc;
 using AtariGo.Server.Features.Moderation.Application.Sanctions;
 using AtariGo.Contracts;
 using AtariGo.Server.Features.Sessions.Application;
-using AtariGo.Server.Configuration;
+using AtariGo.Server.Infrastructure.Configuration;
 using AtariGo.Server.Features.Rooms.Application;
-using AtariGo.Server.Services;
 
 namespace AtariGo.Server.Features.Rooms.Transport;
 

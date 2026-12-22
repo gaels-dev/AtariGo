@@ -2,9 +2,9 @@ using Grpc.Core;
 using Grpc.Core.Interceptors;
 
 using AtariGo.Client.Features.Games.Models;
-using AtariGo.Client.Models;
+using AtariGo.Client.Shared.Models;
 using AtariGo.Client.Features.Games.Services;
-using AtariGo.Client.Services.Transport;
+using AtariGo.Client.Shared.Services.Transport;
 using AtariGo.Contracts;
 
 namespace AtariGo.Client.Tests.Features.Games.Services;

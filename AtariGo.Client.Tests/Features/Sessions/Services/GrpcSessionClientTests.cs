@@ -1,10 +1,10 @@
 using Grpc.Core;
 using Grpc.Core.Interceptors;
 
-using AtariGo.Client.Tests.Services;
-using AtariGo.Client.Services.Transport;
+using AtariGo.Client.Tests.Shared.Services.Transport;
+using AtariGo.Client.Shared.Services.Transport;
 using AtariGo.Client.Features.Sessions.Services;
-using AtariGo.Client.Models;
+using AtariGo.Client.Shared.Models;
 using AtariGo.Contracts;
 
 namespace AtariGo.Client.Tests.Features.Sessions.Services

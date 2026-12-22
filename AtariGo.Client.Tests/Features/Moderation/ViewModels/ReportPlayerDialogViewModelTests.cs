@@ -1,9 +1,9 @@
 using System.Globalization;
 
+using AtariGo.Client.Tests.Shared.Commands;
 using AtariGo.Client.Tests.Features.Moderation.Services;
 using AtariGo.Client.Features.Moderation.ViewModels;
 using AtariGo.Client.Features.Moderation.Models;
-using AtariGo.Client.Tests.Services;
 
 namespace AtariGo.Client.Tests.Features.Moderation.ViewModels;
 

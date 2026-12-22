@@ -4,11 +4,12 @@ using System.Reflection;
 
 using Grpc.Core;
 
+using AtariGo.Client.Tests.Shared.Commands;
+using AtariGo.Client.Tests.Shared.Services.Navigation;
 using AtariGo.Client.Tests.Features.Social.Services;
 using AtariGo.Client.Features.Social.ViewModels;
 using AtariGo.Client.Properties;
-using AtariGo.Client.Services.Navigation;
-using AtariGo.Client.Tests.Services;
+using AtariGo.Client.Shared.Services.Navigation;
 using AtariGo.Contracts;
 
 namespace AtariGo.Client.Tests.Features.Social.ViewModels;

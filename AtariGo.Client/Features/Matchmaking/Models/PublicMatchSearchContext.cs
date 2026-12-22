@@ -1,4 +1,4 @@
-using AtariGo.Client.Models;
+using AtariGo.Client.Shared.Models;
 using AtariGo.Client.Features.Games.Services;
 
 namespace AtariGo.Client.Features.Matchmaking.Models;

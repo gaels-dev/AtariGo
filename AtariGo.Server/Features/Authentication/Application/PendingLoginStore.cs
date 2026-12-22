@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Options;
 
-using AtariGo.Server.Concurrency;
+using AtariGo.Server.Infrastructure.Concurrency;
 
 namespace AtariGo.Server.Features.Authentication.Application;
 

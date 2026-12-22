@@ -1,4 +1,4 @@
-using AtariGo.Client.ViewModels;
+using AtariGo.Client.Shared.ViewModels;
 using AtariGo.Client.Features.Games.Models;
 
 namespace AtariGo.Client.Features.Games.ViewModels

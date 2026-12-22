@@ -1,7 +1,7 @@
 using Microsoft.Extensions.Options;
 
 using AtariGo.Contracts.Validation;
-using AtariGo.Server.Security;
+using AtariGo.Server.Infrastructure.Security;
 
 namespace AtariGo.Server.Features.Authentication.Application.PasswordRecovery;
 

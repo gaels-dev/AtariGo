@@ -10,7 +10,7 @@ using AtariGo.Contracts;
 using AtariGo.Server.Features.Games.Application.Sessions;
 using AtariGo.Server.Features.Sessions.Application;
 using AtariGo.Server.Data;
-using AtariGo.Server.Security;
+using AtariGo.Server.Infrastructure.Security;
 using AtariGo.Server.Tests.Features.Authentication.Transport.PasswordRecovery;
 
 namespace AtariGo.Server.Tests.Features.Authentication.Transport;

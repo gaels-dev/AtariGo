@@ -3,8 +3,8 @@ using System.Diagnostics;
 using System.Windows;
 
 using AtariGo.Client.Features.Games.ViewModels;
-using AtariGo.Client.Models;
-using AtariGo.Client.Services.Audio;
+using AtariGo.Client.Shared.Models;
+using AtariGo.Client.Shared.Services.Audio;
 using AtariGo.Client.ViewModels;
 
 namespace AtariGo.Client.Views

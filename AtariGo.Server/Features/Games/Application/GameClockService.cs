@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 
 using AtariGo.Contracts.Diagnostics;
 using AtariGo.Server.Features.Games.Application.Sessions;
-using AtariGo.Server.Configuration;
+using AtariGo.Server.Infrastructure.Configuration;
 
 namespace AtariGo.Server.Features.Games.Application;
 

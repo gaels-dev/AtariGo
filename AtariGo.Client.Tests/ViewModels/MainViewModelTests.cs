@@ -1,13 +1,14 @@
 using System.Globalization;
 using System.Reflection;
 
-using AtariGo.Client.Models;
+using AtariGo.Client.Tests.Shared.Services.Navigation;
+using AtariGo.Client.Shared.ViewModels;
+using AtariGo.Client.Shared.Models;
 using AtariGo.Client.Features.Leaderboard.Services;
-using AtariGo.Client.Services.Navigation;
+using AtariGo.Client.Shared.Services.Navigation;
 using AtariGo.Client.Features.Sessions.Services;
-using AtariGo.Client.Tests.Services;
 using AtariGo.Client.ViewModels;
-using AtariGo.Client.ViewModels.Dialogs;
+using AtariGo.Client.Shared.ViewModels.Dialogs;
 using AtariGo.Contracts;
 
 namespace AtariGo.Client.Tests.ViewModels;

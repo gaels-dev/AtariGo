@@ -1,9 +1,10 @@
 using System.Diagnostics;
 using System.Windows.Input;
 
-using AtariGo.Client.Commands;
+using AtariGo.Client.Shared.ViewModels;
+using AtariGo.Client.Shared.Commands;
 using AtariGo.Client.Properties;
-using AtariGo.Client.Services.Navigation;
+using AtariGo.Client.Shared.Services.Navigation;
 
 namespace AtariGo.Client.ViewModels;
 

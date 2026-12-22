@@ -2,7 +2,7 @@ using Grpc.Core;
 
 using AtariGo.Contracts;
 using AtariGo.Server.Features.Leaderboard.Application;
-using AtariGo.Server.Configuration;
+using AtariGo.Server.Infrastructure.Configuration;
 
 namespace AtariGo.Server.Features.Leaderboard.Transport;
 

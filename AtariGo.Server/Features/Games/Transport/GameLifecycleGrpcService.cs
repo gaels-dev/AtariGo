@@ -1,11 +1,11 @@
 using Grpc.Core;
 
-using AtariGo.Server.Services;
+using AtariGo.Server.Infrastructure.Grpc;
 using AtariGo.Contracts;
 using AtariGo.Contracts.Diagnostics;
 using AtariGo.Server.Features.Games.Application;
 using AtariGo.Server.Features.Sessions.Application;
-using AtariGo.Server.Configuration;
+using AtariGo.Server.Infrastructure.Configuration;
 using AtariGo.Server.Features.Rooms.Application;
 using AtariGo.Server.Features.Rooms.Transport;
 

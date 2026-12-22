@@ -2,13 +2,13 @@ using Microsoft.EntityFrameworkCore;
 
 using Grpc.Core;
 
-using AtariGo.Server.Concurrency;
+using AtariGo.Server.Infrastructure.Grpc;
+using AtariGo.Server.Infrastructure.Concurrency;
 using AtariGo.Contracts;
 using AtariGo.Contracts.Diagnostics;
 using AtariGo.Server.Features.Sessions.Application;
 using AtariGo.Server.Features.Social.Application;
-using AtariGo.Server.Configuration;
-using AtariGo.Server.Services;
+using AtariGo.Server.Infrastructure.Configuration;
 
 namespace AtariGo.Server.Features.Sessions.Transport;
 

@@ -5,7 +5,7 @@ using AtariGo.Contracts.Validation;
 using AtariGo.Server.Features.Games.Application;
 using AtariGo.Server.Features.Games.Application.Sessions;
 using AtariGo.Server.Features.Matchmaking.Application;
-using AtariGo.Server.Security;
+using AtariGo.Server.Infrastructure.Security;
 using AtariGo.Server.Tests.RoomInvitations;
 
 namespace AtariGo.Server.Tests.Matchmaking;

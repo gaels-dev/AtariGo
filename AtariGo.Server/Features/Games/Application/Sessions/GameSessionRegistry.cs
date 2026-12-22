@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 
-using AtariGo.Server.Concurrency;
+using AtariGo.Server.Infrastructure.Concurrency;
 
 namespace AtariGo.Server.Features.Games.Application.Sessions;
 

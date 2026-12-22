@@ -12,7 +12,7 @@ using AtariGo.Server.Tests.Support;
 using AtariGo.Server.Tests.Features.Games.Support;
 using AtariGo.Contracts;
 using AtariGo.Server.Features.Games.Application;
-using AtariGo.Server.Configuration;
+using AtariGo.Server.Infrastructure.Configuration;
 using AtariGo.Server.Data;
 using AtariGo.Server.Data.Entities;
 using AtariGo.Server.Features.Matchmaking.Application;

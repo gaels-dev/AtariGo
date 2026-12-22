@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 
-using AtariGo.Client.Services.Diagnostics;
+using AtariGo.Client.Shared.Services.Diagnostics;
 using AtariGo.Contracts;
 
 namespace AtariGo.Client.Tests.Features.Games.Services;

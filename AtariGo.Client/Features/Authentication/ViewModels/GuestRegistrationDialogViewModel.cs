@@ -1,13 +1,13 @@
 using System.Diagnostics;
 using System.Windows.Input;
 
-using AtariGo.Client.Commands;
+using AtariGo.Client.Shared.ViewModels;
+using AtariGo.Client.Shared.Commands;
 using AtariGo.Client.Features.Authentication.Services;
 using AtariGo.Client.Features.Matchmaking.Services;
-using AtariGo.Client.Models;
-using AtariGo.Client.Services.Navigation;
-using AtariGo.Client.Services.Transport;
-using AtariGo.Client.ViewModels;
+using AtariGo.Client.Shared.Models;
+using AtariGo.Client.Shared.Services.Navigation;
+using AtariGo.Client.Shared.Services.Transport;
 using AtariGo.Contracts.Validation;
 
 namespace AtariGo.Client.Features.Authentication.ViewModels;

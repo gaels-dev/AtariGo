@@ -2,10 +2,10 @@ using Microsoft.EntityFrameworkCore;
 
 using Grpc.Core;
 
-using AtariGo.Server.Services;
+using AtariGo.Server.Infrastructure.Grpc;
 using AtariGo.Contracts;
 using AtariGo.Server.Features.Social.Application.Friends;
-using AtariGo.Server.Configuration;
+using AtariGo.Server.Infrastructure.Configuration;
 
 namespace AtariGo.Server.Features.Social.Transport;
 

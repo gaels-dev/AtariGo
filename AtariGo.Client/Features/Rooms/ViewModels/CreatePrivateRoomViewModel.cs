@@ -1,12 +1,12 @@
 using System.Windows.Input;
 
-using AtariGo.Client.Commands;
+using AtariGo.Client.Shared.ViewModels;
+using AtariGo.Client.Shared.Commands;
 using AtariGo.Client.Features.Rooms.Models;
 using AtariGo.Client.Features.Rooms.Services;
-using AtariGo.Client.Models;
-using AtariGo.Client.Services;
-using AtariGo.Client.Services.Navigation;
-using AtariGo.Client.ViewModels;
+using AtariGo.Client.Shared.Models;
+using AtariGo.Client.Shared.Services;
+using AtariGo.Client.Shared.Services.Navigation;
 using AtariGo.Contracts;
 using AtariGo.Contracts.Validation;
 

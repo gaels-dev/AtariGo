@@ -6,7 +6,7 @@ using Grpc.Core;
 using AtariGo.Contracts;
 using AtariGo.Server.Features.Sessions.Application;
 using AtariGo.Server.Features.Social.Application;
-using AtariGo.Server.Configuration;
+using AtariGo.Server.Infrastructure.Configuration;
 using AtariGo.Server.Features.Sessions.Transport;
 
 namespace AtariGo.Server.Tests.Features.Sessions.Transport;

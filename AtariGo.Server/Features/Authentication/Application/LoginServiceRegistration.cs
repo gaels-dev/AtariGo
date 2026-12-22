@@ -1,8 +1,8 @@
 using Microsoft.Extensions.Options;
 
-using AtariGo.Server.Application.Email;
+using AtariGo.Server.Infrastructure.Email;
 using AtariGo.Server.Features.Authentication.Application.PasswordRecovery;
-using AtariGo.Server.Security;
+using AtariGo.Server.Infrastructure.Security;
 
 namespace AtariGo.Server.Features.Authentication.Application;
 

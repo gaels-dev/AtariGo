@@ -2,10 +2,10 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Windows.Input;
 
-using AtariGo.Client.ViewModels.Dialogs;
+using AtariGo.Client.Shared.ViewModels.Dialogs;
 using AtariGo.Client.Features.Moderation.Models;
-using AtariGo.Client.Commands;
-using AtariGo.Client.Models;
+using AtariGo.Client.Shared.Commands;
+using AtariGo.Client.Shared.Models;
 using AtariGo.Client.Properties;
 using AtariGo.Client.Features.Moderation.Services;
 using AtariGo.Contracts.Validation;

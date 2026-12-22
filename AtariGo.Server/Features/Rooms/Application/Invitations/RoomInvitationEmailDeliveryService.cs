@@ -1,4 +1,4 @@
-using AtariGo.Server.Application.Email;
+using AtariGo.Server.Infrastructure.Email;
 
 namespace AtariGo.Server.Features.Rooms.Application.Invitations;
 

@@ -1,12 +1,12 @@
 using System.Globalization;
 using System.Windows.Input;
 
-using AtariGo.Client.Commands;
+using AtariGo.Client.Shared.ViewModels;
+using AtariGo.Client.Shared.Commands;
 using AtariGo.Client.Features.Authentication.Models;
 using AtariGo.Client.Features.Authentication.Services;
-using AtariGo.Client.Services;
-using AtariGo.Client.Services.Transport;
-using AtariGo.Client.ViewModels;
+using AtariGo.Client.Shared.Services;
+using AtariGo.Client.Shared.Services.Transport;
 using AtariGo.Contracts.Validation;
 
 namespace AtariGo.Client.Features.Authentication.ViewModels;

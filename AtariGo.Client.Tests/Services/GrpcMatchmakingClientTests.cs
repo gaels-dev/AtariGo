@@ -3,7 +3,7 @@ using System.Net.Http;
 using Grpc.Net.Client;
 
 using AtariGo.Client.Features.Matchmaking.Services;
-using AtariGo.Client.Models;
+using AtariGo.Client.Shared.Models;
 using AtariGo.Contracts;
 
 namespace AtariGo.Client.Tests.Services;

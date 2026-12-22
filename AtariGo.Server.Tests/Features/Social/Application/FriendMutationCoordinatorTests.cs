@@ -1,4 +1,4 @@
-using AtariGo.Server.Concurrency;
+using AtariGo.Server.Infrastructure.Concurrency;
 using AtariGo.Server.Features.Social.Application;
 
 namespace AtariGo.Server.Tests.Features.Social.Application;

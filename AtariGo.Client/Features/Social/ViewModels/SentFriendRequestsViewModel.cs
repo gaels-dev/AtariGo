@@ -2,12 +2,12 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Windows.Input;
 
-using AtariGo.Client.ViewModels;
-using AtariGo.Client.Commands;
+using AtariGo.Client.Shared.ViewModels;
+using AtariGo.Client.Shared.Commands;
 using AtariGo.Client.Properties;
-using AtariGo.Client.Services;
+using AtariGo.Client.Shared.Services;
 using AtariGo.Client.Features.Social.Services;
-using AtariGo.Client.Services.Transport;
+using AtariGo.Client.Shared.Services.Transport;
 using AtariGo.Contracts;
 
 namespace AtariGo.Client.Features.Social.ViewModels;

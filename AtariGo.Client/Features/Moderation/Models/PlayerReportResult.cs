@@ -1,4 +1,4 @@
-using AtariGo.Client.Models;
+using AtariGo.Client.Shared.Models;
 
 namespace AtariGo.Client.Features.Moderation.Models;
 

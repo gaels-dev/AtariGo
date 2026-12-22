@@ -1,4 +1,4 @@
-using AtariGo.Server.Concurrency;
+using AtariGo.Server.Infrastructure.Concurrency;
 using AtariGo.Server.Features.Games.Application;
 
 namespace AtariGo.Server.Tests.Features.Games.Application;

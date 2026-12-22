@@ -2,9 +2,9 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Threading;
 
-using AtariGo.Client.Services.Audio;
-using AtariGo.Client.Services.Diagnostics;
-using AtariGo.Client.Services.Transport;
+using AtariGo.Client.Shared.Services.Audio;
+using AtariGo.Client.Shared.Services.Diagnostics;
+using AtariGo.Client.Shared.Services.Transport;
 
 namespace AtariGo.Client
 {

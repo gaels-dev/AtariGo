@@ -10,7 +10,7 @@ using Grpc.Net.Client;
 using AtariGo.Server.Tests.Support;
 using AtariGo.Contracts;
 using AtariGo.Contracts.Validation;
-using AtariGo.Server.Configuration;
+using AtariGo.Server.Infrastructure.Configuration;
 using AtariGo.Server.Data;
 
 namespace AtariGo.Server.Tests.Features.Games.Application.Persistence;

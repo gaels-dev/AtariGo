@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Options;
 
-using AtariGo.Server.Concurrency;
+using AtariGo.Server.Infrastructure.Concurrency;
 using AtariGo.Server.Features.Authentication.Application;
 using AtariGo.Server.Tests.RoomInvitations;
 

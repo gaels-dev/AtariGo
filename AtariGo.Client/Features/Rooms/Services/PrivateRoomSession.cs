@@ -2,9 +2,9 @@ using System.Diagnostics;
 using System.IO;
 
 using AtariGo.Client.Features.Rooms.Models;
-using AtariGo.Client.Models;
-using AtariGo.Client.Services;
-using AtariGo.Client.Services.Transport;
+using AtariGo.Client.Shared.Models;
+using AtariGo.Client.Shared.Services;
+using AtariGo.Client.Shared.Services.Transport;
 using AtariGo.Contracts;
 using AtariGo.Contracts.Validation;
 

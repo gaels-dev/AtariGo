@@ -1,8 +1,8 @@
 using Grpc.Core;
 
 using AtariGo.Contracts;
-using AtariGo.Server.Configuration;
-using AtariGo.Server.Diagnostics;
+using AtariGo.Server.Infrastructure.Configuration;
+using AtariGo.Server.Infrastructure.Diagnostics;
 using AtariGo.Server.Features.Authentication.Application;
 
 namespace AtariGo.Server.Features.Authentication.Transport;

@@ -1,7 +1,7 @@
 using System.Collections.ObjectModel;
 
 using AtariGo.Client.Features.Social.ViewModels;
-using AtariGo.Client.Models;
+using AtariGo.Client.Shared.Models;
 
 namespace AtariGo.Client.Features.Rooms.Models;
 

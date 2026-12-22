@@ -1,13 +1,13 @@
 using Grpc.Core;
 
-using AtariGo.Server.Services;
+using AtariGo.Server.Infrastructure.Grpc;
 
 using ApplicationProfileStatus =
     AtariGo.Server.Features.Profiles.Application.ProfileUpdateStatus;
 using AtariGo.Contracts;
 using AtariGo.Server.Features.Profiles.Application;
 using AtariGo.Server.Features.Sessions.Application;
-using AtariGo.Server.Configuration;
+using AtariGo.Server.Infrastructure.Configuration;
 
 namespace AtariGo.Server.Features.Profiles.Transport;
 

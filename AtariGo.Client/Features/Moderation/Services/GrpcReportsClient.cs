@@ -2,11 +2,11 @@ using System.Diagnostics;
 
 using Grpc.Core;
 
-using AtariGo.Client.Services;
+using AtariGo.Client.Shared.Services;
 using AtariGo.Client.Features.Moderation.Models;
-using AtariGo.Client.Models;
-using AtariGo.Client.Services.Diagnostics;
-using AtariGo.Client.Services.Transport;
+using AtariGo.Client.Shared.Models;
+using AtariGo.Client.Shared.Services.Diagnostics;
+using AtariGo.Client.Shared.Services.Transport;
 using AtariGo.Contracts;
 
 namespace AtariGo.Client.Features.Moderation.Services;

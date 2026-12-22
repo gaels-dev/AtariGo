@@ -1,4 +1,4 @@
-using AtariGo.Server.Application.Email;
+using AtariGo.Server.Infrastructure.Email;
 using AtariGo.Server.Data.Entities;
 
 namespace AtariGo.Server.Features.Authentication.Application;

@@ -2,13 +2,13 @@ using Microsoft.EntityFrameworkCore;
 
 using Grpc.Core;
 
-using AtariGo.Server.Services;
+using AtariGo.Server.Infrastructure.Grpc;
 using AtariGo.Contracts;
 using AtariGo.Contracts.Validation;
 using AtariGo.Server.Features.Moderation.Application.Reports;
 using AtariGo.Server.Features.Sessions.Application;
-using AtariGo.Server.Configuration;
-using AtariGo.Server.Diagnostics;
+using AtariGo.Server.Infrastructure.Configuration;
+using AtariGo.Server.Infrastructure.Diagnostics;
 
 namespace AtariGo.Server.Features.Moderation.Transport;
 

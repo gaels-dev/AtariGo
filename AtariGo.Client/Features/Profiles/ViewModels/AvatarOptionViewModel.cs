@@ -1,6 +1,6 @@
 using System.Globalization;
 
-using AtariGo.Client.ViewModels;
+using AtariGo.Client.Shared.ViewModels;
 using AtariGo.Client.Properties;
 
 namespace AtariGo.Client.Features.Profiles.ViewModels;

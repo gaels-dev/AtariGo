@@ -1,11 +1,12 @@
 using System.Reflection;
 
+using AtariGo.Client.Tests.Shared.Commands;
+using AtariGo.Client.Tests.Shared.Services.Navigation;
 using AtariGo.Client.Tests.Features.Games.Services;
 using AtariGo.Client.Features.Games.ViewModels;
 using AtariGo.Client.Features.Games.Models;
-using AtariGo.Client.Models;
-using AtariGo.Client.Services.Navigation;
-using AtariGo.Client.Tests.Services;
+using AtariGo.Client.Shared.Models;
+using AtariGo.Client.Shared.Services.Navigation;
 
 namespace AtariGo.Client.Tests.Features.Games.ViewModels;
 

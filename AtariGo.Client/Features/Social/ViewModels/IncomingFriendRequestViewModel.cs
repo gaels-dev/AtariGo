@@ -1,7 +1,7 @@
 using System.Windows.Input;
 
-using AtariGo.Client.ViewModels;
-using AtariGo.Client.Commands;
+using AtariGo.Client.Shared.ViewModels;
+using AtariGo.Client.Shared.Commands;
 using AtariGo.Contracts;
 
 namespace AtariGo.Client.Features.Social.ViewModels;

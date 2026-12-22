@@ -1,7 +1,7 @@
 using System.Text.RegularExpressions;
 
 using AtariGo.Contracts.Validation;
-using AtariGo.Server.Application.Email;
+using AtariGo.Server.Infrastructure.Email;
 
 namespace AtariGo.Server.Tests.Features.Authentication.Transport.PasswordRecovery;
 

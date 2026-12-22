@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 
 using AtariGo.Server.Features.Games.Application.Sessions;
-using AtariGo.Server.Concurrency;
+using AtariGo.Server.Infrastructure.Concurrency;
 using AtariGo.Server.Data;
 
 namespace AtariGo.Server.Features.Games.Application;

@@ -1,6 +1,6 @@
 using AtariGo.Client.Features.Authentication.ViewModels;
 using AtariGo.Client.Features.Matchmaking.Services;
-using AtariGo.Client.Services.Navigation;
+using AtariGo.Client.Shared.Services.Navigation;
 
 namespace AtariGo.Client.Features.Authentication.Services;
 

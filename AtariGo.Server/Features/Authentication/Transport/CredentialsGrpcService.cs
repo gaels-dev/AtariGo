@@ -1,10 +1,10 @@
 using Grpc.Core;
 
+using AtariGo.Server.Infrastructure.Grpc;
 using AtariGo.Contracts;
 using AtariGo.Server.Features.Sessions.Application;
-using AtariGo.Server.Configuration;
+using AtariGo.Server.Infrastructure.Configuration;
 using AtariGo.Server.Features.Authentication.Application.Credentials;
-using AtariGo.Server.Services;
 
 namespace AtariGo.Server.Features.Authentication.Transport;
 

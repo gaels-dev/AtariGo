@@ -1,6 +1,6 @@
 using AtariGo.Server.Features.Games.Application;
 using AtariGo.Server.Features.Sessions.Application;
-using AtariGo.Server.Diagnostics;
+using AtariGo.Server.Infrastructure.Diagnostics;
 
 namespace AtariGo.Server.Features.Rooms.Application;
 

@@ -1,9 +1,10 @@
 using System.Reflection;
 
+using AtariGo.Client.Tests.Shared.Commands;
+using AtariGo.Client.Tests.Shared.Services.Navigation;
 using AtariGo.Client.Features.Authentication.ViewModels;
-using AtariGo.Client.Services.Navigation;
+using AtariGo.Client.Shared.Services.Navigation;
 using AtariGo.Client.Tests.Features.Authentication.Services;
-using AtariGo.Client.Tests.Services;
 
 namespace AtariGo.Client.Tests.Features.Authentication.ViewModels;
 
