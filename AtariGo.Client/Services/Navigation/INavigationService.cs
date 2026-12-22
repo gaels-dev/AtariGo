@@ -1,3 +1,4 @@
+using AtariGo.Client.Features.Games.Models;
 using AtariGo.Client.Features.Rooms.Models;
 using AtariGo.Client.Models;
 using AtariGo.Client.ViewModels;

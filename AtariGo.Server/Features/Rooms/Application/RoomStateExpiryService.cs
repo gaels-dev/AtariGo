@@ -1,4 +1,4 @@
-using AtariGo.Server.Application.Games;
+using AtariGo.Server.Features.Games.Application;
 using AtariGo.Server.Features.Sessions.Application;
 using AtariGo.Server.Diagnostics;
 

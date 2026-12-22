@@ -6,7 +6,7 @@ using Microsoft.Extensions.Options;
 using Grpc.Core;
 
 using AtariGo.Contracts;
-using AtariGo.Server.Application.Games.Sessions;
+using AtariGo.Server.Features.Games.Application.Sessions;
 using AtariGo.Server.Features.Sessions.Application;
 using AtariGo.Server.Data;
 using AtariGo.Server.Data.Entities;

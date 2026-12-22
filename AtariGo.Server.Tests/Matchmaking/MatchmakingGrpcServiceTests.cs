@@ -10,8 +10,8 @@ using Grpc.Core;
 using Grpc.Net.Client;
 
 using AtariGo.Contracts;
-using AtariGo.Server.Application.Games;
-using AtariGo.Server.Application.Games.Sessions;
+using AtariGo.Server.Features.Games.Application;
+using AtariGo.Server.Features.Games.Application.Sessions;
 using AtariGo.Server.Application.Reports;
 using AtariGo.Server.Features.Sessions.Application;
 using AtariGo.Server.Configuration;

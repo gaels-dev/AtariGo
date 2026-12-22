@@ -5,13 +5,13 @@ using Microsoft.Extensions.Logging;
 using Grpc.Core;
 using StoredSession = AtariGo.Server.Data.Entities.Session;
 
+using AtariGo.Server.Tests.Support;
 using AtariGo.Contracts;
-using AtariGo.Server.Application.Games.Sessions;
+using AtariGo.Server.Features.Games.Application.Sessions;
 using AtariGo.Server.Features.Sessions.Application;
 using AtariGo.Server.Data;
 using AtariGo.Server.Security;
 using AtariGo.Server.Tests.Features.Authentication.Transport.PasswordRecovery;
-using AtariGo.Server.Tests.Games;
 
 namespace AtariGo.Server.Tests.Features.Authentication.Transport;
 

@@ -11,10 +11,11 @@ using Microsoft.Extensions.Logging;
 using Grpc.Core;
 using Grpc.Net.Client;
 
+using AtariGo.Server.Tests.Support;
 using AtariGo.Contracts;
 using AtariGo.Server.Application.Email;
-using AtariGo.Server.Application.Games;
-using AtariGo.Server.Application.Games.Sessions;
+using AtariGo.Server.Features.Games.Application;
+using AtariGo.Server.Features.Games.Application.Sessions;
 using AtariGo.Server.Features.Sessions.Application;
 using AtariGo.Server.Configuration;
 using AtariGo.Server.Data;
@@ -25,7 +26,6 @@ using AtariGo.Server.Features.Authentication.Application.PasswordRecovery;
 using AtariGo.Server.Features.Authentication.Transport;
 using AtariGo.Server.Security;
 using AtariGo.Server.Tests.Features.Authentication.Transport.PasswordRecovery;
-using AtariGo.Server.Tests.Games;
 
 namespace AtariGo.Server.Tests.Features.Authentication.Transport.Credentials;
 

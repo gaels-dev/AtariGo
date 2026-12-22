@@ -12,9 +12,9 @@ using AtariGo.Client.Features.Rooms.ViewModels;
 using AtariGo.Client.Properties;
 using AtariGo.Client.Services;
 using AtariGo.Client.Services.Diagnostics;
-using AtariGo.Client.Services.Leaderboard;
+using AtariGo.Client.Features.Leaderboard.Services;
 using AtariGo.Client.Services.Navigation;
-using AtariGo.Client.Services.Profiles;
+using AtariGo.Client.Features.Profiles.Services;
 using AtariGo.Client.Services.Transport;
 using AtariGo.Contracts;
 

@@ -9,6 +9,10 @@
         xmlns:authenticationViews="clr-namespace:AtariGo.Client.Features.Authentication.Views"
         xmlns:socialVm="clr-namespace:AtariGo.Client.Features.Social.ViewModels"
         xmlns:socialViews="clr-namespace:AtariGo.Client.Features.Social.Views"
+        xmlns:gameVm="clr-namespace:AtariGo.Client.Features.Games.ViewModels"
+        xmlns:gameViews="clr-namespace:AtariGo.Client.Features.Games.Views"
+        xmlns:profilesVm="clr-namespace:AtariGo.Client.Features.Profiles.ViewModels"
+        xmlns:profilesViews="clr-namespace:AtariGo.Client.Features.Profiles.Views"
         xmlns:roomVm="clr-namespace:AtariGo.Client.Features.Rooms.ViewModels"
         xmlns:roomViews="clr-namespace:AtariGo.Client.Features.Rooms.Views"
         xmlns:vm="clr-namespace:AtariGo.Client.ViewModels"
@@ -36,12 +40,12 @@
             <matchmakingViews:SearchingOpponentView/>
         </DataTemplate>
 
-        <DataTemplate DataType="{x:Type vm:GameBoardViewModel}">
-            <views:GameBoardView/>
+        <DataTemplate DataType="{x:Type gameVm:GameBoardViewModel}">
+            <gameViews:GameBoardView/>
         </DataTemplate>
 
-        <DataTemplate DataType="{x:Type vm:ProfileCustomizationViewModel}">
-            <views:ProfileCustomizationView/>
+        <DataTemplate DataType="{x:Type profilesVm:ProfileCustomizationViewModel}">
+            <profilesViews:ProfileCustomizationView/>
         </DataTemplate>
 
         <DataTemplate DataType="{x:Type roomVm:CreatePrivateRoomViewModel}">
@@ -65,8 +69,8 @@
         </DataTemplate>
 
 
-        <DataTemplate DataType="{x:Type vm:GameHistoryViewModel}">
-            <views:GameHistoryView/>
+        <DataTemplate DataType="{x:Type gameVm:GameHistoryViewModel}">
+            <gameViews:GameHistoryView/>
         </DataTemplate>
 
         <DataTemplate DataType="{x:Type dialogVm:ConfirmActionDialogViewModel}">
@@ -85,8 +89,8 @@
             <authenticationViews:ChangePasswordDialogView/>
         </DataTemplate>
 
-        <DataTemplate DataType="{x:Type dialogVm:GameOverDialogViewModel}">
-            <dialogViews:GameOverDialogView/>
+        <DataTemplate DataType="{x:Type gameVm:GameOverDialogViewModel}">
+            <gameViews:GameOverDialogView/>
         </DataTemplate>
     </Window.Resources>
 

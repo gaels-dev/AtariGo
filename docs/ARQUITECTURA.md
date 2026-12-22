@@ -16,12 +16,42 @@ permiso para trabajo ya solicitado ni detenerse por decisiones rutinarias.
 ## Estructura actual
 
 La migración por funcionalidades está aplicada en `Matchmaking`, `Rooms`, `Authentication`,
-`Sessions` y `Social`. Estas áreas
+`Sessions`, `Social`, `Games`, `Profiles` y `Leaderboard`. Estas áreas
 reúnen aplicación y transporte en el servidor, y presentación y servicios en el cliente. Las demás
 áreas conservan su ubicación actual; los esquemas por capas de este documento siguen
 describiendo esas áreas pendientes de migración.
 
 ```text
+AtariGo.Server/Features/Profiles/
+  Application/  Consulta y actualización de nombre, avatar y datos del perfil
+  Transport/    Endpoint gRPC de perfil y conversión de resultados
+
+AtariGo.Client/Features/Profiles/
+  Services/     Cliente gRPC de perfil e interfaz
+  ViewModels/   Edición del perfil y opciones de avatar
+  Views/        Pantalla de personalización
+
+AtariGo.Server/Features/Leaderboard/
+  Application/  Clasificación global por victorias y datos de sus entradas
+  Transport/    Endpoint gRPC de clasificación
+
+AtariGo.Client/Features/Leaderboard/
+  Services/     Cliente gRPC de clasificación e interfaz
+
+AtariGo.Server/Features/Games/
+  Application/  Inicio, coordinación y procesamiento de partidas
+    Sessions/   Conexiones, progreso en memoria y eventos de partida
+    Persistence/ Lectura, escritura y reconstrucción de partidas
+    Transitions/ Inicio, reloj, conexión y confirmación de turnos
+    History/    Consulta del historial de partidas
+  Transport/    Endpoints gRPC de inicio, dúplex de partida e historial y sus mapeos
+
+AtariGo.Client/Features/Games/
+  Services/     Sesión de partida, clientes y stream gRPC, relojes, snapshots e historial
+  Models/       Estado de presentación, datos de navegación y recursos visuales del tablero
+  ViewModels/   Tablero, casillas, chat, resultado e historial
+  Views/        Tablero, resultado e historial
+
 AtariGo.Server/Features/Social/
   Application/  Coordinación compartida de operaciones sociales
     Friends/    Búsqueda de jugadores, solicitudes recibidas y enviadas y sus decisiones
@@ -76,11 +106,11 @@ AtariGo.Client/Features/Rooms/
 
 `Transport` convierte contratos gRPC a tipos de `Application`; la cola y el servicio de
 emparejamiento conservan sus responsabilidades. La creación persistente y las confirmaciones
-de partida siguen en `Application/Games`. El acceso a invitados conserva su agrupación
+de partida siguen en `Features/Games/Application`. El acceso a invitados conserva su agrupación
 actual porque comparte el cliente y el endpoint de emparejamiento. La pantalla de registro
 de invitados permanece en acceso y consume `IGuestIdentityClient` de esta funcionalidad.
-`PublicMatchNavigationContext`, utilizado para abrir el tablero, permanece en los modelos
-de navegación del cliente. No se añaden proyectos ni interfaces por este movimiento.
+`PublicMatchNavigationContext`, utilizado para abrir el tablero, pertenece a los modelos
+de `Features/Games` del cliente. No se añaden proyectos ni interfaces por este movimiento.
 
 Las pruebas de `Matchmaking` y `Rooms` conservan sus carpetas actuales y actualizan sus
 referencias. Las de acceso se agrupan en `Features/Authentication` dentro de ambos proyectos
@@ -92,10 +122,37 @@ servicios, ViewModels y vistas. Sus escenarios y aserciones se conservan.
 En `Rooms`, `RoomsService` conserva el bloqueo que coordina ocupar una plaza e invalidar
 invitaciones. `RoomInvitationsService` conserva la validación de amistad y la coordinación
 de la entrega; el transporte de correo y sus recursos permanecen en sus ubicaciones actuales.
-La persistencia e inicio de partidas siguen en `Application/Games`, que consume las reservas
+La persistencia e inicio de partidas siguen en `Features/Games/Application`, que consume las reservas
 de `Features/Rooms/Application`. `LobbyConfiguration` conserva una única definición en esa
 carpeta y sigue siendo utilizada por `Matchmaking`. No se añaden proyectos ni modelos
 duplicados para eliminar estas dependencias entre funcionalidades.
+
+`Profiles` agrupa la consulta y la edición del perfil con su pantalla de personalización.
+La actualización del nombre conserva la notificación a `Sessions`. Los recursos de avatar y
+`AvatarIdToImageConverter` siguen compartidos porque también los usa el lobby.
+`Leaderboard` conserva su consulta independiente; el lobby utiliza su cliente gRPC sin
+cambiar de ubicación. No se crean pantallas ni modelos adicionales para uniformar carpetas.
+
+Las pruebas directas de perfil están en `Features/Profiles`. Conservan sus escenarios,
+incluida la consulta de clasificación que verifica el avatar actualizado; las pruebas del
+lobby y de la política gRPC mantienen la verificación del cliente de clasificación.
+
+En `Games` se conserva la separación entre coordinación, persistencia, conexiones de
+partida y transiciones. El historial se agrupa en `Application/History` por consultar las
+partidas terminadas; el transporte mantiene su endpoint independiente. `GameLogic` conserva
+las reglas del tablero y su independencia de cliente, servidor y contratos.
+
+El cliente reúne la sesión de juego, sus relojes y snapshots con las pantallas de tablero,
+resultado e historial. `GameBoardVisuals.xaml` permanece en `Models` dentro de la funcionalidad;
+la vista del tablero conserva la referencia relativa `../Models/GameBoardVisuals.xaml`.
+La navegación, el audio, la presencia de cuenta y los reportes conservan sus componentes
+compartidos y actualizan las referencias necesarias.
+
+Las pruebas de partidas se agrupan en `Features/Games`. Las del servidor distinguen
+`Application`, `Transport` y `Support`; las del cliente, `Services` y `ViewModels`.
+`GameLifecycleServiceTests` pertenece ahora al bloque de aplicación de Games.
+`SqlServerTestDatabase` y `GameStreamLogProvider` están en `Server.Tests/Support` porque
+los utilizan varias funcionalidades. Se conservan los escenarios y las comprobaciones.
 
 En `Social`, `FriendService` conserva la búsqueda y las solicitudes y `FriendshipsService`
 conserva la eliminación de amistades. `FriendMutationCoordinator` está en la raíz de
@@ -117,7 +174,7 @@ las conexiones activas y distribuye eventos de presencia y cambios sociales. El 
 `SessionGrpcService` abre el dúplex y coordina sus streams. La funcionalidad es compartida
 por acceso, salas y Social, sin pertenecer a una sola de ellas. La autenticación de cabeceras
 `SessionRequestAuthentication` permanece en `Server/Services`, utilizada por varios endpoints.
-Las sesiones de partida conservan su ubicación en `Application/Games/Sessions`.
+Las sesiones de partida conservan su ubicación en `Features/Games/Application/Sessions`.
 
 Las pruebas directas de sesiones siguen la misma distribución en `Features/Sessions`:
 `Application` y `Transport` en el servidor, y `Services` en el cliente. Conservan sus casos
@@ -142,14 +199,14 @@ navegación y los consumidores de presencia actualizan sus imports; conservan su
 | `AtariGo.Client/Services` | Servicios del cliente agrupados por área y mensajes de fallo compartidos. |
 | `AtariGo.Client/Services/Navigation` | Servicio de navegación del cliente y su interfaz. |
 | `AtariGo.Client/Features/Rooms/Services` | Clientes gRPC de salas e invitaciones, sesión de sala privada e interfaces correspondientes. |
-| `AtariGo.Client/Services/Games` | Sesión de partida, cliente y stream gRPC, sincronización del reloj, validación de snapshots y consulta del historial de partidas. |
+| `AtariGo.Client/Features/Games/Services` | Sesión de partida, cliente y stream gRPC, sincronización del reloj, validación de snapshots y consulta del historial de partidas. |
 | `AtariGo.Client/Features/Matchmaking/Services` | Cliente gRPC e interfaces para la búsqueda pública y la creación y revocación de credenciales de invitado. |
 | `AtariGo.Client/Features/Authentication/Services` | Clientes de inicio de sesión, registro y contraseñas, mensajes de autenticación y fábrica de diálogos de inicio de sesión. |
 | `AtariGo.Client/Features/Social/Services` | Clientes gRPC e interfaces para buscar usuarios, gestionar solicitudes de amistad y eliminar amistades. |
 | `AtariGo.Client/Features/Sessions/Services` | Cliente gRPC de sesión de cuenta, interfaz y callbacks de presencia, conexión y cierre de sesión. |
 | `AtariGo.Client/Services/Transport` | Canal gRPC compartido, configuración de conexión, política de llamadas y clasificación de fallos de comunicación. |
-| `AtariGo.Client/Services/Profiles` | Cliente gRPC e interfaz para consultar y actualizar perfiles de usuario. |
-| `AtariGo.Client/Services/Leaderboard` | Cliente gRPC e interfaz para consultar la clasificación de jugadores. |
+| `AtariGo.Client/Features/Profiles/Services` | Cliente gRPC e interfaz para consultar y actualizar perfiles de usuario. |
+| `AtariGo.Client/Features/Leaderboard/Services` | Cliente gRPC e interfaz para consultar la clasificación de jugadores. |
 | `AtariGo.Client/Services/Reports` | Cliente gRPC e interfaz para enviar reportes de jugadores desde una partida. |
 | `AtariGo.Client/Services/Diagnostics` | Inicializa y escribe la bitácora local. Cada ejecución usa un archivo `client-<fecha-y-hora-UTC>-<id-del-proceso>.log` en `%LOCALAPPDATA%\AtariGo\logs`. |
 | `AtariGo.Client/Services/Audio` | Reproducción de música del menú y de partidas, y efectos de sonido del tablero. |
@@ -158,7 +215,7 @@ navegación y los consumidores de presencia actualizan sus imports; conservan su
 | `AtariGo.Contracts/Validation` | Reglas de entrada compartidas entre cliente y servidor. |
 | `AtariGo.Server/Services` | Endpoints gRPC, autenticación de solicitudes y traducción entre mensajes de transporte y tipos de aplicación. |
 | `AtariGo.Server/Diagnostics` | Escribe `server-<fecha-y-hora-UTC>-<id-del-proceso>.log` en `%LOCALAPPDATA%\AtariGo\logs` de la cuenta del servidor. Contiene el interceptor que registra excepciones gRPC imprevistas. |
-| `AtariGo.Server/Services/Games` | Adaptadores gRPC para iniciar una partida privada y conectar a los jugadores, contexto del stream dúplex y conversión de mensajes de partida. |
+| `AtariGo.Server/Features/Games/Transport` | Adaptadores gRPC para iniciar una partida privada y conectar a los jugadores, contexto del stream dúplex y conversión de mensajes de partida. |
 | `AtariGo.Server/Features/Matchmaking/Transport` | Adaptador gRPC para la búsqueda pública y la creación y revocación de identidades invitadas. |
 | `AtariGo.Server/Features/Rooms/Transport` | Adaptadores gRPC de salas e invitaciones y conversión compartida de salas, participantes y resultados. |
 | `AtariGo.Server/Features/Sessions/Application` | Validación y cierre de sesiones persistidas, registro de conexiones activas y distribución de presencia. |
@@ -166,16 +223,16 @@ navegación y los consumidores de presencia actualizan sus imports; conservan su
 | `AtariGo.Server/Features/Authentication/Transport` | Adaptadores gRPC de acceso, registro, recuperación y cambio de contraseña. |
 | `AtariGo.Server/Features/Social/Transport` | Adaptadores gRPC de búsqueda, solicitudes y eliminación de amistades, con la paginación de solicitudes enviadas. |
 | `AtariGo.Server/Application` | Casos de uso, coordinación y estado del servidor; algunos componentes usan mensajes Protobuf y varios usan EF Core directamente. |
-| `AtariGo.Server/Application/Games/Sessions` | Registro de conexiones y progreso de partidas en memoria, con sus eventos, snapshots y modelos de chat. |
-| `AtariGo.Server/Application/Games/Persistence` | Lectura y escritura de partidas y reconstrucción del tablero a partir de los movimientos guardados. |
-| `AtariGo.Server/Application/Games/Transitions` | Reglas de inicio, reloj, reconexión y confirmación de turnos. |
+| `AtariGo.Server/Features/Games/Application/Sessions` | Registro de conexiones y progreso de partidas en memoria, con sus eventos, snapshots y modelos de chat. |
+| `AtariGo.Server/Features/Games/Application/Persistence` | Lectura y escritura de partidas y reconstrucción del tablero a partir de los movimientos guardados. |
+| `AtariGo.Server/Features/Games/Application/Transitions` | Reglas de inicio, reloj, reconexión y confirmación de turnos. |
 | `AtariGo.Server/Data` | `AtariGoDbContext`, entidades y configuración de EF Core para SQL Server. |
 | `AtariGo.GameLogic` | Estado y reglas del tablero: movimientos, capturas y resultado por meta de capturas. |
 | Proyectos `*.Tests` | Pruebas del cliente, servidor y motor de reglas. No existe un proyecto de pruebas exclusivo de `Contracts`. |
 
 Las referencias entre proyectos de producción son: `Client` → `Contracts`, `Server` →
 `Contracts` y `GameLogic`. `GameLogic` no depende de los otros proyectos. Una jugada sale del
-cliente por gRPC, entra en `Server/Services/Games`, se procesa en `Server/Application/Games` con
+cliente por gRPC, entra en `Server/Features/Games/Transport`, se procesa en `Server/Features/Games/Application` con
 `GameLogic` y, cuando corresponde, se guarda mediante `Server/Data`. El servidor decide si
 acepta el movimiento; la validación del cliente no sustituye esa decisión.
 
@@ -186,13 +243,13 @@ acepta el movimiento; la validación del cliente no sustituye esa decisión.
    todavía construyen clientes gRPC concretos. La composición de autenticación, registro de
    cuentas, recuperación e ingreso como invitado ya está separada; otras pantallas requieren
    su ajuste dentro del alcance que se autorice.
-2. El tamaño del tablero aparece en [GameRules del cliente](../AtariGo.Client/Models/GameRules.cs)
+2. El tamaño del tablero aparece en [GameRules del cliente](../AtariGo.Client/Features/Games/Models/GameRules.cs)
    y en el XAML, además de la definición del motor. La decisión vigente es mantener siempre
    un tablero de 9 × 9. Queda por revisar la repetición en la presentación; no se propone
    admitir otros tamaños. Las opciones de captura de privadas ya utilizan una regla compartida.
 
 El uso directo de `AtariGoDbContext` en servicios de `Application`, como
-[ProfileService](../AtariGo.Server/Application/Profile/ProfileService.cs), es una decisión
+[ProfileService](../AtariGo.Server/Features/Profiles/Application/ProfileService.cs), es una decisión
 válida para la arquitectura por capas actual. No obliga a crear un repositorio por tabla ni
 se considera, por sí solo, un defecto que deba corregirse en esta propuesta.
 
@@ -236,7 +293,7 @@ las solicitudes de manera autoritativa. El acceso directo de `Application` a `Da
 mantiene mientras sirva al caso de uso y no se filtre hacia el adaptador gRPC.
 
 `GameLogic` conserva las reglas del tablero. El reloj, las conexiones y el ciclo de una
-partida en línea permanecen en `Server/Application/Games`; no se mueven solo porque también
+partida en línea permanecen en `Server/Features/Games/Application`; no se mueven solo porque también
 sean reglas. Esta separación debe considerarse al ubicar comportamiento nuevo.
 
 ## Ajustes puntuales y orden sugerido
@@ -337,7 +394,7 @@ del servidor o continuidad tras reinicios.
 
 ## Organización de los adaptadores gRPC del servidor
 
-`Services/Games` agrupa los adaptadores de partida, el contexto del stream y su mapeador.
+`Features/Games/Transport` agrupa los adaptadores de partida, el contexto del stream y su mapeador.
 `Features/Rooms/Transport` agrupa los adaptadores de salas e invitaciones y su mapeador compartido.
 `Features/Matchmaking/Transport` contiene el adaptador de búsqueda pública e identidad invitada.
 `Features/Sessions/Transport` agrupa el adaptador de sesión de cuenta y el par de streams de la
@@ -350,23 +407,21 @@ de paginación de solicitudes enviadas.
 El objetivo es que, al partir de una operación del jugador, sea fácil encontrar el endpoint,
 la clase que toma la decisión y el componente que conserva el estado. La agrupación por
 funcionalidad se aplica dentro de las capas del monolito. `Application` ya sigue ese criterio
-en buena parte y `Services/Games` es la primera agrupación de adaptadores gRPC.
+en buena parte y `Features/Games/Transport` es la primera agrupación de adaptadores gRPC.
 
 ```text
 AtariGo.Server/
   Services/       Entradas gRPC y traducción de mensajes
-    Games/        Inicio y conexión de partida, contexto y mapeo de mensajes
   Features/       Funcionalidades migradas
+    Profiles/     Consulta y edición del perfil
+    Leaderboard/  Clasificación global de jugadores
+    Games/        Partidas, tablero, chat, relojes e historial
     Social/       Búsqueda de jugadores, solicitudes y amistades
     Sessions/     Aplicación y transporte de sesión de cuenta y presencia
     Authentication/ Aplicación y transporte de acceso, registro y contraseñas
     Matchmaking/  Aplicación y transporte del emparejamiento público
     Rooms/        Aplicación y transporte de salas e invitaciones
   Application/    Casos de uso pendientes de migrar y su estado en ejecución
-    Games/        Coordinación, reglas y persistencia de partidas
-      Sessions/   Registro de conexiones, progreso en memoria y entrega de eventos de partida
-      Persistence/ Lectura, escritura y reconstrucción de partidas
-      Transitions/ Reglas que cambian el estado de la partida
   Data/           DbContext, entidades y configuración de SQL Server
   Security/       Protección de tokens y códigos
   Concurrency/    Mecanismos de sincronización compartidos
@@ -379,7 +434,7 @@ tengan nombres distintos. Los endpoints de salas e invitaciones están agrupados
 y sus casos de uso siguen en `Features/Rooms/Application` y
 `Features/Rooms/Application/Invitations`. Los modelos internos se traducen a Protobuf en los adaptadores de transporte.
 Las reglas del tablero pertenecen a `GameLogic` y las decisiones de la partida en línea a
-`Application/Games`.
+`Features/Games/Application`.
 
 ### Dónde empezar en el servidor
 
@@ -399,30 +454,30 @@ los puntos de entrada y los responsables principales de los flujos centrales.
 | Buscar jugadores, responder solicitudes o eliminar una amistad | [FriendDirectoryGrpcService](../AtariGo.Server/Features/Social/Transport/FriendDirectoryGrpcService.cs) o [FriendshipsGrpcService](../AtariGo.Server/Features/Social/Transport/FriendshipsGrpcService.cs) | `FriendService` gestiona búsqueda y solicitudes. `FriendshipsService` elimina relaciones. Ambos actualizan la presencia cuando corresponde. |
 | Consultar resultados, clasificación o enviar un reporte | `GameHistoryGrpcService`, `LeaderboardGrpcService` o `ReportsGrpcService` | `GameHistoryService` consulta resultados, `LeaderboardService` construye la clasificación y `ReportService` procesa reportes. |
 
-Al colocar una ficha, [GameSessionGrpcService](../AtariGo.Server/Services/Games/GameSessionGrpcService.cs)
-recibe la acción. [GameCoordinator](../AtariGo.Server/Application/Games/GameCoordinator.cs)
+Al colocar una ficha, [GameSessionGrpcService](../AtariGo.Server/Features/Games/Transport/GameSessionGrpcService.cs)
+recibe la acción. [GameCoordinator](../AtariGo.Server/Features/Games/Application/GameCoordinator.cs)
 serializa el trabajo por partida y llama a `GameCommandService`, que carga el estado y
 procesa la acción. `GameActionProcessor` usa `GameRulesEngine` para aplicar las reglas del
-tablero, y [GamePersistenceService](../AtariGo.Server/Application/Games/Persistence/GamePersistenceService.cs)
+tablero, y [GamePersistenceService](../AtariGo.Server/Features/Games/Application/Persistence/GamePersistenceService.cs)
 guarda los cambios que correspondan.
-[GameSessionRegistry](../AtariGo.Server/Application/Games/Sessions/GameSessionRegistry.cs)
+[GameSessionRegistry](../AtariGo.Server/Features/Games/Application/Sessions/GameSessionRegistry.cs)
 publica los eventos internos y el adaptador gRPC los traduce y envía. Si el problema está
 en reconstruir el tablero desde los movimientos guardados, el punto de búsqueda es
-[GameReplayService](../AtariGo.Server/Application/Games/Persistence/GameReplayService.cs).
+[GameReplayService](../AtariGo.Server/Features/Games/Application/Persistence/GameReplayService.cs).
 Si el estado es correcto pero se envía mal un campo, se revisa
-[GameSessionMapping](../AtariGo.Server/Services/Games/GameSessionMapping.cs).
+[GameSessionMapping](../AtariGo.Server/Features/Games/Transport/GameSessionMapping.cs).
 
 Las operaciones de sala, la aceptación de invitaciones y el inicio de partida privada
 convierten la sala con [RoomGrpcMapping](../AtariGo.Server/Features/Rooms/Transport/RoomGrpcMapping.cs).
 
 Para revisar qué ocurre al vencer un plazo de partida, consultar
-[GameClock](../AtariGo.Server/Application/Games/Transitions/GameClock.cs) y las reglas
-de conexión y confirmación de turno en `Application/Games/Transitions`.
+[GameClock](../AtariGo.Server/Features/Games/Application/Transitions/GameClock.cs) y las reglas
+de conexión y confirmación de turno en `Features/Games/Application/Transitions`.
 
 ### Orden de los ajustes
 
 1. **Aplicado.** Agrupar `GameSessionGrpcService`, `GameLifecycleGrpcService`,
-   `GameSessionStreamContext` y el mapeador de partidas en `Services/Games`, con sus
+   `GameSessionStreamContext` y el mapeador de partidas en `Features/Games/Transport`, con sus
    namespaces y referencias actualizados. El mapa vincula los endpoints de partida y sala
    con las clases que toman decisiones y conservan el estado.
 2. **Aplicado.** Reunir las conversiones de acciones, resultados, chat y snapshots en
@@ -432,12 +487,12 @@ de conexión y confirmación de turno en `Application/Games/Transitions`.
    `RoomGrpcMapping` convierte las salas y sus participantes a Protobuf y traduce los
    resultados de operaciones de sala a estados gRPC cuando corresponde.
 4. **Aplicado.** Agrupar el registro de conexiones y progreso de partidas en memoria con
-   sus modelos de sesión y entrega en `Application/Games/Sessions`. `GameCoordinator` y
-   `GameLifecycleService` siguen como puntos de entrada de aplicación en `Application/Games`.
+   sus modelos de sesión y entrega en `Features/Games/Application/Sessions`. `GameCoordinator` y
+   `GameLifecycleService` siguen como puntos de entrada de aplicación en `Features/Games/Application`.
 5. **Aplicado.** Agrupar `GamePersistenceService` y `GameReplayService` en
-   `Application/Games/Persistence` para localizar la carga, el guardado y la reconstrucción.
+   `Features/Games/Application/Persistence` para localizar la carga, el guardado y la reconstrucción.
 6. **Aplicado.** Agrupar las reglas de inicio, reloj, conexión y confirmación de turno en
-   `Application/Games/Transitions`. `GameCommandService` aplica las transiciones y
+   `Features/Games/Application/Transitions`. `GameCommandService` aplica las transiciones y
    `GameClockService` supervisa cuándo revisar plazos.
 7. **Aplicado.** `Begin` y `Acknowledge` reciben un `GameTurnConfirmationContext` con la
    versión, la hora y la duración del turno. `Reconnect` restablece la conexión del jugador

@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Reflection;
 
 using AtariGo.Client.Models;
-using AtariGo.Client.Services.Leaderboard;
+using AtariGo.Client.Features.Leaderboard.Services;
 using AtariGo.Client.Services.Navigation;
 using AtariGo.Client.Features.Sessions.Services;
 using AtariGo.Client.Tests.Services;

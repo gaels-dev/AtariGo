@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Windows.Input;
 
+using AtariGo.Client.Features.Games.ViewModels;
 using AtariGo.Client.Commands;
 using AtariGo.Client.Features.Rooms.Models;
 using AtariGo.Client.Features.Rooms.Services;

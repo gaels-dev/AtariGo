@@ -2,7 +2,7 @@ using Grpc.Core;
 
 using AtariGo.Contracts;
 using AtariGo.Contracts.Validation;
-using AtariGo.Server.Application.Games;
+using AtariGo.Server.Features.Games.Application;
 using AtariGo.Server.Application.Reports;
 using AtariGo.Server.Features.Sessions.Application;
 using AtariGo.Server.Configuration;

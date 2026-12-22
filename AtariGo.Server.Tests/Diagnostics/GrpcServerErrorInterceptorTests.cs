@@ -4,10 +4,10 @@ using Microsoft.Extensions.Logging;
 
 using Grpc.Core;
 
+using AtariGo.Server.Tests.Features.Games.Support;
 using AtariGo.Contracts;
 using AtariGo.Contracts.Diagnostics;
 using AtariGo.Server.Diagnostics;
-using AtariGo.Server.Tests.Games;
 
 namespace AtariGo.Server.Tests.Diagnostics;
 

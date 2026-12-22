@@ -1,6 +1,9 @@
 using System.Windows;
 using System.Windows.Threading;
 
+using AtariGo.Client.Features.Profiles.ViewModels;
+using AtariGo.Client.Features.Games.ViewModels;
+using AtariGo.Client.Features.Games.Models;
 using AtariGo.Client.Features.Social.ViewModels;
 using AtariGo.Client.Features.Authentication.Services;
 using AtariGo.Client.Features.Authentication.ViewModels;
@@ -11,9 +14,9 @@ using AtariGo.Client.Features.Rooms.ViewModels;
 using AtariGo.Client.Models;
 using AtariGo.Client.Services.Audio;
 using AtariGo.Client.Features.Social.Services;
-using AtariGo.Client.Services.Games;
-using AtariGo.Client.Services.Leaderboard;
-using AtariGo.Client.Services.Profiles;
+using AtariGo.Client.Features.Games.Services;
+using AtariGo.Client.Features.Leaderboard.Services;
+using AtariGo.Client.Features.Profiles.Services;
 using AtariGo.Client.ViewModels;
 using AtariGo.Client.ViewModels.Dialogs;
 using AtariGo.Client.Views;

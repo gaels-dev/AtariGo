@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-using AtariGo.Server.Application.Games;
+using AtariGo.Server.Features.Games.Application;
 using AtariGo.Server.Data.Entities;
 using AtariGo.Server.Features.Rooms.Application;
 using AtariGo.Server.Tests.RoomInvitations;

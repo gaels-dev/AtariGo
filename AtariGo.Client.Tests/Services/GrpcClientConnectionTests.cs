@@ -1,4 +1,4 @@
-using AtariGo.Client.Services.Leaderboard;
+using AtariGo.Client.Features.Leaderboard.Services;
 using AtariGo.Client.Services.Transport;
 
 namespace AtariGo.Client.Tests.Services

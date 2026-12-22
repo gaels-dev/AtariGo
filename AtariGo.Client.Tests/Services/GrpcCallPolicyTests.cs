@@ -4,7 +4,7 @@ using Grpc.Core.Interceptors;
 using AtariGo.Client.Features.Authentication.Models;
 using AtariGo.Client.Features.Authentication.Services;
 using AtariGo.Client.Models;
-using AtariGo.Client.Services.Leaderboard;
+using AtariGo.Client.Features.Leaderboard.Services;
 using AtariGo.Client.Features.Sessions.Services;
 using AtariGo.Client.Services.Transport;
 using AtariGo.Contracts;

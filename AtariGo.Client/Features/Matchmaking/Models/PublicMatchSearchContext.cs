@@ -1,5 +1,5 @@
 using AtariGo.Client.Models;
-using AtariGo.Client.Services.Games;
+using AtariGo.Client.Features.Games.Services;
 
 namespace AtariGo.Client.Features.Matchmaking.Models;
 

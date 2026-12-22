@@ -1,10 +1,10 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
-using ProfileUpdateStatus = AtariGo.Server.Application.Profile.ProfileUpdateStatus;
+using ProfileUpdateStatus = AtariGo.Server.Features.Profiles.Application.ProfileUpdateStatus;
 
 using AtariGo.Contracts;
-using AtariGo.Server.Application.Profile;
+using AtariGo.Server.Features.Profiles.Application;
 using AtariGo.Server.Data;
 using AtariGo.Server.Data.Entities;
 using AtariGo.Server.Tests.Features.Authentication.Transport.PasswordRecovery;

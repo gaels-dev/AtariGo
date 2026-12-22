@@ -3,12 +3,13 @@ using Microsoft.Extensions.Logging;
 
 using Grpc.Core;
 
+using AtariGo.Server.Tests.Support;
+using AtariGo.Server.Tests.Features.Games.Support;
 using AtariGo.Contracts;
 using AtariGo.Server.Application.Reports;
 using AtariGo.Server.Configuration;
 using AtariGo.Server.Data;
 using AtariGo.Server.Services;
-using AtariGo.Server.Tests.Games;
 using AtariGo.Server.Tests.Rooms;
 
 namespace AtariGo.Server.Tests.Reports;

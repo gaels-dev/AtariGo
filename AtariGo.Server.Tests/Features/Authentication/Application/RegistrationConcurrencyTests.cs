@@ -3,10 +3,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
 
+using AtariGo.Server.Tests.Support;
 using AtariGo.Server.Data;
 using AtariGo.Server.Data.Entities;
 using AtariGo.Server.Features.Authentication.Application;
-using AtariGo.Server.Tests.Games;
 
 namespace AtariGo.Server.Tests.Features.Authentication.Application;
 

@@ -1,4 +1,4 @@
-using AtariGo.Server.Application.Games;
+using AtariGo.Server.Features.Games.Application;
 using AtariGo.Server.Features.Matchmaking.Application;
 using AtariGo.Server.Features.Rooms.Application;
 

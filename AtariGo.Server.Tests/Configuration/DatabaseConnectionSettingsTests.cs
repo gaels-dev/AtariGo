@@ -2,10 +2,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
+using AtariGo.Server.Tests.Support;
 using AtariGo.Contracts;
 using AtariGo.Server.Configuration;
 using AtariGo.Server.Tests.Features.Authentication.Transport.Credentials;
-using AtariGo.Server.Tests.Games;
 
 namespace AtariGo.Server.Tests.Configuration
 {

@@ -2,12 +2,12 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
 
-using AtariGo.Server.Application.Games;
+using AtariGo.Server.Tests.Features.Games.Support;
+using AtariGo.Server.Features.Games.Application;
 using AtariGo.Server.Features.Sessions.Application;
 using AtariGo.Server.Data;
 using AtariGo.Server.Data.Entities;
 using AtariGo.Server.Features.Rooms.Application;
-using AtariGo.Server.Tests.Games;
 using AtariGo.Server.Tests.Reports;
 
 namespace AtariGo.Server.Tests.Rooms;

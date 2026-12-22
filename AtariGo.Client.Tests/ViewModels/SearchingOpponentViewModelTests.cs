@@ -5,12 +5,15 @@ using System.Threading.Channels;
 
 using Grpc.Core;
 
+using AtariGo.Client.Tests.Features.Games.Services;
+using AtariGo.Client.Features.Games.ViewModels;
+using AtariGo.Client.Features.Games.Models;
 using AtariGo.Client.Features.Matchmaking.Models;
 using AtariGo.Client.Features.Matchmaking.Services;
 using AtariGo.Client.Features.Matchmaking.ViewModels;
 using AtariGo.Client.Models;
 using AtariGo.Client.Properties;
-using AtariGo.Client.Services.Games;
+using AtariGo.Client.Features.Games.Services;
 using AtariGo.Client.Services.Navigation;
 using AtariGo.Client.Tests.Services;
 using AtariGo.Client.ViewModels.Dialogs;
