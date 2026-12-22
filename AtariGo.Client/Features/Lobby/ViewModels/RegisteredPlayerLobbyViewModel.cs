@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Windows.Data;
 using System.Windows.Input;
 
+using AtariGo.Client.Features.Lobby.Models;
 using AtariGo.Client.Shared.ViewModels;
 using AtariGo.Client.Features.Social.ViewModels;
 using AtariGo.Client.Shared.Commands;
@@ -19,7 +20,7 @@ using AtariGo.Client.Features.Profiles.Services;
 using AtariGo.Client.Shared.Services.Transport;
 using AtariGo.Contracts;
 
-namespace AtariGo.Client.ViewModels
+namespace AtariGo.Client.Features.Lobby.ViewModels
 {
     public class RegisteredPlayerLobbyViewModel : ViewModelBase, IDisposable
     {

@@ -1,6 +1,6 @@
 using System.Windows.Controls;
 
-namespace AtariGo.Client.Views;
+namespace AtariGo.Client.Features.Lobby.Views;
 
 public partial class GuestLobbyView : UserControl
 {

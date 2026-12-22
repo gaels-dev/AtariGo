@@ -1,6 +1,10 @@
 using System.Windows;
 using System.Windows.Threading;
 
+using AtariGo.Client.Features.Lobby.Models;
+using AtariGo.Client.Features.Lobby.ViewModels;
+using AtariGo.Client.Shell.ViewModels;
+using AtariGo.Client.Shell.Views;
 using AtariGo.Client.Features.Profiles.ViewModels;
 using AtariGo.Client.Features.Games.ViewModels;
 using AtariGo.Client.Features.Games.Models;
@@ -17,9 +21,7 @@ using AtariGo.Client.Features.Social.Services;
 using AtariGo.Client.Features.Games.Services;
 using AtariGo.Client.Features.Leaderboard.Services;
 using AtariGo.Client.Features.Profiles.Services;
-using AtariGo.Client.ViewModels;
 using AtariGo.Client.Shared.ViewModels.Dialogs;
-using AtariGo.Client.Views;
 
 namespace AtariGo.Client.Shared.Services.Navigation
 {

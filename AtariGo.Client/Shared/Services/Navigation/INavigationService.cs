@@ -1,7 +1,8 @@
+using AtariGo.Client.Features.Lobby.Models;
+using AtariGo.Client.Features.Lobby.ViewModels;
 using AtariGo.Client.Features.Games.Models;
 using AtariGo.Client.Features.Rooms.Models;
 using AtariGo.Client.Shared.Models;
-using AtariGo.Client.ViewModels;
 using AtariGo.Client.Shared.ViewModels.Dialogs;
 
 namespace AtariGo.Client.Shared.Services.Navigation

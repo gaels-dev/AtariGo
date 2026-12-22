@@ -2,12 +2,12 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Windows;
 
+using AtariGo.Client.Shell.ViewModels;
 using AtariGo.Client.Features.Games.ViewModels;
 using AtariGo.Client.Shared.Models;
 using AtariGo.Client.Shared.Services.Audio;
-using AtariGo.Client.ViewModels;
 
-namespace AtariGo.Client.Views
+namespace AtariGo.Client.Shell.Views
 {
     public partial class MainWindow : Window
     {

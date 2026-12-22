@@ -19,10 +19,19 @@ La migración por funcionalidades está aplicada en `Matchmaking`, `Rooms`, `Aut
 `Sessions`, `Social`, `Games`, `Profiles`, `Leaderboard` y `Moderation`. Estas áreas
 reúnen aplicación y transporte en el servidor, y presentación y servicios en el cliente.
 Los componentes técnicos compartidos del servidor están en `Infrastructure` y los del cliente
-en `Shared`. La ventana principal y los lobbies generales conservan su ubicación en
-`Client/Views` y `Client/ViewModels`; este bloque solo actualiza sus referencias.
+en `Shared`. La ventana principal y su ViewModel están en `Client/Shell`; los lobbies
+generales de jugadores registrados e invitados están en `Client/Features/Lobby`.
 
 ```text
+AtariGo.Client/Shell/
+  ViewModels/   MainViewModel: pantalla activa, diálogos y ciclo de vida de sesión
+  Views/        MainWindow: ventana contenedora y plantillas de pantallas y diálogos
+
+AtariGo.Client/Features/Lobby/
+  Models/       Contexto de composición del lobby registrado
+  ViewModels/   Acciones y estado de los lobbies registrado e invitado
+  Views/        Pantallas principales de ambos tipos de jugador
+
 AtariGo.Server/Features/Moderation/
   Application/
     Reports/    Validación y guardado de reportes y creación de sanciones progresivas
@@ -130,7 +139,7 @@ Las pruebas de `Matchmaking` y `Rooms` conservan sus carpetas actuales y actuali
 referencias. Las de acceso se agrupan en `Features/Authentication` dentro de ambos proyectos
 de pruebas: el servidor distingue `Application` y `Transport`, y el cliente refleja modelos,
 servicios, ViewModels y vistas. Sus escenarios y aserciones se conservan.
-`MainWindow.xaml` asocia la ViewModel con la vista mediante sus namespaces de
+`Shell/Views/MainWindow.xaml` asocia la ViewModel con la vista mediante sus namespaces de
 `Features/Matchmaking`; la composición y los contratos Protobuf mantienen su comportamiento.
 
 En `Rooms`, `RoomsService` conserva el bloqueo que coordina ocupar una plaza e invalidar
@@ -206,7 +215,7 @@ Las sesiones de partida conservan su ubicación en `Features/Games/Application/S
 
 Las pruebas directas de sesiones siguen la misma distribución en `Features/Sessions`:
 `Application` y `Transport` en el servidor, y `Services` en el cliente. Conservan sus casos
-y aserciones. `MainViewModel` únicamente actualiza su import; el protocolo, la reconexión,
+y aserciones. `MainViewModel` actualiza sus imports y su namespace; el protocolo, la reconexión,
 los callbacks y la interpretación de los eventos conservan su comportamiento.
 
 En `Authentication`, el contenido de correo está en `Application/Email`; el envío SMTP
@@ -220,6 +229,24 @@ consume el cliente de `Matchmaking` sin separar su endpoint ni duplicar sus inte
 `MainWindow.xaml` usa los namespaces de `Features/Rooms` para sus plantillas. El lobby privado
 incluye la vista de invitaciones mediante ese mismo namespace de vistas. Las interfaces de
 navegación y los consumidores de presencia actualizan sus imports; conservan su responsabilidad.
+
+`Shell` es el contenedor de la aplicación después del acceso. `MainWindow` presenta
+la pantalla y el diálogo activos, y `MainViewModel` conserva la coordinación de sesión,
+presencia, navegación y cierre que ya tenía. Ambos mantienen sus nombres y su comportamiento.
+La composición de clientes existente no se modifica durante este movimiento.
+
+`Features/Lobby` contiene el menú principal registrado y el invitado. El lobby registrado
+reúne las acciones de juego, perfil y Social, además de la clasificación. Esos servicios
+permanecen en sus funcionalidades; el lobby consume sus contratos. El lobby invitado
+expone las acciones disponibles para ese tipo de jugador. `RegisteredLobbyContext` está
+en `Models` porque transporta los datos y dependencias existentes de esa composición.
+El lobby privado sigue en Rooms: representa una sala concreta y su preparación de partida.
+
+`Shared/Services/Navigation` conserva la navegación y consume tanto Shell como Lobby.
+Las plantillas XAML de la ventana apuntan a `Features/Lobby`; el cierre, el audio y los
+bindings conservan sus conexiones. Las pruebas directas de `MainViewModel` están en
+`Client.Tests/Shell/ViewModels`, y las del lobby registrado en
+`Client.Tests/Features/Lobby/ViewModels`. Se conservan escenarios y aserciones existentes.
 
 Los componentes compartidos quedan organizados así:
 
@@ -263,8 +290,9 @@ los casos y sus aserciones; no constituye una revisión de cada flujo de prueba.
 
 | Proyecto o carpeta | Responsabilidad actual |
 | --- | --- |
-| `AtariGo.Client/Views` | Ventana principal y vistas de los lobbies generales. Las vistas de cada funcionalidad están en Features. |
-| `AtariGo.Client/ViewModels` | Composición principal, lobbies generales y contexto del lobby registrado. Algunas ViewModels todavía construyen clientes gRPC concretos. |
+| `AtariGo.Client/Shell/Views` | Ventana principal y plantillas que asocian las pantallas y diálogos con sus ViewModels. |
+| `AtariGo.Client/Shell/ViewModels` | Pantalla y diálogo activos, ciclo de vida de sesión y distribución de eventos de presencia. |
+| `AtariGo.Client/Features/Lobby` | Lobbies registrado e invitado, sus acciones de presentación y contexto del lobby registrado. |
 | `AtariGo.Client/Shared/Services` | Audio, navegación, transporte y diagnósticos compartidos. |
 | `AtariGo.Client/Shared/Services/Navigation` | Servicio de navegación del cliente y su interfaz. |
 | `AtariGo.Client/Features/Rooms/Services` | Clientes gRPC de salas e invitaciones, sesión de sala privada e interfaces correspondientes. |
@@ -308,7 +336,7 @@ acepta el movimiento; la validación del cliente no sustituye esa decisión.
 ## Mezclas identificadas
 
 1. Algunas ViewModels fuera del acceso, como
-   [RegisteredPlayerLobbyViewModel](../AtariGo.Client/ViewModels/RegisteredPlayerLobbyViewModel.cs),
+   [RegisteredPlayerLobbyViewModel](../AtariGo.Client/Features/Lobby/ViewModels/RegisteredPlayerLobbyViewModel.cs),
    todavía construyen clientes gRPC concretos. La composición de autenticación, registro de
    cuentas, recuperación e ingreso como invitado ya está separada; otras pantallas requieren
    su ajuste dentro del alcance que se autorice.
@@ -328,7 +356,7 @@ se considera, por sí solo, un defecto que deba corregirse en esta propuesta.
 AtariGo.Client
   Features/<Área>/      Presentación y servicios de cada funcionalidad
   Shared/               Comandos, navegación, transporte y presentación compartidos
-  Views y ViewModels    Ventana principal y lobbies generales
+  Shell/                Ventana principal, pantalla activa y coordinación de sesión
   Assets                Audio y avatares
   Localization          Recursos de idioma
 
@@ -462,8 +490,9 @@ Los siguientes ajustes quedan pendientes:
 La sesión y la presencia ya usan `Session.Connect` mediante un stream gRPC dúplex: el cliente
 envía un evento inicial y el servidor publica el estado y los cambios de presencia. No hay
 heartbeat de aplicación. Los pings `keep-alive` de HTTP/2 pertenecen al transporte, no a la
-lógica de presencia. Esta guía no adelanta refactorizaciones de `MainViewModel`,
-`session.proto`, su mapeo, lobby ni partidas. El estado de salas, emparejamiento y sesiones
+lógica de presencia. La organización de `Shell` y `Features/Lobby` conserva los cuerpos
+de métodos de la ventana principal y los lobbies. No cambia `session.proto`, el mapeo de
+sesión, la reconexión ni las reglas de partidas. El estado de salas, emparejamiento y sesiones
 de juego que hoy reside en memoria tampoco se convierte en persistente por ordenar estas
 capas; su alcance operativo debe evaluarse por separado si se requiere más de una instancia
 del servidor o continuidad tras reinicios.

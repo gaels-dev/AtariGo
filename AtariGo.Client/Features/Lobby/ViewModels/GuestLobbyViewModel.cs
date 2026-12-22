@@ -6,7 +6,7 @@ using AtariGo.Client.Shared.Commands;
 using AtariGo.Client.Properties;
 using AtariGo.Client.Shared.Services.Navigation;
 
-namespace AtariGo.Client.ViewModels;
+namespace AtariGo.Client.Features.Lobby.ViewModels;
 
 public sealed class GuestLobbyViewModel : ViewModelBase
 {

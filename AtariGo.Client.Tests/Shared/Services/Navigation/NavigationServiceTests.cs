@@ -1,6 +1,9 @@
 using System.Windows;
 using System.Windows.Controls;
 
+using AtariGo.Client.Features.Lobby.ViewModels;
+using AtariGo.Client.Shell.ViewModels;
+using AtariGo.Client.Shell.Views;
 using AtariGo.Client.Shared.ViewModels;
 using AtariGo.Client.Features.Social.ViewModels;
 using AtariGo.Client.Features.Authentication.ViewModels;
@@ -8,9 +11,7 @@ using AtariGo.Client.Features.Rooms.ViewModels;
 using AtariGo.Client.Shared.Models;
 using AtariGo.Client.Shared.Services.Navigation;
 using AtariGo.Client.Features.Sessions.Services;
-using AtariGo.Client.ViewModels;
 using AtariGo.Client.Shared.ViewModels.Dialogs;
-using AtariGo.Client.Views;
 using AtariGo.Contracts;
 
 namespace AtariGo.Client.Tests.Shared.Services.Navigation;

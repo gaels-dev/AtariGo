@@ -5,7 +5,7 @@ using AtariGo.Client.Features.Rooms.ViewModels;
 using AtariGo.Client.Features.Social.Services;
 using AtariGo.Client.Features.Profiles.Services;
 
-namespace AtariGo.Client.ViewModels
+namespace AtariGo.Client.Features.Lobby.Models
 {
     public sealed record RegisteredLobbyContext
     {

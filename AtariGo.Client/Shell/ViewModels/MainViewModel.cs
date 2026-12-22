@@ -3,6 +3,8 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Windows;
 
+using AtariGo.Client.Features.Lobby.Models;
+using AtariGo.Client.Features.Lobby.ViewModels;
 using AtariGo.Client.Shared.ViewModels;
 using AtariGo.Client.Features.Games.ViewModels;
 using AtariGo.Client.Features.Games.Models;
@@ -25,7 +27,7 @@ using AtariGo.Client.Shared.Services.Transport;
 using AtariGo.Client.Shared.ViewModels.Dialogs;
 using AtariGo.Contracts;
 
-namespace AtariGo.Client.ViewModels
+namespace AtariGo.Client.Shell.ViewModels
 {
     public class MainViewModel : ViewModelBase, IDisposable
     {

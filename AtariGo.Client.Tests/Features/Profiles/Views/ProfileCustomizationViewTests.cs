@@ -12,7 +12,6 @@ using AtariGo.Client.Features.Profiles.Views;
 using AtariGo.Client.Features.Profiles.ViewModels;
 using AtariGo.Client.Shared.Converters;
 using AtariGo.Client.Shared.Services.Navigation;
-using AtariGo.Client.Views;
 using AtariGo.Contracts;
 
 namespace AtariGo.Client.Tests.Features.Profiles.Views;

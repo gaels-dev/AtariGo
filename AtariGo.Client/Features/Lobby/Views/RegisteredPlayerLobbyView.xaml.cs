@@ -2,9 +2,9 @@ using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 
-using AtariGo.Client.ViewModels;
+using AtariGo.Client.Features.Lobby.ViewModels;
 
-namespace AtariGo.Client.Views
+namespace AtariGo.Client.Features.Lobby.Views
 {
     public partial class RegisteredPlayerLobbyView : UserControl
     {
