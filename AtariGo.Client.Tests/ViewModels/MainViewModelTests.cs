@@ -4,7 +4,7 @@ using System.Reflection;
 using AtariGo.Client.Models;
 using AtariGo.Client.Services.Leaderboard;
 using AtariGo.Client.Services.Navigation;
-using AtariGo.Client.Services.Sessions;
+using AtariGo.Client.Features.Sessions.Services;
 using AtariGo.Client.Tests.Services;
 using AtariGo.Client.ViewModels;
 using AtariGo.Client.ViewModels.Dialogs;

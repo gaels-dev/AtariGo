@@ -13,7 +13,7 @@ using AtariGo.Contracts;
 using AtariGo.Server.Application.Games;
 using AtariGo.Server.Application.Games.Sessions;
 using AtariGo.Server.Application.Reports;
-using AtariGo.Server.Application.Sessions;
+using AtariGo.Server.Features.Sessions.Application;
 using AtariGo.Server.Configuration;
 using AtariGo.Server.Features.Matchmaking.Application;
 using AtariGo.Server.Features.Matchmaking.Transport;

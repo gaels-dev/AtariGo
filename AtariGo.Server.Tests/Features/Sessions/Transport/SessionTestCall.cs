@@ -2,7 +2,7 @@ using Grpc.Core;
 
 using AtariGo.Contracts;
 
-namespace AtariGo.Server.Tests.Sessions;
+namespace AtariGo.Server.Tests.Features.Sessions.Transport;
 
 internal sealed class SessionTestCall : ServerCallContext,
     IAsyncStreamReader<SessionClientEvent>, IServerStreamWriter<SessionServerEvent>

@@ -4,12 +4,12 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Grpc.Core;
 
 using AtariGo.Contracts;
-using AtariGo.Server.Application.Sessions;
+using AtariGo.Server.Features.Sessions.Application;
 using AtariGo.Server.Application.Social;
 using AtariGo.Server.Configuration;
-using AtariGo.Server.Services.Sessions;
+using AtariGo.Server.Features.Sessions.Transport;
 
-namespace AtariGo.Server.Tests.Sessions;
+namespace AtariGo.Server.Tests.Features.Sessions.Transport;
 
 [TestClass]
 [TestCategory("Unit")]

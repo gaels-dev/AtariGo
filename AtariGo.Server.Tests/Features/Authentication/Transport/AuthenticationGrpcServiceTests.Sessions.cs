@@ -7,7 +7,7 @@ using StoredSession = AtariGo.Server.Data.Entities.Session;
 
 using AtariGo.Contracts;
 using AtariGo.Server.Application.Games.Sessions;
-using AtariGo.Server.Application.Sessions;
+using AtariGo.Server.Features.Sessions.Application;
 using AtariGo.Server.Data;
 using AtariGo.Server.Security;
 using AtariGo.Server.Tests.Features.Authentication.Transport.PasswordRecovery;

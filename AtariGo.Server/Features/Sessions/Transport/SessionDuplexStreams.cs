@@ -2,7 +2,7 @@ using Grpc.Core;
 
 using AtariGo.Contracts;
 
-namespace AtariGo.Server.Services.Sessions;
+namespace AtariGo.Server.Features.Sessions.Transport;
 
 internal sealed record SessionDuplexStreams(
     IAsyncStreamReader<SessionClientEvent> RequestStream,

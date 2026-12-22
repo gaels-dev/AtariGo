@@ -15,12 +15,20 @@ permiso para trabajo ya solicitado ni detenerse por decisiones rutinarias.
 
 ## Estructura actual
 
-La migración por funcionalidades está aplicada en `Matchmaking`, `Rooms` y `Authentication`. Estas áreas
+La migración por funcionalidades está aplicada en `Matchmaking`, `Rooms`, `Authentication`
+y `Sessions`. Estas áreas
 reúnen aplicación y transporte en el servidor, y presentación y servicios en el cliente. Las demás
 áreas conservan su ubicación actual; los esquemas por capas de este documento siguen
 describiendo esas áreas pendientes de migración.
 
 ```text
+AtariGo.Server/Features/Sessions/
+  Application/  Validación y cierre de sesión, conexiones activas y distribución de presencia
+  Transport/    Endpoint de conexión dúplex y cierre de sesión
+
+AtariGo.Client/Features/Sessions/
+  Services/     Cliente gRPC de sesión e interfaz y callbacks de presencia
+
 AtariGo.Server/Features/Authentication/
   Application/  Acceso, verificación de correo y registro de cuentas
     Credentials/ Cambio de contraseña
@@ -78,8 +86,21 @@ de `Features/Rooms/Application`. `LobbyConfiguration` conserva una única defini
 carpeta y sigue siendo utilizada por `Matchmaking`. No se añaden proyectos ni modelos
 duplicados para eliminar estas dependencias entre funcionalidades.
 
-En `Authentication`, la sesión y la presencia conservan su ubicación en `Application/Sessions`
-y `Services/Sessions` del servidor y `Services/Sessions` del cliente. El correo, sus recursos,
+La sesión y la presencia están agrupadas en `Features/Sessions/Application` y
+`Features/Sessions/Transport` del servidor y `Features/Sessions/Services` del cliente.
+`SessionService` valida y cierra sesiones persistidas; `SessionConnectionRegistry` mantiene
+las conexiones activas y distribuye eventos de presencia y cambios sociales. El endpoint
+`SessionGrpcService` abre el dúplex y coordina sus streams. La funcionalidad es compartida
+por acceso, salas y Social, sin pertenecer a una sola de ellas. La autenticación de cabeceras
+`SessionRequestAuthentication` permanece en `Server/Services`, utilizada por varios endpoints.
+Las sesiones de partida conservan su ubicación en `Application/Games/Sessions`.
+
+Las pruebas directas de sesiones siguen la misma distribución en `Features/Sessions`:
+`Application` y `Transport` en el servidor, y `Services` en el cliente. Conservan sus casos
+y aserciones. `MainViewModel` únicamente actualiza su import; el protocolo, la reconexión,
+los callbacks y la interpretación de los eventos conservan su comportamiento.
+
+En `Authentication`, el correo, sus recursos,
 la protección criptográfica compartida y las reglas de `Contracts/Validation` también conservan
 sus ubicaciones. `App.xaml` inicia `Features/Authentication/Views/LoginView.xaml`;
 `LoginView` conserva la composición de sus clientes y `MainWindow.xaml` referencia el diálogo
@@ -101,7 +122,7 @@ navegación y los consumidores de presencia actualizan sus imports; conservan su
 | `AtariGo.Client/Features/Matchmaking/Services` | Cliente gRPC e interfaces para la búsqueda pública y la creación y revocación de credenciales de invitado. |
 | `AtariGo.Client/Features/Authentication/Services` | Clientes de inicio de sesión, registro y contraseñas, mensajes de autenticación y fábrica de diálogos de inicio de sesión. |
 | `AtariGo.Client/Services/Friends` | Clientes gRPC e interfaces para buscar usuarios, gestionar solicitudes de amistad y eliminar amistades. |
-| `AtariGo.Client/Services/Sessions` | Cliente gRPC de sesión de cuenta, interfaz y callbacks de presencia, conexión y cierre de sesión. |
+| `AtariGo.Client/Features/Sessions/Services` | Cliente gRPC de sesión de cuenta, interfaz y callbacks de presencia, conexión y cierre de sesión. |
 | `AtariGo.Client/Services/Transport` | Canal gRPC compartido, configuración de conexión, política de llamadas y clasificación de fallos de comunicación. |
 | `AtariGo.Client/Services/Profiles` | Cliente gRPC e interfaz para consultar y actualizar perfiles de usuario. |
 | `AtariGo.Client/Services/Leaderboard` | Cliente gRPC e interfaz para consultar la clasificación de jugadores. |
@@ -116,7 +137,8 @@ navegación y los consumidores de presencia actualizan sus imports; conservan su
 | `AtariGo.Server/Services/Games` | Adaptadores gRPC para iniciar una partida privada y conectar a los jugadores, contexto del stream dúplex y conversión de mensajes de partida. |
 | `AtariGo.Server/Features/Matchmaking/Transport` | Adaptador gRPC para la búsqueda pública y la creación y revocación de identidades invitadas. |
 | `AtariGo.Server/Features/Rooms/Transport` | Adaptadores gRPC de salas e invitaciones y conversión compartida de salas, participantes y resultados. |
-| `AtariGo.Server/Services/Sessions` | Adaptador gRPC de conexión de cuenta, presencia y cierre de sesión, junto con los streams de sesión. |
+| `AtariGo.Server/Features/Sessions/Application` | Validación y cierre de sesiones persistidas, registro de conexiones activas y distribución de presencia. |
+| `AtariGo.Server/Features/Sessions/Transport` | Adaptador gRPC de conexión de cuenta, presencia y cierre de sesión, junto con los streams de sesión. |
 | `AtariGo.Server/Features/Authentication/Transport` | Adaptadores gRPC de acceso, registro, recuperación y cambio de contraseña. |
 | `AtariGo.Server/Services/Friends` | Adaptadores gRPC de búsqueda, solicitudes y eliminación de amistades, con la paginación de solicitudes enviadas. |
 | `AtariGo.Server/Application` | Casos de uso, coordinación y estado del servidor; algunos componentes usan mensajes Protobuf y varios usan EF Core directamente. |
@@ -294,7 +316,7 @@ del servidor o continuidad tras reinicios.
 `Services/Games` agrupa los adaptadores de partida, el contexto del stream y su mapeador.
 `Features/Rooms/Transport` agrupa los adaptadores de salas e invitaciones y su mapeador compartido.
 `Features/Matchmaking/Transport` contiene el adaptador de búsqueda pública e identidad invitada.
-`Services/Sessions` agrupa el adaptador de sesión de cuenta y el par de streams de la
+`Features/Sessions/Transport` agrupa el adaptador de sesión de cuenta y el par de streams de la
 conexión dúplex. `SessionRequestAuthentication` vive en `Services` y sirve a varios endpoints.
 `Features/Authentication/Transport` agrupa los endpoints de acceso, registro, recuperación y cambio
 de contraseña.
@@ -310,9 +332,9 @@ en buena parte y `Services/Games` es la primera agrupación de adaptadores gRPC.
 AtariGo.Server/
   Services/       Entradas gRPC y traducción de mensajes
     Games/        Inicio y conexión de partida, contexto y mapeo de mensajes
-    Sessions/     Conexión de cuenta, presencia y cierre de sesión
     Friends/      Búsqueda de usuarios, solicitudes y eliminación de amistades
   Features/       Funcionalidades migradas
+    Sessions/     Aplicación y transporte de sesión de cuenta y presencia
     Authentication/ Aplicación y transporte de acceso, registro y contraseñas
     Matchmaking/  Aplicación y transporte del emparejamiento público
     Rooms/        Aplicación y transporte de salas e invitaciones
@@ -344,7 +366,7 @@ los puntos de entrada y los responsables principales de los flujos centrales.
 | Si quiero revisar… | Punto de entrada actual | Quién toma la decisión o conserva el estado |
 | --- | --- | --- |
 | Acceso y verificación | [AuthenticationGrpcService](../AtariGo.Server/Features/Authentication/Transport/AuthenticationGrpcService.cs) | `AuthenticationService` coordina el acceso y `LoginChallengeService` gestiona el reto y crea la sesión al confirmarlo. |
-| Presencia y cierre de sesión | [SessionGrpcService](../AtariGo.Server/Services/Sessions/SessionGrpcService.cs) | `SessionService` valida y cierra la sesión de cuenta. `SessionConnectionRegistry` mantiene las conexiones y distribuye los cambios de presencia. |
+| Presencia y cierre de sesión | [SessionGrpcService](../AtariGo.Server/Features/Sessions/Transport/SessionGrpcService.cs) | `SessionService` valida y cierra la sesión de cuenta. `SessionConnectionRegistry` mantiene las conexiones y distribuye los cambios de presencia. |
 | Crear, entrar u observar una sala | `RoomsGrpcService` | `RoomsService` controla integrantes, configuración, versión y vencimiento. |
 | Enviar o aceptar una invitación | `RoomInvitationsGrpcService` | `RoomInvitationsService` comprueba la relación de amistad y coordina el envío. `RoomsService` aplica los cambios que afectan a la sala y sus invitaciones. |
 | Iniciar una partida privada o pública | `GameLifecycleGrpcService` para privada y [MatchmakingGrpcService](../AtariGo.Server/Features/Matchmaking/Transport/MatchmakingGrpcService.cs) para pública | `RoomsService` reserva el inicio privado y `PublicMatchmakingService` coordina el emparejamiento. `GameLifecycleService` crea la partida en ambos casos. |
@@ -399,7 +421,7 @@ de conexión y confirmación de turno en `Application/Games/Transitions`.
 8. **Aplicado.** Ubicar `MatchmakingGrpcService` en `Features/Matchmaking/Transport` y actualizar
    sus referencias en el arranque y en las pruebas de integración.
 9. **Aplicado.** Agrupar `SessionGrpcService` y `SessionDuplexStreams` en
-   `Services/Sessions` y actualizar sus referencias en el arranque y en las pruebas de integración.
+   `Features/Sessions/Transport` y actualizar sus referencias en el arranque y en las pruebas.
 10. **Aplicado.** Agrupar `AuthenticationGrpcService`, `RegistrationGrpcService`,
     `PasswordRecoveryGrpcService` y `CredentialsGrpcService` en `Services/Authentication`
     y actualizar sus referencias en el arranque y en las pruebas de integración.

@@ -3,7 +3,7 @@ using System.Collections.Concurrent;
 using AtariGo.Contracts;
 using AtariGo.Server.Concurrency;
 
-namespace AtariGo.Server.Application.Sessions;
+namespace AtariGo.Server.Features.Sessions.Application;
 
 public sealed class SessionConnectionRegistry : ISessionConnectionRegistry, IDisposable,
     IAsyncDisposable

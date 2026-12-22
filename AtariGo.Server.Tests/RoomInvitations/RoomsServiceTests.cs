@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Logging.Abstractions;
 
-using AtariGo.Server.Application.Sessions;
+using AtariGo.Server.Features.Sessions.Application;
 using AtariGo.Server.Features.Rooms.Application;
 using AtariGo.Server.Features.Rooms.Application.Invitations;
 

@@ -5,7 +5,7 @@ using AtariGo.Client.Features.Authentication.Models;
 using AtariGo.Client.Features.Authentication.Services;
 using AtariGo.Client.Models;
 using AtariGo.Client.Services.Leaderboard;
-using AtariGo.Client.Services.Sessions;
+using AtariGo.Client.Features.Sessions.Services;
 using AtariGo.Client.Services.Transport;
 using AtariGo.Contracts;
 

@@ -10,13 +10,13 @@ using AtariGo.Server.Application.Email;
 using AtariGo.Server.Application.Friends;
 using AtariGo.Server.Application.Friendships;
 using AtariGo.Server.Application.Reports;
-using AtariGo.Server.Application.Sessions;
+using AtariGo.Server.Features.Sessions.Application;
 using AtariGo.Server.Application.Social;
 using AtariGo.Server.Features.Rooms.Application;
 using AtariGo.Server.Features.Rooms.Application.Invitations;
 using AtariGo.Server.Features.Rooms.Transport;
 using AtariGo.Server.Services.Friends;
-using AtariGo.Server.Services.Sessions;
+using AtariGo.Server.Features.Sessions.Transport;
 using AtariGo.Server.Tests.Reports;
 
 namespace AtariGo.Server.Tests.Friends;

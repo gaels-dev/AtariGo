@@ -1,7 +1,7 @@
 using AtariGo.Server.Concurrency;
 using AtariGo.Server.Features.Rooms.Application.Invitations;
 
-namespace AtariGo.Server.Application.Sessions;
+namespace AtariGo.Server.Features.Sessions.Application;
 
 public interface ISessionConnectionRegistry : IRoomInvitationNotifier
 {

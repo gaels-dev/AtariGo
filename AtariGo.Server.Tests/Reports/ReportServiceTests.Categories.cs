@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 
 using AtariGo.Server.Application.Reports;
-using AtariGo.Server.Application.Sessions;
+using AtariGo.Server.Features.Sessions.Application;
 using AtariGo.Server.Data;
 using AtariGo.Server.Data.Entities;
 using AtariGo.Server.Tests.Games;

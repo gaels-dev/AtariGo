@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 
-using AtariGo.Server.Application.Sessions;
+using AtariGo.Server.Features.Sessions.Application;
 using AtariGo.Server.Data;
 
 namespace AtariGo.Server.Application.GameHistory;

@@ -1,9 +1,10 @@
 using Grpc.Core;
 
+using AtariGo.Client.Services;
 using AtariGo.Client.Services.Transport;
 using AtariGo.Contracts;
 
-namespace AtariGo.Client.Services.Sessions;
+namespace AtariGo.Client.Features.Sessions.Services;
 
 public sealed class GrpcSessionClient : ISessionClient
 {

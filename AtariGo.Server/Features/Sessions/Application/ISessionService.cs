@@ -1,4 +1,4 @@
-namespace AtariGo.Server.Application.Sessions;
+namespace AtariGo.Server.Features.Sessions.Application;
 
 public interface ISessionService
 {

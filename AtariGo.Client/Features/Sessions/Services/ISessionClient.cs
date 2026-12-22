@@ -1,6 +1,6 @@
 
 
-namespace AtariGo.Client.Services.Sessions;
+namespace AtariGo.Client.Features.Sessions.Services;
 
 public interface ISessionClient
 {

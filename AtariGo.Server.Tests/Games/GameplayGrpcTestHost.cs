@@ -10,7 +10,7 @@ using AtariGo.GameLogic.Rules;
 using AtariGo.Server.Application.Games;
 using AtariGo.Server.Application.Games.Persistence;
 using AtariGo.Server.Application.Games.Sessions;
-using AtariGo.Server.Application.Sessions;
+using AtariGo.Server.Features.Sessions.Application;
 using AtariGo.Server.Data;
 using AtariGo.Server.Features.Matchmaking.Application;
 using AtariGo.Server.Services.Games;

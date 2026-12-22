@@ -24,7 +24,7 @@ using AtariGo.Server.Application.Leaderboard;
 using AtariGo.Server.Features.Authentication.Application.PasswordRecovery;
 using AtariGo.Server.Application.Profile;
 using AtariGo.Server.Application.Reports;
-using AtariGo.Server.Application.Sessions;
+using AtariGo.Server.Features.Sessions.Application;
 using AtariGo.Server.Application.Social;
 using AtariGo.Server.Configuration;
 using AtariGo.Server.Data;
@@ -40,7 +40,7 @@ using AtariGo.Server.Services;
 using AtariGo.Server.Features.Authentication.Transport;
 using AtariGo.Server.Services.Friends;
 using AtariGo.Server.Services.Games;
-using AtariGo.Server.Services.Sessions;
+using AtariGo.Server.Features.Sessions.Transport;
 
 const int ConfigurationFailureExitCode = 1;
 const int ConnectionProbeDelaySeconds = 10;

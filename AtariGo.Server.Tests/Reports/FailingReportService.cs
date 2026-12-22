@@ -1,5 +1,5 @@
 using AtariGo.Server.Application.Reports;
-using AtariGo.Server.Application.Sessions;
+using AtariGo.Server.Features.Sessions.Application;
 
 namespace AtariGo.Server.Tests.Reports;
 

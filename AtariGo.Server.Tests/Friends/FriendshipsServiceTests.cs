@@ -3,7 +3,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 using AtariGo.Contracts;
 using AtariGo.Server.Application.Friendships;
-using AtariGo.Server.Application.Sessions;
+using AtariGo.Server.Features.Sessions.Application;
 using AtariGo.Server.Application.Social;
 using AtariGo.Server.Data;
 using AtariGo.Server.Tests.Rooms;

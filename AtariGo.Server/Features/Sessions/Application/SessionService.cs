@@ -6,7 +6,7 @@ using AtariGo.Server.Data.Entities;
 using AtariGo.Server.Features.Authentication.Application.PasswordRecovery;
 using AtariGo.Server.Security;
 
-namespace AtariGo.Server.Application.Sessions;
+namespace AtariGo.Server.Features.Sessions.Application;
 
 public sealed class SessionService : ISessionService
 {

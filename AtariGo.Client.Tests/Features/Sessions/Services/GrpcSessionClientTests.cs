@@ -1,12 +1,13 @@
 using Grpc.Core;
 using Grpc.Core.Interceptors;
 
+using AtariGo.Client.Tests.Services;
 using AtariGo.Client.Services.Transport;
-using AtariGo.Client.Services.Sessions;
+using AtariGo.Client.Features.Sessions.Services;
 using AtariGo.Client.Models;
 using AtariGo.Contracts;
 
-namespace AtariGo.Client.Tests.Services
+namespace AtariGo.Client.Tests.Features.Sessions.Services
 {
     [TestClass]
     [TestCategory("Unit")]

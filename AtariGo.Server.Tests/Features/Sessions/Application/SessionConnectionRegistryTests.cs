@@ -1,6 +1,6 @@
-using AtariGo.Server.Application.Sessions;
+using AtariGo.Server.Features.Sessions.Application;
 
-namespace AtariGo.Server.Tests.Sessions;
+namespace AtariGo.Server.Tests.Features.Sessions.Application;
 
 [TestClass]
 [TestCategory("Unit")]

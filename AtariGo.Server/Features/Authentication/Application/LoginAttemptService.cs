@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 
-using AtariGo.Server.Application.Sessions;
+using AtariGo.Server.Features.Sessions.Application;
 using AtariGo.Server.Concurrency;
 using AtariGo.Server.Data;
 using AtariGo.Server.Data.Entities;

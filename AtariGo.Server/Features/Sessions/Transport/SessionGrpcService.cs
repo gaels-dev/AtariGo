@@ -5,11 +5,12 @@ using Grpc.Core;
 using AtariGo.Server.Concurrency;
 using AtariGo.Contracts;
 using AtariGo.Contracts.Diagnostics;
-using AtariGo.Server.Application.Sessions;
+using AtariGo.Server.Features.Sessions.Application;
 using AtariGo.Server.Application.Social;
 using AtariGo.Server.Configuration;
+using AtariGo.Server.Services;
 
-namespace AtariGo.Server.Services.Sessions;
+namespace AtariGo.Server.Features.Sessions.Transport;
 
 public sealed class SessionGrpcService : Session.SessionBase
 {

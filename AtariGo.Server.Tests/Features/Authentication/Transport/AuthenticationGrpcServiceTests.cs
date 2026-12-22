@@ -487,7 +487,7 @@ public sealed partial class AuthenticationGrpcServiceTests
             new Microsoft.AspNetCore.Identity.PasswordHasher<User>(), host.Clock,
             host.Services.GetRequiredService<RecoverySessionRevoker>());
         ChangePasswordResult changed = await credentials.ChangePasswordAsync(
-            new AtariGo.Server.Application.Sessions.SessionIdentity(1, "Owner"),
+            new AtariGo.Server.Features.Sessions.Application.SessionIdentity(1, "Owner"),
             new ChangePasswordCommand
             {
                 CurrentPassword = RecoveryTestHost.OriginalPassword,

@@ -1,7 +1,7 @@
 using Grpc.Core;
 
 using AtariGo.Contracts;
-using AtariGo.Server.Application.Sessions;
+using AtariGo.Server.Features.Sessions.Application;
 using AtariGo.Server.Configuration;
 using AtariGo.Server.Features.Authentication.Application.Credentials;
 using AtariGo.Server.Services;

@@ -1,4 +1,4 @@
-using AtariGo.Server.Application.Sessions;
+using AtariGo.Server.Features.Sessions.Application;
 
 namespace AtariGo.Server.Features.Authentication.Application.Credentials;
 

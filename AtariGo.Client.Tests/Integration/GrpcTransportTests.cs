@@ -2,7 +2,7 @@ using System.Net;
 using System.Net.Sockets;
 
 using AtariGo.Client.Services.Transport;
-using AtariGo.Client.Services.Sessions;
+using AtariGo.Client.Features.Sessions.Services;
 
 namespace AtariGo.Client.Tests.Integration
 {

@@ -5,7 +5,7 @@ using AtariGo.Client.Features.Authentication.ViewModels;
 using AtariGo.Client.Features.Rooms.ViewModels;
 using AtariGo.Client.Models;
 using AtariGo.Client.Services.Navigation;
-using AtariGo.Client.Services.Sessions;
+using AtariGo.Client.Features.Sessions.Services;
 using AtariGo.Client.ViewModels;
 using AtariGo.Client.ViewModels.Dialogs;
 using AtariGo.Client.Views;
