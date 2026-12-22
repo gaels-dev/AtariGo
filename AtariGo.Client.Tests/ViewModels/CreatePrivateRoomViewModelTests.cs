@@ -5,7 +5,6 @@ using AtariGo.Client.Features.Rooms.ViewModels;
 using AtariGo.Client.Models;
 using AtariGo.Client.Services.Navigation;
 using AtariGo.Client.Tests.Services;
-using AtariGo.Client.ViewModels;
 
 namespace AtariGo.Client.Tests.ViewModels;
 

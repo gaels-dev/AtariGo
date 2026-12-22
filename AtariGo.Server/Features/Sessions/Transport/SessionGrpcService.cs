@@ -6,7 +6,7 @@ using AtariGo.Server.Concurrency;
 using AtariGo.Contracts;
 using AtariGo.Contracts.Diagnostics;
 using AtariGo.Server.Features.Sessions.Application;
-using AtariGo.Server.Application.Social;
+using AtariGo.Server.Features.Social.Application;
 using AtariGo.Server.Configuration;
 using AtariGo.Server.Services;
 

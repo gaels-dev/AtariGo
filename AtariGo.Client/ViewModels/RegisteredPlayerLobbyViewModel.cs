@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Windows.Data;
 using System.Windows.Input;
 
+using AtariGo.Client.Features.Social.ViewModels;
 using AtariGo.Client.Commands;
 using AtariGo.Client.Features.Rooms.ViewModels;
 using AtariGo.Client.Properties;

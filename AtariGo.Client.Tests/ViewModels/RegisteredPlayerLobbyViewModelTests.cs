@@ -1,5 +1,7 @@
 using System.Reflection;
 
+using AtariGo.Client.Tests.Features.Social.Services;
+using AtariGo.Client.Features.Social.ViewModels;
 using AtariGo.Client.Services.Leaderboard;
 using AtariGo.Client.Services.Navigation;
 using AtariGo.Client.Tests.Services;

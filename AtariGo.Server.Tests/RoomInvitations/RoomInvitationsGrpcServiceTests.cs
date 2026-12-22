@@ -3,9 +3,9 @@ using Microsoft.EntityFrameworkCore;
 using Grpc.Core;
 using Grpc.Net.Client;
 
+using AtariGo.Server.Tests.Features.Social.Transport;
 using AtariGo.Contracts;
 using AtariGo.Server.Data;
-using AtariGo.Server.Tests.Friends;
 
 namespace AtariGo.Server.Tests.RoomInvitations;
 

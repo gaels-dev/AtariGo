@@ -7,6 +7,8 @@
         xmlns:matchmakingViews="clr-namespace:AtariGo.Client.Features.Matchmaking.Views"
         xmlns:authenticationVm="clr-namespace:AtariGo.Client.Features.Authentication.ViewModels"
         xmlns:authenticationViews="clr-namespace:AtariGo.Client.Features.Authentication.Views"
+        xmlns:socialVm="clr-namespace:AtariGo.Client.Features.Social.ViewModels"
+        xmlns:socialViews="clr-namespace:AtariGo.Client.Features.Social.Views"
         xmlns:roomVm="clr-namespace:AtariGo.Client.Features.Rooms.ViewModels"
         xmlns:roomViews="clr-namespace:AtariGo.Client.Features.Rooms.Views"
         xmlns:vm="clr-namespace:AtariGo.Client.ViewModels"
@@ -54,12 +56,12 @@
             <roomViews:PrivateRoomLobbyView/>
         </DataTemplate>
 
-        <DataTemplate DataType="{x:Type vm:FriendSearchViewModel}">
-            <views:FriendSearchView/>
+        <DataTemplate DataType="{x:Type socialVm:FriendSearchViewModel}">
+            <socialViews:FriendSearchView/>
         </DataTemplate>
 
-        <DataTemplate DataType="{x:Type vm:FriendRequestsViewModel}">
-            <views:FriendRequestsView/>
+        <DataTemplate DataType="{x:Type socialVm:FriendRequestsViewModel}">
+            <socialViews:FriendRequestsView/>
         </DataTemplate>
 
 

@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 
-using AtariGo.Server.Application.Social;
+using AtariGo.Server.Features.Social.Application;
 using AtariGo.Server.Concurrency;
 using AtariGo.Server.Data;
 using AtariGo.Server.Features.Rooms.Application;

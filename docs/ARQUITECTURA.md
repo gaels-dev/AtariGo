@@ -15,13 +15,24 @@ permiso para trabajo ya solicitado ni detenerse por decisiones rutinarias.
 
 ## Estructura actual
 
-La migración por funcionalidades está aplicada en `Matchmaking`, `Rooms`, `Authentication`
-y `Sessions`. Estas áreas
+La migración por funcionalidades está aplicada en `Matchmaking`, `Rooms`, `Authentication`,
+`Sessions` y `Social`. Estas áreas
 reúnen aplicación y transporte en el servidor, y presentación y servicios en el cliente. Las demás
 áreas conservan su ubicación actual; los esquemas por capas de este documento siguen
 describiendo esas áreas pendientes de migración.
 
 ```text
+AtariGo.Server/Features/Social/
+  Application/  Coordinación compartida de operaciones sociales
+    Friends/    Búsqueda de jugadores, solicitudes recibidas y enviadas y sus decisiones
+    Friendships/ Eliminación de amistades
+  Transport/    Endpoints gRPC sociales y tokens de paginación de solicitudes enviadas
+
+AtariGo.Client/Features/Social/
+  Services/     Clientes gRPC de solicitudes y amistades e interfaces correspondientes
+  ViewModels/   Búsqueda, solicitudes, eliminación de amigos y elementos de sus listas
+  Views/        Pantallas de búsqueda y solicitudes de amistad
+
 AtariGo.Server/Features/Sessions/
   Application/  Validación y cierre de sesión, conexiones activas y distribución de presencia
   Transport/    Endpoint de conexión dúplex y cierre de sesión
@@ -86,6 +97,19 @@ de `Features/Rooms/Application`. `LobbyConfiguration` conserva una única defini
 carpeta y sigue siendo utilizada por `Matchmaking`. No se añaden proyectos ni modelos
 duplicados para eliminar estas dependencias entre funcionalidades.
 
+En `Social`, `FriendService` conserva la búsqueda y las solicitudes y `FriendshipsService`
+conserva la eliminación de amistades. `FriendMutationCoordinator` está en la raíz de
+`Features/Social/Application` porque coordina ambas operaciones; los mecanismos generales
+permanecen en `Concurrency`. La presencia continúa en `Sessions`. Los elementos de amigos
+pertenecen a las ViewModels de Social aunque los consuman el lobby y las invitaciones de sala.
+Esos consumidores actualizan imports sin cambiar su lógica. `MainWindow.xaml` referencia
+las dos pantallas sociales mediante los namespaces de la funcionalidad.
+
+Las pruebas de Social se agrupan en `Features/Social` de ambos proyectos. En el servidor,
+`Application` y `Transport` distinguen servicios y endpoints; `Support` contiene la base
+SQLite y la excepción de prueba compartidas. El host gRPC conserva el transporte local real.
+En el cliente se distinguen `Services` y `ViewModels`. Se conservan casos y aserciones.
+
 La sesión y la presencia están agrupadas en `Features/Sessions/Application` y
 `Features/Sessions/Transport` del servidor y `Features/Sessions/Services` del cliente.
 `SessionService` valida y cierra sesiones persistidas; `SessionConnectionRegistry` mantiene
@@ -121,7 +145,7 @@ navegación y los consumidores de presencia actualizan sus imports; conservan su
 | `AtariGo.Client/Services/Games` | Sesión de partida, cliente y stream gRPC, sincronización del reloj, validación de snapshots y consulta del historial de partidas. |
 | `AtariGo.Client/Features/Matchmaking/Services` | Cliente gRPC e interfaces para la búsqueda pública y la creación y revocación de credenciales de invitado. |
 | `AtariGo.Client/Features/Authentication/Services` | Clientes de inicio de sesión, registro y contraseñas, mensajes de autenticación y fábrica de diálogos de inicio de sesión. |
-| `AtariGo.Client/Services/Friends` | Clientes gRPC e interfaces para buscar usuarios, gestionar solicitudes de amistad y eliminar amistades. |
+| `AtariGo.Client/Features/Social/Services` | Clientes gRPC e interfaces para buscar usuarios, gestionar solicitudes de amistad y eliminar amistades. |
 | `AtariGo.Client/Features/Sessions/Services` | Cliente gRPC de sesión de cuenta, interfaz y callbacks de presencia, conexión y cierre de sesión. |
 | `AtariGo.Client/Services/Transport` | Canal gRPC compartido, configuración de conexión, política de llamadas y clasificación de fallos de comunicación. |
 | `AtariGo.Client/Services/Profiles` | Cliente gRPC e interfaz para consultar y actualizar perfiles de usuario. |
@@ -140,7 +164,7 @@ navegación y los consumidores de presencia actualizan sus imports; conservan su
 | `AtariGo.Server/Features/Sessions/Application` | Validación y cierre de sesiones persistidas, registro de conexiones activas y distribución de presencia. |
 | `AtariGo.Server/Features/Sessions/Transport` | Adaptador gRPC de conexión de cuenta, presencia y cierre de sesión, junto con los streams de sesión. |
 | `AtariGo.Server/Features/Authentication/Transport` | Adaptadores gRPC de acceso, registro, recuperación y cambio de contraseña. |
-| `AtariGo.Server/Services/Friends` | Adaptadores gRPC de búsqueda, solicitudes y eliminación de amistades, con la paginación de solicitudes enviadas. |
+| `AtariGo.Server/Features/Social/Transport` | Adaptadores gRPC de búsqueda, solicitudes y eliminación de amistades, con la paginación de solicitudes enviadas. |
 | `AtariGo.Server/Application` | Casos de uso, coordinación y estado del servidor; algunos componentes usan mensajes Protobuf y varios usan EF Core directamente. |
 | `AtariGo.Server/Application/Games/Sessions` | Registro de conexiones y progreso de partidas en memoria, con sus eventos, snapshots y modelos de chat. |
 | `AtariGo.Server/Application/Games/Persistence` | Lectura y escritura de partidas y reconstrucción del tablero a partir de los movimientos guardados. |
@@ -320,7 +344,7 @@ del servidor o continuidad tras reinicios.
 conexión dúplex. `SessionRequestAuthentication` vive en `Services` y sirve a varios endpoints.
 `Features/Authentication/Transport` agrupa los endpoints de acceso, registro, recuperación y cambio
 de contraseña.
-`Services/Friends` agrupa los endpoints de búsqueda y amistades con la conversión de tokens
+`Features/Social/Transport` agrupa los endpoints de búsqueda y amistades con la conversión de tokens
 de paginación de solicitudes enviadas.
 
 El objetivo es que, al partir de una operación del jugador, sea fácil encontrar el endpoint,
@@ -332,8 +356,8 @@ en buena parte y `Services/Games` es la primera agrupación de adaptadores gRPC.
 AtariGo.Server/
   Services/       Entradas gRPC y traducción de mensajes
     Games/        Inicio y conexión de partida, contexto y mapeo de mensajes
-    Friends/      Búsqueda de usuarios, solicitudes y eliminación de amistades
   Features/       Funcionalidades migradas
+    Social/       Búsqueda de jugadores, solicitudes y amistades
     Sessions/     Aplicación y transporte de sesión de cuenta y presencia
     Authentication/ Aplicación y transporte de acceso, registro y contraseñas
     Matchmaking/  Aplicación y transporte del emparejamiento público
@@ -372,7 +396,7 @@ los puntos de entrada y los responsables principales de los flujos centrales.
 | Iniciar una partida privada o pública | `GameLifecycleGrpcService` para privada y [MatchmakingGrpcService](../AtariGo.Server/Features/Matchmaking/Transport/MatchmakingGrpcService.cs) para pública | `RoomsService` reserva el inicio privado y `PublicMatchmakingService` coordina el emparejamiento. `GameLifecycleService` crea la partida en ambos casos. |
 | Jugar, rendirse o reconectarse a una partida | `GameSessionGrpcService.Connect` | `GameCoordinator` coordina las operaciones. `GameCommandService` procesa acciones y transiciones con las reglas y la persistencia de la partida. |
 | Entender por qué venció un turno | `GameClockService` | El servicio en segundo plano pide al coordinador avanzar las partidas pendientes. `GameClock` y las reglas de conexión y confirmación determinan las transiciones. |
-| Buscar jugadores, responder solicitudes o eliminar una amistad | [FriendDirectoryGrpcService](../AtariGo.Server/Services/Friends/FriendDirectoryGrpcService.cs) o [FriendshipsGrpcService](../AtariGo.Server/Services/Friends/FriendshipsGrpcService.cs) | `FriendService` gestiona búsqueda y solicitudes. `FriendshipsService` elimina relaciones. Ambos actualizan la presencia cuando corresponde. |
+| Buscar jugadores, responder solicitudes o eliminar una amistad | [FriendDirectoryGrpcService](../AtariGo.Server/Features/Social/Transport/FriendDirectoryGrpcService.cs) o [FriendshipsGrpcService](../AtariGo.Server/Features/Social/Transport/FriendshipsGrpcService.cs) | `FriendService` gestiona búsqueda y solicitudes. `FriendshipsService` elimina relaciones. Ambos actualizan la presencia cuando corresponde. |
 | Consultar resultados, clasificación o enviar un reporte | `GameHistoryGrpcService`, `LeaderboardGrpcService` o `ReportsGrpcService` | `GameHistoryService` consulta resultados, `LeaderboardService` construye la clasificación y `ReportService` procesa reportes. |
 
 Al colocar una ficha, [GameSessionGrpcService](../AtariGo.Server/Services/Games/GameSessionGrpcService.cs)
@@ -426,7 +450,7 @@ de conexión y confirmación de turno en `Application/Games/Transitions`.
     `PasswordRecoveryGrpcService` y `CredentialsGrpcService` en `Services/Authentication`
     y actualizar sus referencias en el arranque y en las pruebas de integración.
 11. **Aplicado.** Agrupar `FriendDirectoryGrpcService`, `FriendshipsGrpcService` y
-    `FriendRequestPageTokens` en `Services/Friends` y actualizar sus referencias.
+    `FriendRequestPageTokens` en `Features/Social/Transport` y actualizar sus referencias.
 
 Cada paso se verificará de forma independiente. Los movimientos de archivos se revisarán
 con sus namespaces, registros y pruebas consumidoras. Las extracciones deberán conservar

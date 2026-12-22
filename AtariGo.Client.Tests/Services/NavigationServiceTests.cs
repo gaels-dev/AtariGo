@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 
+using AtariGo.Client.Features.Social.ViewModels;
 using AtariGo.Client.Features.Authentication.ViewModels;
 using AtariGo.Client.Features.Rooms.ViewModels;
 using AtariGo.Client.Models;

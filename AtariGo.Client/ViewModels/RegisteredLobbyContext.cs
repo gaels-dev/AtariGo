@@ -1,7 +1,8 @@
 using System.Collections.ObjectModel;
 
+using AtariGo.Client.Features.Social.ViewModels;
 using AtariGo.Client.Features.Rooms.ViewModels;
-using AtariGo.Client.Services.Friends;
+using AtariGo.Client.Features.Social.Services;
 using AtariGo.Client.Services.Profiles;
 
 namespace AtariGo.Client.ViewModels

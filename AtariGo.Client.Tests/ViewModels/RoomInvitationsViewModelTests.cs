@@ -1,13 +1,14 @@
+using System.Collections.Specialized;
 using System.Reflection;
 
 using Grpc.Core;
 
+using AtariGo.Client.Features.Social.ViewModels;
 using AtariGo.Client.Features.Rooms.Models;
 using AtariGo.Client.Features.Rooms.ViewModels;
 using AtariGo.Client.Models;
 using AtariGo.Client.Services.Navigation;
 using AtariGo.Client.Tests.Services;
-using AtariGo.Client.ViewModels;
 using AtariGo.Contracts;
 
 namespace AtariGo.Client.Tests.ViewModels;
@@ -497,12 +498,26 @@ public sealed class RoomInvitationsViewModelTests
         client.ListResponse.Invitations[0].State = RoomInvitationState.Cancelled;
 
         var loaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        model.Invitations.CollectionChanged += (_, _) => loaded.TrySetResult();
+        void CompleteWhenInvitationAdded(object? sender, NotifyCollectionChangedEventArgs change)
+        {
+            if (change.Action == NotifyCollectionChangedAction.Add)
+            {
+                loaded.TrySetResult();
+            }
+        }
+        model.Invitations.CollectionChanged += CompleteWhenInvitationAdded;
 
         // Act
-        model.RequestRefresh();
-        completion.SetResult(new ListRoomInvitationsResponse());
-        await loaded.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        try
+        {
+            model.RequestRefresh();
+            completion.SetResult(new ListRoomInvitationsResponse());
+            await loaded.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+        finally
+        {
+            model.Invitations.CollectionChanged -= CompleteWhenInvitationAdded;
+        }
 
         // Assert
         Assert.AreEqual(RoomInvitationState.Cancelled, model.Invitations[0].Invitation.State);

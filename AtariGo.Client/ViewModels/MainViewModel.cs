@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Windows;
 
+using AtariGo.Client.Features.Social.ViewModels;
 using AtariGo.Client.Features.Matchmaking.Models;
 using AtariGo.Client.Features.Matchmaking.Services;
 using AtariGo.Client.Features.Matchmaking.ViewModels;

@@ -15,7 +15,7 @@ using AtariGo.Server.Application.Email;
 using AtariGo.Server.Application.Games;
 using AtariGo.Server.Application.Games.Sessions;
 using AtariGo.Server.Features.Sessions.Application;
-using AtariGo.Server.Application.Social;
+using AtariGo.Server.Features.Social.Application;
 using AtariGo.Server.Data;
 using AtariGo.Server.Data.Entities;
 using AtariGo.Server.Features.Authentication.Application;
