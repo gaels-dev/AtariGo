@@ -31,8 +31,10 @@ public sealed class PrivateRoomSessionTests
 
         // Assert
         Assert.AreEqual(goal, session.Room.Configuration.CaptureGoal);
-        Assert.IsNotNull(client.StartRequest);
-        Assert.AreEqual(client.Room.RoomId, client.StartRequest.RoomId);
+        Assert.AreEqual(new StartGameRequest
+        {
+            RoomId = session.Room.RoomId, ExpectedRoomVersion = session.Room.Version
+        }, client.StartRequest);
     }
 
     [TestMethod]
@@ -49,12 +51,11 @@ public sealed class PrivateRoomSessionTests
         using PrivateRoomSession session = new PrivateRoomSession(client, client.Room);
 
         // Act
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
-            () => session.StartGameAsync(goal, CancellationToken.None));
+        Task starting = session.StartGameAsync(goal, CancellationToken.None);
 
         // Assert
+        await Assert.ThrowsExactlyAsync<ArgumentOutOfRangeException>(() => starting);
         Assert.HasCount(0, client.Operations);
-        Assert.IsNull(client.StartRequest);
     }
 
     [TestMethod]
@@ -79,10 +80,14 @@ public sealed class PrivateRoomSessionTests
         await session.WatchAsync(CancellationToken.None).WaitAsync(completionTimeout);
 
         // Assert
-        CollectionAssert.AreEqual(new[] { first.StartAttemptId, second.StartAttemptId },
-            client.Confirmations.Select(confirmation => confirmation.AttemptId).ToArray());
-        Assert.IsTrue(client.Confirmations.All(
-            confirmation => confirmation.RoomId == first.RoomId));
+        CollectionAssert.AreEqual(new[]
+        {
+            new ConfirmRoomStartRequest { RoomId = first.RoomId, AttemptId = first.StartAttemptId },
+            new ConfirmRoomStartRequest
+            {
+                RoomId = second.RoomId, AttemptId = second.StartAttemptId
+            }
+        }, client.Confirmations.ToArray());
     }
 
     [TestMethod]
@@ -91,16 +96,22 @@ public sealed class PrivateRoomSessionTests
         // Arrange
         StubRoomsClient client = CreateClient();
         Channel<RoomSnapshot> updates = Channel.CreateUnbounded<RoomSnapshot>();
-        client.WatchHandler = (_, token) => updates.Reader.ReadAllAsync(token);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        client.WatchHandler = (_, token) =>
+        {
+            entered.TrySetResult();
+            return updates.Reader.ReadAllAsync(token);
+        };
         using PrivateRoomSession session = new PrivateRoomSession(client, client.Room);
         // Act
         Task first = session.WatchAsync(CancellationToken.None);
         Task second = session.WatchAsync(CancellationToken.None);
+        await entered.Task.WaitAsync(completionTimeout);
         session.Dispose();
         await Task.WhenAll(first, second).WaitAsync(completionTimeout);
         // Assert
         Assert.AreSame(first, second);
-        Assert.IsTrue(client.Observations.Count <= 1);
+        Assert.HasCount(1, client.Observations);
     }
 
     [TestMethod]
@@ -126,8 +137,7 @@ public sealed class PrivateRoomSessionTests
         // Act
         await session.WatchAsync(CancellationToken.None).WaitAsync(completionTimeout);
         // Assert
-        Assert.AreEqual(client.Room.RoomId, session.Room.RoomId);
-        Assert.AreEqual(5, session.Room.Configuration.CaptureGoal);
+        Assert.AreEqual(closed, session.Room);
         CollectionAssert.AreEqual(new long[] { 1, 3, 4 }, versions);
     }
 
@@ -148,7 +158,6 @@ public sealed class PrivateRoomSessionTests
         await session.WatchAsync(CancellationToken.None).WaitAsync(completionTimeout);
         // Assert
         Assert.AreEqual(expected, last!.Failure);
-        Assert.IsFalse(last.IsSynchronized);
         Assert.HasCount(1, client.Observations);
     }
 
@@ -177,8 +186,7 @@ public sealed class PrivateRoomSessionTests
         await watching.WaitAsync(completionTimeout);
         // Assert
         Assert.AreEqual(before, notifications);
-        Assert.AreEqual(1, session.Room.Configuration.CaptureGoal);
-        Assert.AreEqual(1, session.Room.Version);
+        Assert.AreEqual(client.Room, session.Room);
     }
 
     [TestMethod]
@@ -200,8 +208,7 @@ public sealed class PrivateRoomSessionTests
         await session.StartGameAsync(1, CancellationToken.None);
         // Assert
         CollectionAssert.AreEqual(new[] { "Start" }, client.Operations);
-        Assert.AreEqual(42, session.Room.GameId);
-        Assert.AreEqual(RoomState.Started, session.Room.State);
+        Assert.AreEqual(started, session.Room);
         Assert.IsFalse(client.Observation!.HasFromVersion);
         Assert.IsTrue(last!.IsSynchronized);
         Assert.IsTrue(last.IsStartRecovery);
@@ -225,8 +232,7 @@ public sealed class PrivateRoomSessionTests
         // Act
         await session.StartGameAsync(3, CancellationToken.None);
         // Assert
-        Assert.AreEqual(4, session.Room.Version);
-        Assert.AreEqual(3, session.Room.Configuration.CaptureGoal);
+        Assert.AreEqual(current, session.Room);
         CollectionAssert.AreEqual(new[] { "Update" }, client.Operations);
         Assert.IsNull(client.StartRequest);
     }

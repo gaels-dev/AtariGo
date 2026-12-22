@@ -13,7 +13,12 @@ internal sealed class StubRoomsClient : IRoomsClient
         RoomId = 42,
         InvitationCode = "AZ9Q2M",
         Version = 1,
-        Configuration = new RoomConfiguration { CaptureGoal = 2 }
+        Configuration = new RoomConfiguration
+        {
+            CaptureGoal = 1,
+            GameTimeSeconds = 0,
+            TurnTimeSeconds = 30
+        }
     };
 
     public UpdateRoomConfigurationRequest? UpdateRequest

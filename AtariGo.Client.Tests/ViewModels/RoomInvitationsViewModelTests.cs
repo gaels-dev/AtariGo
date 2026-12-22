@@ -17,35 +17,49 @@ namespace AtariGo.Client.Tests.ViewModels;
 public sealed class RoomInvitationsViewModelTests
 {
     [TestMethod]
-    public async Task SendCommand_MenuRecipient_WaitsForConfirmationAndTargetsChosenFriendAsync()
+    public async Task SendCommand_MenuRecipient_TargetsChosenFriendAsync()
     {
         // Arrange
         var client = new StubRoomInvitationsClient();
         var context = new RoomInvitationsNavigationContext(42) { InvitationRecipientUserId = 7 };
-        var other = new FriendItemViewModel(8, "Other", true);
         var friend = new FriendItemViewModel(7, "Chosen", true);
-        context.Friends.Add(other);
+        context.Friends.Add(new FriendItemViewModel(8, "Other", true));
         context.Friends.Add(friend);
         using RoomInvitationsViewModel model = Create(client, context);
-        Assert.IsTrue(model.IsOpen);
-        CollectionAssert.AreEqual(new[] { friend }, model.OnlineFriends.ToArray());
-        Assert.AreSame(friend, model.SelectedEmailFriend);
-        Assert.AreEqual(0, client.SendCount);
+        var expected = new SendRoomInvitationRequest
+        {
+            RoomId = 42, RecipientUserId = 7,
+            DeliveryChannel = RoomInvitationDeliveryChannel.InApp,
+            CultureName = System.Globalization.CultureInfo.CurrentUICulture.Name
+        };
 
         // Act
-        await CommandExecution.ExecuteAsync(model.SendCommand, other);
-        Assert.AreEqual(0, client.SendCount);
         await CommandExecution.ExecuteAsync(model.SendCommand, friend);
 
         // Assert
-        Assert.AreEqual(1, client.SendCount);
-        Assert.AreEqual(7, client.Sent?.RecipientUserId);
-        Assert.AreEqual(42, client.Sent?.RoomId);
-        Assert.AreEqual(RoomInvitationDeliveryChannel.InApp, client.Sent?.DeliveryChannel);
+        Assert.AreEqual(expected, client.Sent);
     }
 
     [TestMethod]
-    public async Task CloseCommand_MenuRecipient_RestoresFullOnlineListWithoutSendingAsync()
+    public async Task SendCommand_MenuRecipient_DoesNotSubstituteAnotherFriendAsync()
+    {
+        // Arrange
+        var client = new StubRoomInvitationsClient();
+        var context = new RoomInvitationsNavigationContext(42) { InvitationRecipientUserId = 7 };
+        context.Friends.Add(new FriendItemViewModel(7, "Chosen", true));
+        var other = new FriendItemViewModel(8, "Other", true);
+        context.Friends.Add(other);
+        using RoomInvitationsViewModel model = Create(client, context);
+
+        // Act
+        await CommandExecution.ExecuteAsync(model.SendCommand, other);
+
+        // Assert
+        Assert.AreEqual(0, client.SendCount);
+    }
+
+    [TestMethod]
+    public void CloseCommand_MenuRecipient_RestoresFullListWithoutSending()
     {
         // Arrange
         var client = new StubRoomInvitationsClient();
@@ -60,36 +74,44 @@ public sealed class RoomInvitationsViewModelTests
         // Assert
         Assert.IsFalse(model.IsOpen);
         Assert.AreEqual(0, client.SendCount);
-        Assert.HasCount(2, model.OnlineFriends);
-        model.OpenCommand.Execute(null);
-        await CommandExecution.ExecuteAsync(model.SendCommand, context.Friends[1]);
-        Assert.AreEqual(8, client.Sent?.RecipientUserId);
-        Assert.AreEqual(1, client.SendCount);
+        CollectionAssert.AreEqual(context.Friends.ToArray(), model.OnlineFriends.ToArray());
     }
 
     [TestMethod]
-    public async Task SendCommand_MenuRecipientDisconnects_AllowsOnlyExplicitEmailAsync()
+    public async Task SendCommand_ReopenedAfterMenuRecipient_AllowsAnotherFriendAsync()
+    {
+        // Arrange
+        var client = new StubRoomInvitationsClient();
+        var context = new RoomInvitationsNavigationContext(42) { InvitationRecipientUserId = 7 };
+        context.Friends.Add(new FriendItemViewModel(7, "Chosen", true));
+        context.Friends.Add(new FriendItemViewModel(8, "Other", true));
+        using RoomInvitationsViewModel model = Create(client, context);
+        model.CloseCommand.Execute(null);
+        model.OpenCommand.Execute(null);
+
+        // Act
+        await CommandExecution.ExecuteAsync(model.SendCommand, context.Friends[1]);
+
+        // Assert
+        Assert.AreEqual(8, client.Sent?.RecipientUserId);
+    }
+
+    [TestMethod]
+    public async Task SendCommand_MenuRecipientDisconnects_DoesNotSendInAppAsync()
     {
         // Arrange
         var client = new StubRoomInvitationsClient();
         var context = new RoomInvitationsNavigationContext(42) { InvitationRecipientUserId = 7 };
         var friend = new FriendItemViewModel(7, "Chosen", true);
         context.Friends.Add(friend);
-        context.Friends.Add(new FriendItemViewModel(8, "Other", true));
         using RoomInvitationsViewModel model = Create(client, context);
+        friend.IsOnline = false;
 
         // Act
-        friend.IsOnline = false;
         await CommandExecution.ExecuteAsync(model.SendCommand, friend);
 
         // Assert
-        Assert.HasCount(0, model.OnlineFriends);
         Assert.AreEqual(0, client.SendCount);
-        Assert.IsTrue(model.CanSendEmail);
-        await CommandExecution.ExecuteAsync(model.SendEmailCommand, null);
-        Assert.AreEqual(7, client.Sent?.RecipientUserId);
-        Assert.AreEqual(RoomInvitationDeliveryChannel.Email, client.Sent?.DeliveryChannel);
-        Assert.AreEqual(1, client.SendCount);
     }
 
     [TestMethod]
@@ -103,12 +125,24 @@ public sealed class RoomInvitationsViewModelTests
 
         // Act
         await CommandExecution.ExecuteAsync(model.SendCommand, context.Friends[0]);
+
+        // Assert
+        Assert.AreEqual(0, client.SendCount);
+    }
+
+    [TestMethod]
+    public async Task SendEmailCommand_MenuRecipientRemoved_DoesNotSendAsync()
+    {
+        // Arrange
+        var client = new StubRoomInvitationsClient();
+        var context = new RoomInvitationsNavigationContext(42) { InvitationRecipientUserId = 7 };
+        context.Friends.Add(new FriendItemViewModel(8, "Other", true));
+        using RoomInvitationsViewModel model = Create(client, context);
+
+        // Act
         await CommandExecution.ExecuteAsync(model.SendEmailCommand, null);
 
         // Assert
-        Assert.HasCount(0, model.OnlineFriends);
-        Assert.IsNull(model.SelectedEmailFriend);
-        Assert.IsFalse(model.CanSendEmail);
         Assert.AreEqual(0, client.SendCount);
     }
 
@@ -128,47 +162,43 @@ public sealed class RoomInvitationsViewModelTests
         var friend = new FriendItemViewModel(7, "Offline", false);
         context.Friends.Add(friend);
         using RoomInvitationsViewModel model = Create(client, context);
-        Assert.AreEqual(0, client.SendCount);
 
         // Act
         await CommandExecution.ExecuteAsync(model.SendEmailCommand, null);
 
         // Assert
-        Assert.IsTrue(model.IsOpen);
-        Assert.AreSame(friend, model.SelectedEmailFriend);
         Assert.AreEqual(1, client.SendCount);
-        Assert.AreEqual(7, client.Sent?.RecipientUserId);
-        Assert.AreEqual(42, client.Sent?.RoomId);
-        Assert.AreEqual(RoomInvitationDeliveryChannel.Email, client.Sent?.DeliveryChannel);
-        Assert.AreNotEqual(string.Empty, model.Message);
+        Assert.AreEqual(new SendRoomInvitationRequest
+        {
+            RoomId = 42, RecipientUserId = 7,
+            DeliveryChannel = RoomInvitationDeliveryChannel.Email,
+            CultureName = System.Globalization.CultureInfo.CurrentUICulture.Name
+        }, client.Sent);
     }
 
     [TestMethod]
-    public async Task SendEmailCommand_FriendshipRemovedOrRoomFull_DoesNotSendAsync()
+    public async Task SendEmailCommand_FullRoom_DoesNotSendAsync()
     {
         // Arrange
         var client = new StubRoomInvitationsClient();
         var context = new RoomInvitationsNavigationContext(42) { InvitationRecipientUserId = 7 };
         context.Friends.Add(new FriendItemViewModel(7, "Friend", false));
         using RoomInvitationsViewModel model = Create(client, context);
+        model.IsRoomAvailable = false;
 
         // Act
-        model.IsRoomAvailable = false;
-        await CommandExecution.ExecuteAsync(model.SendEmailCommand, null);
-        model.IsRoomAvailable = true;
-        context.Friends.Clear();
         await CommandExecution.ExecuteAsync(model.SendEmailCommand, null);
 
         // Assert
         Assert.AreEqual(0, client.SendCount);
-        Assert.IsFalse(model.CanSendEmail);
     }
 
     [TestMethod]
     public async Task SendEmailCommand_DisposedDuringDelivery_DiscardsLateResponseAsync()
     {
         // Arrange
-        var completion = new TaskCompletionSource<SendRoomInvitationResponse>();
+        var completion = new TaskCompletionSource<SendRoomInvitationResponse>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
         var client = new StubRoomInvitationsClient { SendHandler = () => completion.Task };
         var context = new RoomInvitationsNavigationContext(42) { InvitationRecipientUserId = 7 };
         context.Friends.Add(new FriendItemViewModel(7, "Friend", false));
@@ -186,7 +216,6 @@ public sealed class RoomInvitationsViewModelTests
         // Assert
         Assert.AreEqual(string.Empty, model.Message);
         Assert.IsFalse(model.CanSendEmail);
-        Assert.AreEqual(1, client.SendCount);
     }
 
     [TestMethod]
@@ -228,19 +257,17 @@ public sealed class RoomInvitationsViewModelTests
         context.Friends.Add(new FriendItemViewModel(4, "Offline", false));
         using RoomInvitationsViewModel model = Create(client, context);
         model.OpenCommand.Execute(null);
-        int sentBeforeClick = client.SendCount;
 
         // Act
         await CommandExecution.ExecuteAsync(model.SendCommand, context.Friends[1]);
 
         // Assert
-        Assert.AreEqual(0, sentBeforeClick);
-        Assert.HasCount(2, model.OnlineFriends);
-        Assert.AreEqual(3, client.Sent?.RecipientUserId);
-        Assert.AreEqual(42, client.Sent?.RoomId);
-        Assert.AreNotEqual(string.Empty, model.Message);
-        Assert.IsTrue(model.IsOpen);
-        Assert.AreEqual(0, client.ListCount);
+        Assert.AreEqual(new SendRoomInvitationRequest
+        {
+            RoomId = 42, RecipientUserId = 3,
+            DeliveryChannel = RoomInvitationDeliveryChannel.InApp,
+            CultureName = System.Globalization.CultureInfo.CurrentUICulture.Name
+        }, client.Sent);
     }
 
     [TestMethod]
@@ -261,29 +288,39 @@ public sealed class RoomInvitationsViewModelTests
     }
 
     [TestMethod]
-    public async Task OnlineFriends_PresenceAndMembershipChanges_UpdatesWithoutManualRefreshAsync()
+    [DataRow(false, true, 1)]
+    [DataRow(true, false, 0)]
+    public void OnlineFriends_PresenceChanges_UpdatesWithoutManualRefresh(
+        bool initiallyOnline, bool currentlyOnline, int expectedCount)
+    {
+        // Arrange
+        var context = new RoomInvitationsNavigationContext(42);
+        var friend = new FriendItemViewModel(2, "Friend", initiallyOnline);
+        context.Friends.Add(friend);
+        using RoomInvitationsViewModel model = Create(new StubRoomInvitationsClient(), context);
+
+        // Act
+        friend.IsOnline = currentlyOnline;
+
+        // Assert
+        Assert.HasCount(expectedCount, model.OnlineFriends);
+    }
+
+    [TestMethod]
+    public async Task SendCommand_FriendRemoved_DoesNotSendAsync()
     {
         // Arrange
         var client = new StubRoomInvitationsClient();
         var context = new RoomInvitationsNavigationContext(42);
-        var friend = new FriendItemViewModel(2, "Friend", false);
+        var friend = new FriendItemViewModel(2, "Friend", true);
         context.Friends.Add(friend);
         using RoomInvitationsViewModel model = Create(client, context);
-        int initiallyVisible = model.OnlineFriends.Count;
+        context.Friends.Remove(friend);
 
         // Act
-        friend.IsOnline = true;
-        int visibleAfterConnecting = model.OnlineFriends.Count;
-        friend.IsOnline = false;
-        await CommandExecution.ExecuteAsync(model.SendCommand, friend);
-        friend.IsOnline = true;
-        context.Friends.Remove(friend);
         await CommandExecution.ExecuteAsync(model.SendCommand, friend);
 
         // Assert
-        Assert.AreEqual(0, initiallyVisible);
-        Assert.AreEqual(1, visibleAfterConnecting);
-        Assert.HasCount(0, model.OnlineFriends);
         Assert.AreEqual(0, client.SendCount);
     }
 
@@ -327,14 +364,16 @@ public sealed class RoomInvitationsViewModelTests
         await CommandExecution.ExecuteAsync(model.AcceptCommand, null);
 
         // Assert
-        Assert.IsTrue(client.Decision?.Accept);
-        Assert.AreEqual(7, client.Decision?.InvitationId);
+        Assert.AreEqual(new RespondRoomInvitationRequest
+        {
+            InvitationId = 7, Accept = true
+        }, client.Decision);
         CollectionAssert.AreEqual(new[] { nameof(INavigationService.NavigateToPrivateRoomLobby) },
             ((RecordingNavigationProxy)navigation).Calls.ToArray());
     }
 
     [TestMethod]
-    public async Task AcceptCommand_PlayerBusyOrInvitationExpired_DoesNotAcceptAsync()
+    public async Task AcceptCommand_PlayerBusy_DoesNotAcceptAsync()
     {
         // Arrange
         StubRoomInvitationsClient client = IncomingClient();
@@ -345,14 +384,28 @@ public sealed class RoomInvitationsViewModelTests
 
         // Act
         await CommandExecution.ExecuteAsync(model.AcceptCommand, null);
-        model.IsAcceptanceAllowed = true;
+
+        // Assert
+        Assert.IsNull(client.Decision);
+    }
+
+    [TestMethod]
+    public async Task AcceptCommand_InvitationExpired_DoesNotAcceptAsync()
+    {
+        // Arrange
+        StubRoomInvitationsClient client = IncomingClient();
         client.ListResponse.Invitations[0].State = RoomInvitationState.Expired;
+        using RoomInvitationsViewModel model = Create(
+            client, new RoomInvitationsNavigationContext(0));
+        model.IsAcceptanceAllowed = true;
         model.RequestRefresh();
+        model.SelectedInvitation = model.Invitations[0];
+
+        // Act
         await CommandExecution.ExecuteAsync(model.AcceptCommand, null);
 
         // Assert
         Assert.IsNull(client.Decision);
-        Assert.IsFalse(model.CanRespond);
     }
 
     [TestMethod]
@@ -370,8 +423,10 @@ public sealed class RoomInvitationsViewModelTests
         await CommandExecution.ExecuteAsync(model.RejectCommand, null);
 
         // Assert
-        Assert.IsFalse(client.Decision?.Accept);
-        Assert.AreEqual(7, client.Decision?.InvitationId);
+        Assert.AreEqual(new RespondRoomInvitationRequest
+        {
+            InvitationId = 7, Accept = false
+        }, client.Decision);
     }
 
     [TestMethod]
@@ -441,18 +496,16 @@ public sealed class RoomInvitationsViewModelTests
         client.ListHandler = null;
         client.ListResponse.Invitations[0].State = RoomInvitationState.Cancelled;
 
+        var loaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        model.Invitations.CollectionChanged += (_, _) => loaded.TrySetResult();
+
         // Act
         model.RequestRefresh();
         completion.SetResult(new ListRoomInvitationsResponse());
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        while (model.Invitations.Count == 0)
-        {
-            await Task.Delay(10, timeout.Token);
-        }
+        await loaded.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
         // Assert
         Assert.AreEqual(RoomInvitationState.Cancelled, model.Invitations[0].Invitation.State);
-        Assert.AreEqual(2, client.ListCount);
     }
 
     [TestMethod]

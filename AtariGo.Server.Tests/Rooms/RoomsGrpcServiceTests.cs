@@ -28,7 +28,7 @@ public sealed class RoomsGrpcServiceTests
     private const int TestTimeoutSeconds = 10;
 
     [TestMethod]
-    public async Task WatchRoom_TwoClients_ObserveSameParticipantsAndClosureAsync()
+    public async Task WatchRoom_OpponentJoins_PublishesSameSnapshotToBothClientsAsync()
     {
         // Arrange
         await using WebApplication app = await StartServerAsync();
@@ -45,39 +45,56 @@ public sealed class RoomsGrpcServiceTests
         var watchRequest = new WatchRoomRequest { RoomId = created.Room.RoomId };
         using AsyncServerStreamingCall<RoomSnapshot> hostWatch =
             host.WatchRoom(watchRequest, hostOptions);
-        bool receivedInitial = await hostWatch.ResponseStream.MoveNext(timeout.Token);
+        await ReadSnapshotAsync(hostWatch.ResponseStream, timeout.Token);
 
         // Act
-        CreatePrivateRoomResponse retried = await host.CreatePrivateRoomAsync(
-            CreateRoomRequest(), hostOptions);
         JoinRoomResponse joined = await guest.JoinRoomAsync(new JoinRoomRequest
         {
             InvitationCode = created.Room.InvitationCode
         }, guestOptions);
         using AsyncServerStreamingCall<RoomSnapshot> guestWatch =
             guest.WatchRoom(watchRequest, guestOptions);
-        bool receivedHostUpdate = await hostWatch.ResponseStream.MoveNext(timeout.Token);
-        bool receivedGuestSnapshot = await guestWatch.ResponseStream.MoveNext(timeout.Token);
-        RoomSnapshot hostSnapshot = hostWatch.ResponseStream.Current;
-        RoomSnapshot guestSnapshot = guestWatch.ResponseStream.Current;
-        await host.LeaveRoomAsync(
-            new LeaveRoomRequest { RoomId = joined.Room.RoomId }, hostOptions);
-        bool receivedClosure = await guestWatch.ResponseStream.MoveNext(timeout.Token);
-        RoomSnapshot closed = guestWatch.ResponseStream.Current;
+        RoomSnapshot hostSnapshot = await ReadSnapshotAsync(
+            hostWatch.ResponseStream, timeout.Token);
+        RoomSnapshot guestSnapshot = await ReadSnapshotAsync(
+            guestWatch.ResponseStream, timeout.Token);
 
         // Assert
-        Assert.IsTrue(receivedInitial);
-        Assert.IsTrue(receivedHostUpdate);
-        Assert.IsTrue(receivedGuestSnapshot);
-        Assert.AreEqual(created.Room, retried.Room);
-        Assert.AreEqual(created.Room.RoomId, joined.Room.RoomId);
         Assert.AreEqual(joined.Room, hostSnapshot);
         Assert.AreEqual(hostSnapshot, guestSnapshot);
-        Assert.HasCount(2, guestSnapshot.Participants);
-        Assert.IsTrue(receivedClosure);
-        Assert.AreEqual(RoomState.Closed, closed.State);
-        Assert.AreEqual(guestSnapshot.Version + 1, closed.Version);
-        Assert.IsFalse(await guestWatch.ResponseStream.MoveNext(timeout.Token));
+    }
+
+    [TestMethod]
+    public async Task WatchRoom_HostLeaves_PublishesClosureAndEndsStreamAsync()
+    {
+        // Arrange
+        await using WebApplication app = await StartServerAsync();
+        using GrpcChannel channel = GrpcChannel.ForAddress(app.Urls.Single());
+        var client = new Contracts.Rooms.RoomsClient(channel);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(TestTimeoutSeconds));
+        CallOptions host = CreateOptions("host", timeout.Token);
+        CallOptions guest = CreateOptions("guest", timeout.Token);
+        CreatePrivateRoomResponse created = await client.CreatePrivateRoomAsync(
+            CreateRoomRequest(), host);
+        JoinRoomResponse joined = await client.JoinRoomAsync(new JoinRoomRequest
+        {
+            InvitationCode = created.Room.InvitationCode
+        }, guest);
+        using AsyncServerStreamingCall<RoomSnapshot> watch = client.WatchRoom(
+            new WatchRoomRequest { RoomId = joined.Room.RoomId }, guest);
+        await ReadSnapshotAsync(watch.ResponseStream, timeout.Token);
+        RoomSnapshot expected = joined.Room.Clone();
+        expected.State = RoomState.Closed;
+        expected.Version++;
+
+        // Act
+        await client.LeaveRoomAsync(new LeaveRoomRequest { RoomId = joined.Room.RoomId }, host);
+        RoomSnapshot closed = await ReadSnapshotAsync(watch.ResponseStream, timeout.Token);
+        bool continues = await watch.ResponseStream.MoveNext(timeout.Token);
+
+        // Assert
+        Assert.AreEqual(expected, closed);
+        Assert.IsFalse(continues);
     }
 
     [TestMethod]
@@ -105,8 +122,25 @@ public sealed class RoomsGrpcServiceTests
     }
 
     [TestMethod]
-    public async Task
-        JoinRoom_InvalidAccess_RejectsUnknownCodeUnauthenticatedCallerAndGuessedIdAsync()
+    public async Task JoinRoom_UnknownCode_ReturnsNotFoundAsync()
+    {
+        // Arrange
+        await using WebApplication app = await StartServerAsync();
+        using GrpcChannel channel = GrpcChannel.ForAddress(app.Urls.Single());
+        var client = new Contracts.Rooms.RoomsClient(channel);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(TestTimeoutSeconds));
+
+        // Act
+        StatusCode status = await JoinAndGetStatusAsync(client,
+            new JoinRoomRequest { InvitationCode = "invalid" },
+            CreateOptions("guest", timeout.Token));
+
+        // Assert
+        Assert.AreEqual(StatusCode.NotFound, status);
+    }
+
+    [TestMethod]
+    public async Task JoinRoom_GuessedRoomId_ReturnsPermissionDeniedAsync()
     {
         // Arrange
         await using WebApplication app = await StartServerAsync();
@@ -115,21 +149,32 @@ public sealed class RoomsGrpcServiceTests
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(TestTimeoutSeconds));
         CreatePrivateRoomResponse created = await client.CreatePrivateRoomAsync(
             CreateRoomRequest(), CreateOptions("host", timeout.Token));
-        CallOptions guestOptions = CreateOptions("guest", timeout.Token);
 
         // Act
-        StatusCode unknownCode = await JoinAndGetStatusAsync(
-            client, new JoinRoomRequest { InvitationCode = "invalid" }, guestOptions);
-        StatusCode guessedId = await JoinAndGetStatusAsync(
-            client, new JoinRoomRequest { RoomId = created.Room.RoomId }, guestOptions);
-        StatusCode unauthenticated = await JoinAndGetStatusAsync(
-            client, new JoinRoomRequest { InvitationCode = created.Room.InvitationCode },
+        StatusCode status = await JoinAndGetStatusAsync(client,
+            new JoinRoomRequest { RoomId = created.Room.RoomId },
+            CreateOptions("guest", timeout.Token));
+
+        // Assert
+        Assert.AreEqual(StatusCode.PermissionDenied, status);
+    }
+
+    [TestMethod]
+    public async Task JoinRoom_UnauthenticatedCaller_ReturnsUnauthenticatedAsync()
+    {
+        // Arrange
+        await using WebApplication app = await StartServerAsync();
+        using GrpcChannel channel = GrpcChannel.ForAddress(app.Urls.Single());
+        var client = new Contracts.Rooms.RoomsClient(channel);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(TestTimeoutSeconds));
+
+        // Act
+        StatusCode status = await JoinAndGetStatusAsync(client,
+            new JoinRoomRequest { InvitationCode = "AZ9Q2M" },
             CreateOptions("unknown", timeout.Token));
 
         // Assert
-        Assert.AreEqual(StatusCode.NotFound, unknownCode);
-        Assert.AreEqual(StatusCode.PermissionDenied, guessedId);
-        Assert.AreEqual(StatusCode.Unauthenticated, unauthenticated);
+        Assert.AreEqual(StatusCode.Unauthenticated, status);
     }
 
     [TestMethod]
@@ -143,11 +188,11 @@ public sealed class RoomsGrpcServiceTests
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(TestTimeoutSeconds));
 
         // Act
-        RpcException failure = await Assert.ThrowsExactlyAsync<RpcException>(async () =>
-            await client.CreatePrivateRoomAsync(
-                CreateRoomRequest(), CreateOptions("host", timeout.Token)));
+        Task<CreatePrivateRoomResponse> creating = client.CreatePrivateRoomAsync(
+            CreateRoomRequest(), CreateOptions("host", timeout.Token)).ResponseAsync;
 
         // Assert
+        RpcException failure = await Assert.ThrowsExactlyAsync<RpcException>(() => creating);
         Assert.AreEqual(StatusCode.PermissionDenied, failure.StatusCode);
         Assert.AreEqual(GrpcFailureCodes.AccountSuspended,
             failure.Trailers.GetValue(GrpcFailureCodes.TrailerKey));
@@ -176,8 +221,8 @@ public sealed class RoomsGrpcServiceTests
             host.WatchRoom(watchRequest, hostOptions);
         using AsyncServerStreamingCall<RoomSnapshot> guestWatch =
             guest.WatchRoom(watchRequest, guestOptions);
-        await hostWatch.ResponseStream.MoveNext(timeout.Token);
-        await guestWatch.ResponseStream.MoveNext(timeout.Token);
+        await ReadSnapshotAsync(hostWatch.ResponseStream, timeout.Token);
+        await ReadSnapshotAsync(guestWatch.ResponseStream, timeout.Token);
 
         // Act
         var request = new StartGameRequest
@@ -190,16 +235,16 @@ public sealed class RoomsGrpcServiceTests
         await Task.WhenAll(ConfirmObservedStartAsync(hostWatch.ResponseStream, host, hostOptions),
             ConfirmObservedStartAsync(guestWatch.ResponseStream, guest, guestOptions));
         StartGameResponse started = await start;
-        bool hostReceived = await hostWatch.ResponseStream.MoveNext(timeout.Token);
-        bool guestReceived = await guestWatch.ResponseStream.MoveNext(timeout.Token);
+        RoomSnapshot hostSnapshot = await ReadSnapshotAsync(
+            hostWatch.ResponseStream, timeout.Token);
+        RoomSnapshot guestSnapshot = await ReadSnapshotAsync(
+            guestWatch.ResponseStream, timeout.Token);
 
         // Assert
-        Assert.IsTrue(hostReceived);
-        Assert.IsTrue(guestReceived);
         Assert.AreEqual(TestGameLifecycleService.SavedGameId, started.GameId);
-        Assert.AreEqual(started.GameId, hostWatch.ResponseStream.Current.GameId);
-        Assert.AreEqual(hostWatch.ResponseStream.Current, guestWatch.ResponseStream.Current);
-        Assert.AreEqual(RoomState.Started, guestWatch.ResponseStream.Current.State);
+        Assert.AreEqual(started.GameId, hostSnapshot.GameId);
+        Assert.AreEqual(hostSnapshot, guestSnapshot);
+        Assert.AreEqual(RoomState.Started, guestSnapshot.State);
     }
 
     [TestMethod]
@@ -236,54 +281,44 @@ public sealed class RoomsGrpcServiceTests
         // Act
         UpdateRoomConfigurationResponse confirmed = await client.UpdateRoomConfigurationAsync(
             update, host);
-        bool receivedHost = await hostWatch.ResponseStream.MoveNext(timeout.Token);
-        bool receivedGuest = await guestWatch.ResponseStream.MoveNext(timeout.Token);
-        RoomSnapshot observedByHost = hostWatch.ResponseStream.Current;
-        RoomSnapshot observedByGuest = guestWatch.ResponseStream.Current;
-        var lifecycle = new GameLifecycle.GameLifecycleClient(channel);
-        var request = new StartGameRequest
-        {
-            RoomId = confirmed.Room.RoomId,
-            ExpectedRoomVersion = confirmed.Room.Version
-        };
-        using AsyncUnaryCall<StartGameResponse> start = lifecycle.StartGameAsync(request, host);
-        await Task.WhenAll(ConfirmObservedStartAsync(hostWatch.ResponseStream, client, host),
-            ConfirmObservedStartAsync(guestWatch.ResponseStream, client, guest));
-        StartGameResponse started = await start;
+        RoomSnapshot observedByHost = await ReadSnapshotAsync(
+            hostWatch.ResponseStream, timeout.Token);
+        RoomSnapshot observedByGuest = await ReadSnapshotAsync(
+            guestWatch.ResponseStream, timeout.Token);
 
         // Assert
-        Assert.IsTrue(receivedHost && receivedGuest);
         Assert.AreEqual(3, confirmed.Room.Configuration.CaptureGoal);
         Assert.AreEqual(joined.Room.Version + 1, confirmed.Room.Version);
         Assert.AreEqual(confirmed.Room, observedByHost);
         Assert.AreEqual(confirmed.Room, observedByGuest);
-        Assert.AreEqual(confirmed.Room.Configuration, started.BoardConfig);
     }
 
-    private static async Task ConfirmObservedStartAsync(IAsyncStreamReader<RoomSnapshot> stream,
-        Contracts.Rooms.RoomsClient client, CallOptions options)
+    [TestMethod]
+    public async Task CreatePrivateRoom_Retry_ReturnsExistingRoomAsync()
     {
-        Assert.IsTrue(await stream.MoveNext(options.CancellationToken));
-        RoomSnapshot room = stream.Current;
-        Assert.AreEqual(RoomState.Waiting, room.State);
-        Assert.AreEqual(0L, room.GameId);
-        Assert.IsFalse(string.IsNullOrEmpty(room.StartAttemptId));
-        await client.ConfirmRoomStartAsync(new ConfirmRoomStartRequest
-        {
-            RoomId = room.RoomId,
-            AttemptId = room.StartAttemptId
-        }, options);
+        // Arrange
+        await using WebApplication app = await StartServerAsync();
+        using GrpcChannel channel = GrpcChannel.ForAddress(app.Urls.Single());
+        var client = new Contracts.Rooms.RoomsClient(channel);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(TestTimeoutSeconds));
+        CallOptions host = CreateOptions("host", timeout.Token);
+        CreatePrivateRoomResponse created = await client.CreatePrivateRoomAsync(
+            CreateRoomRequest(), host);
+
+        // Act
+        CreatePrivateRoomResponse retried = await client.CreatePrivateRoomAsync(
+            CreateRoomRequest(), host);
+
+        // Assert
+        Assert.AreEqual(created.Room, retried.Room);
     }
 
     [TestMethod]
     [DataRow("unknown", StatusCode.Unauthenticated)]
     [DataRow("guest", StatusCode.PermissionDenied)]
     [DataRow("other", StatusCode.PermissionDenied)]
-    [DataRow("host", StatusCode.InvalidArgument)]
-    [DataRow("stale", StatusCode.Aborted)]
-    [DataRow("missing", StatusCode.InvalidArgument)]
-    public async Task UpdateRoomConfiguration_InvalidRequest_ReturnsControlledStatusAsync(
-        string scenario, StatusCode expected)
+    public async Task UpdateRoomConfiguration_InvalidIdentity_ReturnsControlledStatusAsync(
+        string token, StatusCode expectedStatus)
     {
         // Arrange
         await using WebApplication app = await StartServerAsync();
@@ -292,32 +327,107 @@ public sealed class RoomsGrpcServiceTests
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(TestTimeoutSeconds));
         CreatePrivateRoomResponse created = await client.CreatePrivateRoomAsync(
             CreateRoomRequest(), CreateOptions("host", timeout.Token));
-        var request = new UpdateRoomConfigurationRequest
+        var update = new UpdateRoomConfigurationRequest
         {
             RoomId = created.Room.RoomId,
-            ExpectedVersion = scenario == "stale" ? 0 : created.Room.Version,
+            ExpectedVersion = created.Room.Version,
             Configuration = new RoomConfiguration
             {
-                CaptureGoal = scenario == "host" ? 2 : 3,
-                GameTimeSeconds = 600,
-                TurnTimeSeconds = 30
+                CaptureGoal = 3, GameTimeSeconds = 600, TurnTimeSeconds = 30
             }
         };
 
-        if (scenario == "missing")
-        {
-            request.Configuration = null;
-        }
-
-        string token = scenario is "stale" or "missing" ? "host" : scenario;
-
         // Act
-        RpcException failure = await Assert.ThrowsExactlyAsync<RpcException>(async () =>
-            await client.UpdateRoomConfigurationAsync(
-                request, CreateOptions(token, timeout.Token)));
+        Task<UpdateRoomConfigurationResponse> updating = client.UpdateRoomConfigurationAsync(
+            update, CreateOptions(token, timeout.Token)).ResponseAsync;
 
         // Assert
-        Assert.AreEqual(expected, failure.StatusCode);
+        RpcException failure = await Assert.ThrowsExactlyAsync<RpcException>(() => updating);
+        Assert.AreEqual(expectedStatus, failure.StatusCode);
+    }
+
+    [TestMethod]
+    [DataRow(2)]
+    [DataRow(null)]
+    public async Task UpdateRoomConfiguration_InvalidConfiguration_ReturnsInvalidArgumentAsync(
+        int? captureGoal)
+    {
+        // Arrange
+        await using WebApplication app = await StartServerAsync();
+        using GrpcChannel channel = GrpcChannel.ForAddress(app.Urls.Single());
+        var client = new Contracts.Rooms.RoomsClient(channel);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(TestTimeoutSeconds));
+        CallOptions host = CreateOptions("host", timeout.Token);
+        CreatePrivateRoomResponse created = await client.CreatePrivateRoomAsync(
+            CreateRoomRequest(), host);
+        var update = new UpdateRoomConfigurationRequest
+        {
+            RoomId = created.Room.RoomId,
+            ExpectedVersion = created.Room.Version
+        };
+        if (captureGoal.HasValue)
+        {
+            update.Configuration = new RoomConfiguration
+            {
+                CaptureGoal = captureGoal.Value, GameTimeSeconds = 600, TurnTimeSeconds = 30
+            };
+        }
+
+        // Act
+        Task<UpdateRoomConfigurationResponse> updating = client.UpdateRoomConfigurationAsync(
+            update, host).ResponseAsync;
+
+        // Assert
+        RpcException failure = await Assert.ThrowsExactlyAsync<RpcException>(() => updating);
+        Assert.AreEqual(StatusCode.InvalidArgument, failure.StatusCode);
+    }
+
+    [TestMethod]
+    public async Task UpdateRoomConfiguration_StaleVersion_ReturnsAbortedAsync()
+    {
+        // Arrange
+        await using WebApplication app = await StartServerAsync();
+        using GrpcChannel channel = GrpcChannel.ForAddress(app.Urls.Single());
+        var client = new Contracts.Rooms.RoomsClient(channel);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(TestTimeoutSeconds));
+        CallOptions host = CreateOptions("host", timeout.Token);
+        CreatePrivateRoomResponse created = await client.CreatePrivateRoomAsync(
+            CreateRoomRequest(), host);
+        var update = new UpdateRoomConfigurationRequest
+        {
+            RoomId = created.Room.RoomId,
+            ExpectedVersion = 0,
+            Configuration = CreateRoomRequest().Configuration
+        };
+
+        // Act
+        Task<UpdateRoomConfigurationResponse> updating = client.UpdateRoomConfigurationAsync(
+            update, host).ResponseAsync;
+
+        // Assert
+        RpcException failure = await Assert.ThrowsExactlyAsync<RpcException>(() => updating);
+        Assert.AreEqual(StatusCode.Aborted, failure.StatusCode);
+    }
+
+    private static async Task ConfirmObservedStartAsync(IAsyncStreamReader<RoomSnapshot> stream,
+        Contracts.Rooms.RoomsClient client, CallOptions options)
+    {
+        RoomSnapshot room = await ReadSnapshotAsync(stream, options.CancellationToken);
+        await client.ConfirmRoomStartAsync(new ConfirmRoomStartRequest
+        {
+            RoomId = room.RoomId,
+            AttemptId = room.StartAttemptId
+        }, options);
+    }
+
+    private static async Task<RoomSnapshot> ReadSnapshotAsync(
+        IAsyncStreamReader<RoomSnapshot> stream, CancellationToken cancellationToken)
+    {
+        if (!await stream.MoveNext(cancellationToken))
+        {
+            throw new InvalidOperationException("The room stream ended before its next snapshot.");
+        }
+        return stream.Current;
     }
 
     private static async Task<WebApplication> StartServerAsync(

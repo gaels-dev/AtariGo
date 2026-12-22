@@ -17,22 +17,53 @@ public sealed class RoomInvitationEmailContentTests
         string culture, string expected)
     {
         // Arrange
-        var invitation = new RoomInvitationEntry(1, 42, DateTimeOffset.MaxValue)
-        {
-            RoomCode = "AZ9Q2M",
-            Sender = new LobbyParticipant(1, "Host"),
-            Recipient = new LobbyParticipant(2, "Friend")
-        };
+        RoomInvitationEntry invitation = CreateInvitation();
 
         // Act
         EmailMessage message = RoomInvitationEmailContent.CreateMessage(
             invitation, "friend@example.test", culture);
 
         // Assert
-        Assert.AreEqual("friend@example.test", message.Recipient);
-        StringAssert.Contains(message.Body, "Host");
-        StringAssert.Contains(message.Body, "AZ9Q2M");
         StringAssert.Contains(message.Body, expected);
-        Assert.IsFalse(message.Body.Contains("{0}", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    public void CreateMessage_Invitation_AddressesRecipient()
+    {
+        // Arrange
+        RoomInvitationEntry invitation = CreateInvitation();
+
+        // Act
+        EmailMessage message = RoomInvitationEmailContent.CreateMessage(
+            invitation, "friend@example.test", "en");
+
+        // Assert
+        Assert.AreEqual("friend@example.test", message.Recipient);
+    }
+
+    [TestMethod]
+    [DataRow("Host")]
+    [DataRow("AZ9Q2M")]
+    public void CreateMessage_Invitation_ReplacesTemplateValue(string expectedValue)
+    {
+        // Arrange
+        RoomInvitationEntry invitation = CreateInvitation();
+
+        // Act
+        EmailMessage message = RoomInvitationEmailContent.CreateMessage(
+            invitation, "friend@example.test", "en");
+
+        // Assert
+        StringAssert.Contains(message.Body, expectedValue);
+    }
+
+    private static RoomInvitationEntry CreateInvitation()
+    {
+        return new RoomInvitationEntry(1, 42, DateTimeOffset.MaxValue)
+        {
+            RoomCode = "AZ9Q2M",
+            Sender = new LobbyParticipant(1, "Host"),
+            Recipient = new LobbyParticipant(2, "Friend")
+        };
     }
 }

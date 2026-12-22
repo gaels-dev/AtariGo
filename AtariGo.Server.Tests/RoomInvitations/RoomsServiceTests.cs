@@ -11,201 +11,298 @@ namespace AtariGo.Server.Tests.RoomInvitations;
 public sealed class RoomsServiceTests
 {
     [TestMethod]
-    public void SendRoomInvitation_Duplicate_ReturnsSamePendingInvitationAndNotifiesRecipient()
+    public void SendRoomInvitation_Duplicate_ReturnsSamePendingInvitation()
     {
         // Arrange
-        var connections = new SessionConnectionRegistry();
-        using SessionConnectionLease guest = Connect(connections, 2);
-        var rooms = new RoomsService(
-            TimeProvider.System, connections, NullLogger<RoomsService>.Instance);
-        PrivateRoom room = CreateRoom(rooms);
-        var command = new SendRoomInvitationCommand(room.RoomId, 2);
+        using var context = new InvitationTestContext();
+        RoomInvitationEntry first = context.Send();
 
         // Act
-        RoomInvitationResult first = rooms.SendRoomInvitation(
-            command, new LobbyParticipant(2, "Guest"), 1);
-        RoomInvitationResult duplicate = rooms.SendRoomInvitation(
-            command, new LobbyParticipant(2, "Guest"), 1);
-        bool notified = guest.OutboundEvents.Reader.TryRead(out var notification);
+        RoomInvitationEntry duplicate = context.Send();
 
         // Assert
-        Assert.AreEqual(RoomInvitationOperationStatus.Success, first.Status);
-        Assert.AreEqual(first.Invitation, duplicate.Invitation);
-        Assert.IsTrue(notified);
+        Assert.AreEqual(first, duplicate);
+    }
+
+    [TestMethod]
+    public void SendRoomInvitation_OnlineRecipient_NotifiesRecipient()
+    {
+        // Arrange
+        using var context = new InvitationTestContext();
+
+        // Act
+        context.Send();
+        context.Guest.OutboundEvents.Reader.TryRead(out var notification);
+
+        // Assert
         Assert.IsNotNull(notification?.RoomInvitationsChanged);
-        Assert.HasCount(1, rooms.ListRoomInvitations(2, null));
-        Assert.HasCount(0, rooms.ListRoomInvitations(3, room.RoomId));
     }
 
     [TestMethod]
     public async Task RespondRoomInvitation_ConcurrentAcceptances_AssignsOnlyOneOpponentAsync()
     {
         // Arrange
-        var connections = new SessionConnectionRegistry();
-        using SessionConnectionLease second = Connect(connections, 2);
-        using SessionConnectionLease third = Connect(connections, 3);
-        var rooms = new RoomsService(
-            TimeProvider.System, connections, NullLogger<RoomsService>.Instance);
-        PrivateRoom room = CreateRoom(rooms);
-        RoomInvitationEntry first = Send(rooms, room.RoomId, 2);
-        RoomInvitationEntry other = Send(rooms, room.RoomId, 3);
+        using var context = new InvitationTestContext();
+        using SessionConnectionLease third = Connect(context.Connections, 3);
+        RoomInvitationEntry first = context.Send();
+        RoomInvitationEntry other = Send(context.Rooms, context.Room.RoomId, 3);
 
         // Act
-        Task<RoomInvitationResult> left = Task.Run(() => rooms.RespondRoomInvitation(
+        Task<RoomInvitationResult> left = Task.Run(() => context.Rooms.RespondRoomInvitation(
             new RespondRoomInvitationCommand(first.InvitationId, true),
             new LobbyParticipant(2, "B")));
-        Task<RoomInvitationResult> right = Task.Run(() => rooms.RespondRoomInvitation(
+        Task<RoomInvitationResult> right = Task.Run(() => context.Rooms.RespondRoomInvitation(
             new RespondRoomInvitationCommand(other.InvitationId, true),
             new LobbyParticipant(3, "C")));
-        RoomInvitationResult[] results = await Task.WhenAll(left, right);
-        RoomInvitationResult winner = results.Single(result =>
-            result.Status == RoomInvitationOperationStatus.Success);
+        RoomInvitationResult[] responses = await Task.WhenAll(left, right);
+        RoomInvitationResult winner = responses.Single(response =>
+            response.Status == RoomInvitationOperationStatus.Success);
+        RoomInvitationEntry[] unavailable = context.Rooms
+            .ListRoomInvitations(1, context.Room.RoomId)
+            .Where(invitation => invitation.State == RoomInvitationStatus.Unavailable).ToArray();
 
         // Assert
-        Assert.AreEqual(1, results.Count(
-            result => result.Status == RoomInvitationOperationStatus.Success));
         Assert.IsNotNull(winner.Room?.Opponent);
         Assert.AreEqual(RoomInvitationStatus.Accepted, winner.Invitation?.State);
-        Assert.HasCount(1, rooms.ListRoomInvitations(1, room.RoomId).Where(invitation =>
-            invitation.State == RoomInvitationStatus.Unavailable).ToArray());
+        Assert.HasCount(1, unavailable);
     }
 
     [TestMethod]
-    public void RespondRoomInvitation_AfterConfigurationChange_UsesLatestRoomAndIsRepeatable()
+    public void RespondRoomInvitation_AfterConfigurationChange_UsesLatestConfiguration()
     {
         // Arrange
-        var connections = new SessionConnectionRegistry();
-        using SessionConnectionLease guest = Connect(connections, 2);
-        var rooms = new RoomsService(
-            TimeProvider.System, connections, NullLogger<RoomsService>.Instance);
-        PrivateRoom room = CreateRoom(rooms);
-        RoomInvitationEntry invitation = Send(rooms, room.RoomId, 2);
-        rooms.UpdateRoomConfiguration(new UpdateRoomConfigurationCommand(
-            room.RoomId, new LobbyConfiguration(5, 600, 30), room.Version), 1);
-        var decision = new RespondRoomInvitationCommand(invitation.InvitationId, true);
+        using var context = new InvitationTestContext();
+        RoomInvitationEntry invitation = context.Send();
+        var expected = new LobbyConfiguration(5, 600, 30);
+        context.Rooms.UpdateRoomConfiguration(new UpdateRoomConfigurationCommand(
+            context.Room.RoomId, expected, context.Room.Version), 1);
 
         // Act
-        RoomInvitationResult accepted = rooms.RespondRoomInvitation(
-            decision, new LobbyParticipant(2, "Guest"));
-        RoomInvitationResult repeated = rooms.RespondRoomInvitation(
-            decision, new LobbyParticipant(2, "Guest"));
+        RoomInvitationResult accepted = context.Accept(invitation);
 
         // Assert
-        Assert.AreEqual(RoomInvitationOperationStatus.Success, accepted.Status);
-        Assert.AreEqual(5, accepted.Room?.Configuration.CaptureGoal);
+        Assert.AreEqual(expected, accepted.Room?.Configuration);
+    }
+
+    [TestMethod]
+    public void RespondRoomInvitation_RepeatedAcceptance_ReturnsSameRoom()
+    {
+        // Arrange
+        using var context = new InvitationTestContext();
+        RoomInvitationEntry invitation = context.Send();
+        RoomInvitationResult accepted = context.Accept(invitation);
+
+        // Act
+        RoomInvitationResult repeated = context.Accept(invitation);
+
+        // Assert
         Assert.AreEqual(accepted.Room, repeated.Room);
     }
 
     [TestMethod]
-    [DataRow("cancel")]
-    [DataRow("reject")]
-    [DataRow("close")]
-    [DataRow("code")]
-    [DataRow("expire")]
-    public void RespondRoomInvitation_InvalidatedInvitation_CannotJoin(string scenario)
+    public void RespondRoomInvitation_CancelledInvitation_CannotJoin()
     {
         // Arrange
-        var connections = new SessionConnectionRegistry();
-        using SessionConnectionLease guest = Connect(connections, 2);
-        var time = new ManualTimeProvider();
-        var rooms = new RoomsService(time, connections, NullLogger<RoomsService>.Instance);
-        PrivateRoom room = CreateRoom(rooms);
-        RoomInvitationEntry invitation = Send(rooms, room.RoomId, 2);
+        using var context = new InvitationTestContext();
+        RoomInvitationEntry invitation = context.Send();
+        context.Rooms.CancelRoomInvitation(invitation.InvitationId, 1);
 
         // Act
-        Invalidate(rooms, invitation, scenario);
-        if (scenario == "expire")
-        {
-            time.Advance(TimeSpan.FromMinutes(2));
-        }
+        RoomInvitationResult acceptance = context.Accept(invitation);
 
-        RoomInvitationResult result = rooms.RespondRoomInvitation(
-            new RespondRoomInvitationCommand(invitation.InvitationId, true),
+        // Assert
+        Assert.AreNotEqual(RoomInvitationOperationStatus.Success, acceptance.Status);
+    }
+
+    [TestMethod]
+    public void RespondRoomInvitation_RejectedInvitation_CannotJoin()
+    {
+        // Arrange
+        using var context = new InvitationTestContext();
+        RoomInvitationEntry invitation = context.Send();
+        context.Rooms.RespondRoomInvitation(
+            new RespondRoomInvitationCommand(invitation.InvitationId, false),
             new LobbyParticipant(2, "Guest"));
 
+        // Act
+        RoomInvitationResult acceptance = context.Accept(invitation);
+
         // Assert
-        Assert.AreNotEqual(RoomInvitationOperationStatus.Success, result.Status);
+        Assert.AreNotEqual(RoomInvitationOperationStatus.Success, acceptance.Status);
     }
 
     [TestMethod]
-    public void InvitationOperations_InvalidActorOrOfflineRecipient_RejectsWithoutMutation()
+    public void RespondRoomInvitation_ClosedRoom_CannotJoin()
     {
         // Arrange
-        var connections = new SessionConnectionRegistry();
-        using SessionConnectionLease guest = Connect(connections, 2);
-        var rooms = new RoomsService(
-            TimeProvider.System, connections, NullLogger<RoomsService>.Instance);
-        PrivateRoom room = CreateRoom(rooms);
-        RoomInvitationEntry invitation = Send(rooms, room.RoomId, 2);
+        using var context = new InvitationTestContext();
+        RoomInvitationEntry invitation = context.Send();
+        context.Rooms.LeaveRoom(1, context.Room.RoomId);
 
         // Act
-        RoomInvitationResult nonHost = rooms.SendRoomInvitation(
-            new SendRoomInvitationCommand(room.RoomId, 2), new LobbyParticipant(2, "B"), 3);
-        RoomInvitationResult offline = rooms.SendRoomInvitation(
-            new SendRoomInvitationCommand(room.RoomId, 3), new LobbyParticipant(3, "C"), 1);
-        RoomInvitationResult stranger = rooms.RespondRoomInvitation(
+        RoomInvitationResult acceptance = context.Accept(invitation);
+
+        // Assert
+        Assert.AreNotEqual(RoomInvitationOperationStatus.Success, acceptance.Status);
+    }
+
+    [TestMethod]
+    public void RespondRoomInvitation_RoomOccupiedByCode_CannotJoin()
+    {
+        // Arrange
+        using var context = new InvitationTestContext();
+        RoomInvitationEntry invitation = context.Send();
+        context.Rooms.JoinRoom(new LobbyParticipant(3, "Other"),
+            new RoomLocator(0, context.Room.InvitationCode));
+
+        // Act
+        RoomInvitationResult acceptance = context.Accept(invitation);
+
+        // Assert
+        Assert.AreNotEqual(RoomInvitationOperationStatus.Success, acceptance.Status);
+    }
+
+    [TestMethod]
+    public void RespondRoomInvitation_ExpiredInvitation_CannotJoin()
+    {
+        // Arrange
+        using var context = new InvitationTestContext();
+        RoomInvitationEntry invitation = context.Send();
+        context.Time.Advance(TimeSpan.FromMinutes(2));
+
+        // Act
+        RoomInvitationResult acceptance = context.Accept(invitation);
+
+        // Assert
+        Assert.AreNotEqual(RoomInvitationOperationStatus.Success, acceptance.Status);
+    }
+
+    [TestMethod]
+    public void SendRoomInvitation_NonHost_PreservesPendingInvitation()
+    {
+        // Arrange
+        using var context = new InvitationTestContext();
+        RoomInvitationEntry invitation = context.Send();
+
+        // Act
+        RoomInvitationResult sending = context.Rooms.SendRoomInvitation(
+            new SendRoomInvitationCommand(context.Room.RoomId, 2),
+            new LobbyParticipant(2, "Guest"), 3);
+        RoomInvitationEntry current = context.Rooms.ListRoomInvitations(2, null).Single();
+
+        // Assert
+        Assert.AreEqual(RoomInvitationOperationStatus.PermissionDenied, sending.Status);
+        Assert.AreEqual(invitation, current);
+    }
+
+    [TestMethod]
+    public void SendRoomInvitation_OfflineRecipient_DoesNotCreateInvitation()
+    {
+        // Arrange
+        using var context = new InvitationTestContext();
+
+        // Act
+        RoomInvitationResult sending = context.Rooms.SendRoomInvitation(
+            new SendRoomInvitationCommand(context.Room.RoomId, 3),
+            new LobbyParticipant(3, "Other"), 1);
+        IReadOnlyList<RoomInvitationEntry> invitations = context.Rooms.ListRoomInvitations(3, null);
+
+        // Assert
+        Assert.AreEqual(RoomInvitationOperationStatus.RecipientOffline, sending.Status);
+        Assert.HasCount(0, invitations);
+    }
+
+    [TestMethod]
+    public void RespondRoomInvitation_ForeignRecipient_PreservesPendingInvitation()
+    {
+        // Arrange
+        using var context = new InvitationTestContext();
+        RoomInvitationEntry invitation = context.Send();
+
+        // Act
+        RoomInvitationResult acceptance = context.Rooms.RespondRoomInvitation(
             new RespondRoomInvitationCommand(invitation.InvitationId, true),
-            new LobbyParticipant(3, "C"));
-        RoomInvitationResult cancellation = rooms.CancelRoomInvitation(invitation.InvitationId, 2);
+            new LobbyParticipant(3, "Other"));
+        RoomInvitationEntry current = context.Rooms.ListRoomInvitations(2, null).Single();
 
         // Assert
-        Assert.AreEqual(RoomInvitationOperationStatus.PermissionDenied, nonHost.Status);
-        Assert.AreEqual(RoomInvitationOperationStatus.RecipientOffline, offline.Status);
-        Assert.AreEqual(RoomInvitationOperationStatus.PermissionDenied, stranger.Status);
+        Assert.AreEqual(RoomInvitationOperationStatus.PermissionDenied, acceptance.Status);
+        Assert.AreEqual(invitation, current);
+    }
+
+    [TestMethod]
+    public void CancelRoomInvitation_Recipient_PreservesPendingInvitation()
+    {
+        // Arrange
+        using var context = new InvitationTestContext();
+        RoomInvitationEntry invitation = context.Send();
+
+        // Act
+        RoomInvitationResult cancellation = context.Rooms.CancelRoomInvitation(
+            invitation.InvitationId, 2);
+        RoomInvitationEntry current = context.Rooms.ListRoomInvitations(2, null).Single();
+
+        // Assert
         Assert.AreEqual(RoomInvitationOperationStatus.PermissionDenied, cancellation.Status);
-        Assert.AreEqual(RoomInvitationStatus.Pending,
-            rooms.ListRoomInvitations(2, null).Single().State);
+        Assert.AreEqual(invitation, current);
     }
 
     [TestMethod]
-    public void RemoveExpiredRoomsAndInvitations_ExpiredEntries_NotifiesAndReleasesMemory()
+    public void RemoveExpiredRoomsAndInvitations_ExpiredInvitation_NotifiesRecipient()
     {
         // Arrange
-        var connections = new SessionConnectionRegistry();
-        using SessionConnectionLease guest = Connect(connections, 2);
-        var time = new ManualTimeProvider();
-        var rooms = new RoomsService(time, connections, NullLogger<RoomsService>.Instance);
-        PrivateRoom room = CreateRoom(rooms);
-        Send(rooms, room.RoomId, 2);
-        guest.OutboundEvents.Reader.TryRead(out _);
+        using var context = new InvitationTestContext();
+        context.Send();
+        context.Guest.OutboundEvents.Reader.TryRead(out _);
+        context.Time.Advance(TimeSpan.FromMinutes(2));
 
         // Act
-        time.Advance(TimeSpan.FromMinutes(2));
-        rooms.RemoveExpiredRoomsAndInvitations();
-        bool notified = guest.OutboundEvents.Reader.TryRead(out _);
-        RoomInvitationStatus state = rooms.ListRoomInvitations(2, null).Single().State;
-        time.Advance(TimeSpan.FromMinutes(2));
-        rooms.RemoveExpiredRoomsAndInvitations();
+        context.Rooms.RemoveExpiredRoomsAndInvitations();
+        context.Guest.OutboundEvents.Reader.TryRead(out var notification);
+        RoomInvitationEntry expired = context.Rooms.ListRoomInvitations(2, null).Single();
 
         // Assert
-        Assert.IsTrue(notified);
-        Assert.AreEqual(RoomInvitationStatus.Expired, state);
-        Assert.HasCount(0, rooms.ListRoomInvitations(2, null));
+        Assert.AreEqual(RoomInvitationStatus.Expired, expired.State);
+        Assert.IsNotNull(notification?.RoomInvitationsChanged);
     }
 
     [TestMethod]
-    public void SendRoomInvitation_EmailToOfflineFriend_ExpiresWithRoom()
+    public void RemoveExpiredRoomsAndInvitations_RetentionElapsed_ReleasesInvitation()
     {
         // Arrange
-        var time = new ManualTimeProvider();
-        var rooms = new RoomsService(time, new SessionConnectionRegistry(),
-            NullLogger<RoomsService>.Instance);
-        PrivateRoom room = CreateRoom(rooms);
-        var command = new SendRoomInvitationCommand(room.RoomId, 2) { SendByEmail = true };
+        using var context = new InvitationTestContext();
+        context.Send();
+        context.Time.Advance(TimeSpan.FromMinutes(2));
+        context.Rooms.RemoveExpiredRoomsAndInvitations();
+        context.Time.Advance(TimeSpan.FromMinutes(2));
 
         // Act
-        RoomInvitationResult result = rooms.SendRoomInvitation(
-            command, new LobbyParticipant(2, "Friend"), 1);
-        time.Advance(TimeSpan.FromMinutes(3));
-        RoomInvitationStatus beforeExpiry = rooms.ListRoomInvitations(2, null).Single().State;
-        time.Advance(TimeSpan.FromMinutes(57));
-        rooms.RemoveExpiredRoomsAndInvitations();
+        context.Rooms.RemoveExpiredRoomsAndInvitations();
+        IReadOnlyList<RoomInvitationEntry> invitations = context.Rooms.ListRoomInvitations(2, null);
 
         // Assert
-        Assert.AreEqual(RoomInvitationOperationStatus.Success, result.Status);
-        Assert.AreEqual(RoomInvitationStatus.Pending, beforeExpiry);
-        Assert.AreNotEqual(RoomInvitationStatus.Pending,
-            rooms.ListRoomInvitations(2, null).Single().State);
+        Assert.HasCount(0, invitations);
+    }
+
+    [TestMethod]
+    [DataRow(3, RoomInvitationStatus.Pending)]
+    [DataRow(60, RoomInvitationStatus.Expired)]
+    public void SendRoomInvitation_EmailToOfflineFriend_ExpiresWithRoom(
+        int elapsedMinutes, RoomInvitationStatus expectedState)
+    {
+        // Arrange
+        using var context = new InvitationTestContext();
+        var command = new SendRoomInvitationCommand(context.Room.RoomId, 3) { SendByEmail = true };
+        context.Rooms.SendRoomInvitation(
+            command, new LobbyParticipant(3, "Friend"), 1);
+        context.Time.Advance(TimeSpan.FromMinutes(elapsedMinutes));
+
+        // Act
+        context.Rooms.RemoveExpiredRoomsAndInvitations();
+        RoomInvitationEntry current = context.Rooms.ListRoomInvitations(3, null).Single();
+
+        // Assert
+        Assert.AreEqual(expectedState, current.State);
     }
 
     private static SessionConnectionLease Connect(SessionConnectionRegistry registry, int userId)
@@ -213,40 +310,55 @@ public sealed class RoomsServiceTests
         return registry.Register(new SessionConnectionInfo(userId, userId, "Player")
         {
             Friends = Array.Empty<FriendPresenceEntry>()
-        })!;
-    }
-
-    private static PrivateRoom CreateRoom(RoomsService rooms)
-    {
-        return rooms.CreatePrivateRoom(new LobbyParticipant(1, "Host"),
-            new LobbyConfiguration(1, 600, 30)).Room!;
+        }) ?? throw new InvalidOperationException("The test connection could not be registered.");
     }
 
     private static RoomInvitationEntry Send(RoomsService rooms, int roomId, int recipientId)
     {
         return rooms.SendRoomInvitation(new SendRoomInvitationCommand(roomId, recipientId),
-            new LobbyParticipant(recipientId, "Recipient"), 1).Invitation!;
+            new LobbyParticipant(recipientId, "Recipient"), 1).Invitation
+            ?? throw new InvalidOperationException("The test invitation could not be created.");
     }
 
-    private static void Invalidate(
-        RoomsService rooms, RoomInvitationEntry invitation, string scenario)
+    private sealed class InvitationTestContext : IDisposable
     {
-        switch (scenario)
+        public InvitationTestContext()
         {
-            case "cancel":
-                rooms.CancelRoomInvitation(invitation.InvitationId, 1);
-                break;
-            case "reject":
-                rooms.RespondRoomInvitation(new RespondRoomInvitationCommand(
-                    invitation.InvitationId, false), new LobbyParticipant(2, "B"));
-                break;
-            case "close":
-                rooms.LeaveRoom(1, invitation.RoomId);
-                break;
-            case "code":
-                rooms.JoinRoom(new LobbyParticipant(3, "C"),
-                    new RoomLocator(0, invitation.RoomCode));
-                break;
+            Time = new ManualTimeProvider();
+            Connections = new SessionConnectionRegistry();
+            Guest = Connect(Connections, 2);
+            Rooms = new RoomsService(Time, Connections, NullLogger<RoomsService>.Instance);
+            Room = Rooms.CreatePrivateRoom(new LobbyParticipant(1, "Host"),
+                new LobbyConfiguration(1, 600, 30)).Room
+                ?? throw new InvalidOperationException("The test room could not be created.");
+        }
+
+        public ManualTimeProvider Time { get; }
+
+        public SessionConnectionRegistry Connections { get; }
+
+        public SessionConnectionLease Guest { get; }
+
+        public RoomsService Rooms { get; }
+
+        public PrivateRoom Room { get; }
+
+        public RoomInvitationEntry Send()
+        {
+            return RoomsServiceTests.Send(Rooms, Room.RoomId, 2);
+        }
+
+        public RoomInvitationResult Accept(RoomInvitationEntry invitation)
+        {
+            return Rooms.RespondRoomInvitation(
+                new RespondRoomInvitationCommand(invitation.InvitationId, true),
+                new LobbyParticipant(2, "Guest"));
+        }
+
+        public void Dispose()
+        {
+            Guest.Dispose();
+            Connections.Dispose();
         }
     }
 }

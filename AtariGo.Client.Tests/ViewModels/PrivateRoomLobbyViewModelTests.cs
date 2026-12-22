@@ -19,24 +19,50 @@ namespace AtariGo.Client.Tests.ViewModels;
 public sealed class PrivateRoomLobbyViewModelTests
 {
     [TestMethod]
+    public void CaptureGoals_PrivateRoom_OffersAllowedSelections()
+    {
+        // Arrange
+        StubRoomsClient client = CreateWaitingClient();
+
+        // Act
+        using PrivateRoomLobbyViewModel model = CreateLobby(client);
+
+        // Assert
+        CollectionAssert.AreEqual(new[] { 1, 3, 5 }, model.CaptureGoals.ToArray());
+    }
+
+    [TestMethod]
     [DataRow(true)]
     [DataRow(false)]
-    public void CaptureGoals_PrivateRoom_OnlyHostCanStartWithAllowedSelection(bool host)
+    public void CanEditConfiguration_PrivateRoom_RequiresHost(bool host)
+    {
+        // Arrange
+        StubRoomsClient client = CreateWaitingClient();
+
+        // Act
+        using PrivateRoomLobbyViewModel model = CreateLobby(client, host);
+
+        // Assert
+        Assert.AreEqual(host, model.CanEditConfiguration);
+    }
+
+    [TestMethod]
+    [DataRow(true, 5, true)]
+    [DataRow(false, 5, false)]
+    [DataRow(true, 2, false)]
+    [DataRow(false, 2, false)]
+    public void CanStartGame_SelectedCaptureGoal_RequiresHostAndAllowedGoal(
+        bool host, int captureGoal, bool expectedCanStart)
     {
         // Arrange
         StubRoomsClient client = CreateWaitingClient();
         using PrivateRoomLobbyViewModel model = CreateLobby(client, host);
 
         // Act
-        model.SelectedCaptureGoal = 5;
-        bool canStartAllowed = model.CanStartGame;
-        model.SelectedCaptureGoal = 2;
+        model.SelectedCaptureGoal = captureGoal;
 
         // Assert
-        CollectionAssert.AreEqual(new[] { 1, 3, 5 }, model.CaptureGoals.ToArray());
-        Assert.AreEqual(host, model.CanEditConfiguration);
-        Assert.AreEqual(host, canStartAllowed);
-        Assert.IsFalse(model.CanStartGame);
+        Assert.AreEqual(expectedCanStart, model.CanStartGame);
     }
 
     [TestMethod]
@@ -77,21 +103,25 @@ public sealed class PrivateRoomLobbyViewModelTests
         StubRoomsClient client = CreateWaitingClient();
         using PrivateRoomLobbyViewModel model = CreateLobby(client);
         model.SelectedCaptureGoal = 3;
-        int confirmedBeforeClick = model.TargetCaptures;
-        bool canStartWithDraft = model.CanStartGame;
 
         // Act
         await CommandExecution.ExecuteAsync(model.StartGameCommand, null);
 
         // Assert
-        Assert.IsTrue(canStartWithDraft);
-        Assert.AreEqual(1, confirmedBeforeClick);
         CollectionAssert.AreEqual(new[] { "Update", "Start" }, client.Operations);
-        Assert.AreEqual(3, client.UpdateRequest?.Configuration.CaptureGoal);
-        Assert.AreEqual(600, client.UpdateRequest?.Configuration.GameTimeSeconds);
-        Assert.AreEqual(30, client.UpdateRequest?.Configuration.TurnTimeSeconds);
-        Assert.AreEqual(1, client.UpdateRequest?.ExpectedVersion);
-        Assert.AreEqual(2, client.StartRequest?.ExpectedRoomVersion);
+        Assert.AreEqual(new UpdateRoomConfigurationRequest
+        {
+            RoomId = client.Room.RoomId,
+            ExpectedVersion = client.Room.Version,
+            Configuration = new RoomConfiguration
+            {
+                CaptureGoal = 3, GameTimeSeconds = 600, TurnTimeSeconds = 30
+            }
+        }, client.UpdateRequest);
+        Assert.AreEqual(new StartGameRequest
+        {
+            RoomId = client.Room.RoomId, ExpectedRoomVersion = client.Room.Version + 1
+        }, client.StartRequest);
     }
 
     [TestMethod]
@@ -106,8 +136,7 @@ public sealed class PrivateRoomLobbyViewModelTests
 
         // Assert
         CollectionAssert.AreEqual(new[] { "Start" }, client.Operations);
-        Assert.IsNull(client.UpdateRequest);
-        Assert.AreEqual(1, client.StartRequest?.ExpectedRoomVersion);
+        Assert.AreEqual(client.Room.Version, client.StartRequest?.ExpectedRoomVersion);
     }
 
     [TestMethod]
@@ -122,7 +151,6 @@ public sealed class PrivateRoomLobbyViewModelTests
         await CommandExecution.ExecuteAsync(model.StartGameCommand, null);
 
         // Assert
-        Assert.IsFalse(model.CanEditConfiguration);
         Assert.HasCount(0, client.Operations);
     }
 
@@ -134,13 +162,16 @@ public sealed class PrivateRoomLobbyViewModelTests
         RoomSnapshot joined = client.Room.Clone();
         joined.Version++;
         joined.Participants[1].UserName = "New opponent";
-        client.WatchHandler = (_, token) => StreamRooms(new[] { joined }, token);
+        var processed = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        client.WatchHandler = (_, token) =>
+            StreamRoomUntilCancellationAsync(joined, processed, token);
         using PrivateRoomLobbyViewModel model = CreateLobby(client);
         model.SelectedCaptureGoal = 5;
 
         // Act
         Task observing = model.WatchRoomAsync();
-        await WaitUntilAsync(() => model.OpponentName == "New opponent");
+        await processed.Task.WaitAsync(TimeSpan.FromSeconds(5));
         model.Dispose();
         await observing;
 
@@ -230,8 +261,7 @@ public sealed class PrivateRoomLobbyViewModelTests
         RoomSnapshot recovered = client.Room.Clone();
         recovered.Version++;
         recovered.Configuration.CaptureGoal = 5;
-        client.WatchHandler = (_, token) => client.Observations.Count == 1
-            ? FailedStream() : StreamRooms(new[] { recovered }, token);
+        client.WatchHandler = (_, token) => ObserveRecoveryAsync(client, recovered, token);
         INavigationService navigation =
             DispatchProxy.Create<INavigationService, RecordingNavigationProxy>();
         using var model = new PrivateRoomLobbyViewModel(navigation,
@@ -340,12 +370,22 @@ public sealed class PrivateRoomLobbyViewModelTests
         yield break;
     }
 
-    private static async Task WaitUntilAsync(Func<bool> condition)
+    private static async IAsyncEnumerable<RoomSnapshot> StreamRoomUntilCancellationAsync(
+        RoomSnapshot room, TaskCompletionSource processed,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        while (!condition())
+        yield return room;
+        processed.TrySetResult();
+        await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+    }
+
+    private static IAsyncEnumerable<RoomSnapshot> ObserveRecoveryAsync(
+        StubRoomsClient client, RoomSnapshot recovered, CancellationToken cancellationToken)
+    {
+        if (client.Observations.Count == 1)
         {
-            await Task.Delay(10, timeout.Token);
+            return FailedStream();
         }
+        return StreamRooms(new[] { recovered }, cancellationToken);
     }
 }

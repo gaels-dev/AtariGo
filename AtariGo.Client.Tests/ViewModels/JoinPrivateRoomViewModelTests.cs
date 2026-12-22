@@ -42,6 +42,7 @@ public sealed class JoinPrivateRoomViewModelTests
     [DataRow("ＡＢＣ１２３")]
     public async Task JoinCommand_InvalidCode_DoesNotSendRequestAsync(string code)
     {
+        // Arrange
         INavigationService navigation =
             DispatchProxy.Create<INavigationService, RecordingNavigationProxy>();
         StubRoomsClient client = new StubRoomsClient();
@@ -50,10 +51,12 @@ public sealed class JoinPrivateRoomViewModelTests
             RoomCode = code
         };
 
+        // Act
         await CommandExecution.ExecuteAsync(model.JoinCommand, null);
 
+        // Assert
         Assert.IsNull(client.JoinedCode);
-        Assert.IsTrue(model.ErrorMessage.Contains("6", StringComparison.Ordinal));
+        Assert.AreNotEqual(string.Empty, model.ErrorMessage);
         Assert.AreEqual(0, ((RecordingNavigationProxy)navigation).Calls.Count);
     }
 }

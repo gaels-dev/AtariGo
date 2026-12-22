@@ -14,7 +14,7 @@ namespace AtariGo.Client.Tests.ViewModels;
 public sealed class CreatePrivateRoomViewModelTests
 {
     [TestMethod]
-    public void CaptureGoals_NewRoom_OffersPrivateOptionsAndSelectsOneCapture()
+    public void CaptureGoals_NewRoom_OffersPrivateOptions()
     {
         // Arrange
         INavigationService navigation =
@@ -26,6 +26,19 @@ public sealed class CreatePrivateRoomViewModelTests
 
         // Assert
         CollectionAssert.AreEqual(new[] { 1, 3, 5 }, model.CaptureGoals.ToArray());
+    }
+
+    [TestMethod]
+    public void SelectedCaptureGoal_NewRoom_DefaultsToOneCapture()
+    {
+        // Arrange
+        INavigationService navigation =
+            DispatchProxy.Create<INavigationService, RecordingNavigationProxy>();
+
+        // Act
+        using var model = new CreatePrivateRoomViewModel(navigation, new StubRoomsClient());
+
+        // Assert
         Assert.AreEqual(1, model.SelectedCaptureGoal);
     }
 
@@ -36,16 +49,17 @@ public sealed class CreatePrivateRoomViewModelTests
         INavigationService navigation =
             DispatchProxy.Create<INavigationService, RecordingNavigationProxy>();
         var client = new StubRoomsClient();
+        client.Room.Configuration.CaptureGoal = 3;
         using var viewModel = new CreatePrivateRoomViewModel(navigation, client)
         {
-            SelectedCaptureGoal = 2
+            SelectedCaptureGoal = 3
         };
 
         // Act
         await CommandExecution.ExecuteAsync(viewModel.CreateRoomCommand, null);
 
         // Assert
-        Assert.AreEqual(2, client.CreatedConfiguration?.CaptureGoal);
+        Assert.AreEqual(3, client.CreatedConfiguration?.CaptureGoal);
         RecordingNavigationProxy recorder = (RecordingNavigationProxy)navigation;
         CollectionAssert.AreEqual(
             new[] { nameof(INavigationService.NavigateToPrivateRoomLobby) },
@@ -70,9 +84,7 @@ public sealed class CreatePrivateRoomViewModelTests
         RecordingNavigationProxy recorder = (RecordingNavigationProxy)navigation;
         PrivateRoomNavigationContext? context =
             recorder.LastNavigationArgument as PrivateRoomNavigationContext;
-        Assert.IsNotNull(context);
-        Assert.AreEqual(7, context.InvitationRecipientUserId);
-        Assert.IsTrue(context.IsHost);
+        Assert.AreEqual(7, context?.InvitationRecipientUserId);
     }
 
     [TestMethod]

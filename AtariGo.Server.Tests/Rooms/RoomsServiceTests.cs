@@ -12,148 +12,224 @@ namespace AtariGo.Server.Tests.Rooms;
 public sealed class RoomsServiceTests
 {
     private const long SavedGameId = 42;
+    private static readonly TimeSpan completionTimeout = TimeSpan.FromSeconds(5);
 
     [TestMethod]
-    public async Task ReserveStart_RequiresFreshConfirmationsFromBothPlayersAsync()
+    public async Task CompleteStart_BothPlayersConfirm_PublishesStartedRoomAsync()
     {
         // Arrange
-        var time = new ManualTimeProvider();
-        using var connections = new SessionConnectionRegistry();
-        var service = new RoomsService(time, connections, NullLogger<RoomsService>.Instance);
+        using RoomTestContext context = new RoomTestContext();
+        RoomsService service = context.Service;
         PrivateRoom room = CreateRoomWithOpponent(service);
-        var request = new RoomStartRequest(room.RoomId, room.Version, room.Host.UserId)
-        {
-            RequirePlayerConfirmation = true
-        };
-        RoomStartReservation start = service.ReserveStart(request).Reservation!;
-        int opponentId = room.Opponent!.UserId;
+        RoomStartReservation start = ReserveStart(service, room, true);
+        using CancellationTokenSource timeout = new CancellationTokenSource(completionTimeout);
 
         // Act
-        RoomOperationStatus foreign = service.ConfirmStart(room.RoomId, start.ReservationId, 99);
-        RoomOperationStatus stale = service.ConfirmStart(room.RoomId, Guid.NewGuid(), opponentId);
         service.ConfirmStart(room.RoomId, start.ReservationId, room.Host.UserId);
-        RoomOperationResult early = service.CompleteStart(start, SavedGameId);
-        service.ConfirmStart(room.RoomId, start.ReservationId, opponentId);
-        bool ready = await service.WaitForStartConfirmationAsync(start, CancellationToken.None);
+        service.ConfirmStart(room.RoomId, start.ReservationId, room.Opponent!.UserId);
+        bool ready = await service.WaitForStartConfirmationAsync(start, timeout.Token);
         RoomOperationResult finished = service.CompleteStart(start, SavedGameId);
 
         // Assert
         Assert.AreEqual(start.ReservationId, start.Room.StartAttemptId);
-        Assert.AreEqual(RoomOperationStatus.NotMember, foreign);
-        Assert.AreEqual(RoomOperationStatus.StartInterrupted, stale);
-        Assert.AreEqual(RoomOperationStatus.StartInterrupted, early.Status);
         Assert.IsTrue(ready);
         Assert.AreEqual(SavedGameId, finished.Room?.GameId);
         Assert.IsNull(finished.Room?.StartAttemptId);
     }
 
     [TestMethod]
-    [DataRow(true, PrivateRoomNotice.OpponentDisconnected)]
-    [DataRow(false, PrivateRoomNotice.HostDisconnected)]
-    public async Task ReserveStart_MissingConfirmation_PublishesDepartureAsync(bool hostConfirms,
-        PrivateRoomNotice expected)
+    public void ConfirmStart_ForeignPlayer_RejectsConfirmation()
     {
         // Arrange
-        var time = new ManualTimeProvider();
-        using var connections = new SessionConnectionRegistry();
-        var service = new RoomsService(time, connections, NullLogger<RoomsService>.Instance);
+        using RoomTestContext context = new RoomTestContext();
+        PrivateRoom room = CreateRoomWithOpponent(context.Service);
+        RoomStartReservation start = ReserveStart(context.Service, room, true);
+
+        // Act
+        RoomOperationStatus confirmation = context.Service.ConfirmStart(
+            room.RoomId, start.ReservationId, 99);
+
+        // Assert
+        Assert.AreEqual(RoomOperationStatus.NotMember, confirmation);
+    }
+
+    [TestMethod]
+    public void ConfirmStart_UnknownAttempt_RejectsConfirmation()
+    {
+        // Arrange
+        using RoomTestContext context = new RoomTestContext();
+        PrivateRoom room = CreateRoomWithOpponent(context.Service);
+        ReserveStart(context.Service, room, true);
+
+        // Act
+        RoomOperationStatus confirmation = context.Service.ConfirmStart(
+            room.RoomId, Guid.NewGuid(), room.Opponent!.UserId);
+
+        // Assert
+        Assert.AreEqual(RoomOperationStatus.StartInterrupted, confirmation);
+    }
+
+    [TestMethod]
+    public void CompleteStart_OnlyHostConfirms_DoesNotPublishGame()
+    {
+        // Arrange
+        using RoomTestContext context = new RoomTestContext();
+        PrivateRoom room = CreateRoomWithOpponent(context.Service);
+        RoomStartReservation start = ReserveStart(context.Service, room, true);
+        context.Service.ConfirmStart(room.RoomId, start.ReservationId, room.Host.UserId);
+
+        // Act
+        RoomOperationResult completion = context.Service.CompleteStart(start, SavedGameId);
+
+        // Assert
+        Assert.AreEqual(RoomOperationStatus.StartInterrupted, completion.Status);
+        Assert.IsNull(completion.Room?.GameId);
+    }
+
+    [TestMethod]
+    public async Task ReserveStart_OpponentDoesNotConfirm_ReturnsHostToWaitingRoomAsync()
+    {
+        // Arrange
+        using RoomTestContext context = new RoomTestContext();
+        RoomsService service = context.Service;
         PrivateRoom room = CreateRoomWithOpponent(service);
-        int confirmingPlayer = hostConfirms ? room.Host.UserId : room.Opponent!.UserId;
-        var request = new RoomStartRequest(room.RoomId, room.Version, room.Host.UserId)
-        {
-            RequirePlayerConfirmation = true
-        };
-        RoomStartReservation start = service.ReserveStart(request).Reservation!;
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        await using IAsyncEnumerator<RoomOperationResult> watcher = service.WatchRoomAsync(
-            new RoomObservation(confirmingPlayer, room.RoomId, start.Room.Version), timeout.Token)
-            .GetAsyncEnumerator();
+        RoomStartReservation start = ReserveStart(service, room, true);
+        using CancellationTokenSource timeout = new CancellationTokenSource(completionTimeout);
+        await using IAsyncEnumerator<RoomOperationResult> watcher = WatchRoom(
+            service, new RoomObservation(room.Host.UserId, room.RoomId, start.Room.Version),
+            timeout.Token);
 
         // Act
         Task<bool> update = watcher.MoveNextAsync().AsTask();
-        service.ConfirmStart(room.RoomId, start.ReservationId, confirmingPlayer);
-        time.Advance(TimeSpan.FromSeconds(3));
+        service.ConfirmStart(room.RoomId, start.ReservationId, room.Host.UserId);
+        context.Time.Advance(TimeSpan.FromSeconds(3));
         bool ready = await service.WaitForStartConfirmationAsync(start, timeout.Token);
         service.CancelStart(start);
+        PrivateRoom observed = await ReadObservedRoomAsync(watcher, update);
 
         // Assert
         Assert.IsFalse(ready);
-        Assert.IsTrue(await update);
-        Assert.AreEqual(expected, watcher.Current.Room?.Notice);
-        Assert.AreEqual(!hostConfirms, watcher.Current.Room?.IsClosed);
-        Assert.IsNull(watcher.Current.Room?.GameId);
-        if (hostConfirms)
-        {
-            Assert.IsNull(watcher.Current.Room?.Opponent);
-        }
+        Assert.AreEqual(PrivateRoomNotice.OpponentDisconnected, observed.Notice);
+        Assert.IsFalse(observed.IsClosed);
+        Assert.IsNull(observed.GameId);
+        Assert.IsNull(observed.Opponent);
     }
 
     [TestMethod]
-    [DataRow(true, PrivateRoomNotice.HostDisconnected)]
-    [DataRow(false, PrivateRoomNotice.OpponentDisconnected)]
-    public async Task PlayerDisconnected_WaitingRoom_NotifiesRemainingPlayerAsync(bool isHost,
-        PrivateRoomNotice expected)
+    public async Task ReserveStart_HostDoesNotConfirm_ClosesRoomForOpponentAsync()
     {
         // Arrange
-        using var connections = new SessionConnectionRegistry();
-        var service = new RoomsService(TimeProvider.System, connections,
-            NullLogger<RoomsService>.Instance);
+        using RoomTestContext context = new RoomTestContext();
+        RoomsService service = context.Service;
         PrivateRoom room = CreateRoomWithOpponent(service);
-        int departed = isHost ? room.Host.UserId : room.Opponent!.UserId;
-        int remaining = isHost ? room.Opponent!.UserId : room.Host.UserId;
-        using SessionConnectionLease connection = connections.Register(
-            new SessionConnectionInfo(departed, departed, "Player"))!;
-        connections.PlayerDisconnected += service.PlayerDisconnected;
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        await using IAsyncEnumerator<RoomOperationResult> watcher = service.WatchRoomAsync(
-            new RoomObservation(remaining, room.RoomId, room.Version), timeout.Token)
-            .GetAsyncEnumerator();
+        RoomStartReservation start = ReserveStart(service, room, true);
+        using CancellationTokenSource timeout = new CancellationTokenSource(completionTimeout);
+        await using IAsyncEnumerator<RoomOperationResult> watcher = WatchRoom(
+            service, new RoomObservation(room.Opponent!.UserId, room.RoomId, start.Room.Version),
+            timeout.Token);
 
         // Act
         Task<bool> update = watcher.MoveNextAsync().AsTask();
-        connections.Remove(connection);
+        service.ConfirmStart(room.RoomId, start.ReservationId, room.Opponent.UserId);
+        context.Time.Advance(TimeSpan.FromSeconds(3));
+        bool ready = await service.WaitForStartConfirmationAsync(start, timeout.Token);
+        service.CancelStart(start);
+        PrivateRoom observed = await ReadObservedRoomAsync(watcher, update);
 
         // Assert
-        Assert.IsTrue(await update);
-        Assert.AreEqual(expected, watcher.Current.Room?.Notice);
-        Assert.AreEqual(isHost, watcher.Current.Room?.IsClosed);
-        if (!isHost)
-        {
-            Assert.IsNull(watcher.Current.Room?.Opponent);
-        }
+        Assert.IsFalse(ready);
+        Assert.AreEqual(PrivateRoomNotice.HostDisconnected, observed.Notice);
+        Assert.IsTrue(observed.IsClosed);
+        Assert.IsNull(observed.GameId);
     }
 
     [TestMethod]
-    [DataRow(1, RoomOperationStatus.Success)]
-    [DataRow(3, RoomOperationStatus.Success)]
-    [DataRow(5, RoomOperationStatus.Success)]
-    [DataRow(-1, RoomOperationStatus.InvalidConfiguration)]
-    [DataRow(0, RoomOperationStatus.InvalidConfiguration)]
-    [DataRow(2, RoomOperationStatus.InvalidConfiguration)]
-    [DataRow(4, RoomOperationStatus.InvalidConfiguration)]
-    [DataRow(6, RoomOperationStatus.InvalidConfiguration)]
-    [DataRow(int.MaxValue, RoomOperationStatus.InvalidConfiguration)]
-    public void CreatePrivateRoom_CaptureGoal_EnforcesAllowedOptions(int goal,
-        RoomOperationStatus expectedStatus)
+    public async Task PlayerDisconnected_HostLeaves_ClosesRoomForOpponentAsync()
     {
         // Arrange
-        RoomsService service = new RoomsService(TimeProvider.System,
-            new SessionConnectionRegistry(), NullLogger<RoomsService>.Instance);
+        using RoomTestContext context = new RoomTestContext();
+        RoomsService service = context.Service;
+        PrivateRoom room = CreateRoomWithOpponent(service);
+        using SessionConnectionLease connection = context.Connections.Register(
+            new SessionConnectionInfo(room.Host.UserId, room.Host.UserId, "Host"))!;
+        context.Connections.PlayerDisconnected += service.PlayerDisconnected;
+        using CancellationTokenSource timeout = new CancellationTokenSource(completionTimeout);
+        await using IAsyncEnumerator<RoomOperationResult> watcher = WatchRoom(service,
+            new RoomObservation(room.Opponent!.UserId, room.RoomId, room.Version), timeout.Token);
 
         // Act
-        RoomOperationResult result = service.CreatePrivateRoom(new LobbyParticipant(1, "Host"),
-            new LobbyConfiguration(goal, 0, 30));
+        Task<bool> update = watcher.MoveNextAsync().AsTask();
+        context.Connections.Remove(connection);
+        PrivateRoom observed = await ReadObservedRoomAsync(watcher, update);
 
         // Assert
-        Assert.AreEqual(expectedStatus, result.Status);
-        if (expectedStatus == RoomOperationStatus.Success)
-        {
-            Assert.AreEqual(goal, result.Room?.Configuration.CaptureGoal);
-        }
-        else
-        {
-            Assert.IsNull(result.Room);
-        }
+        Assert.AreEqual(PrivateRoomNotice.HostDisconnected, observed.Notice);
+        Assert.IsTrue(observed.IsClosed);
+    }
+
+    [TestMethod]
+    public async Task PlayerDisconnected_OpponentLeaves_ReturnsHostToWaitingRoomAsync()
+    {
+        // Arrange
+        using RoomTestContext context = new RoomTestContext();
+        RoomsService service = context.Service;
+        PrivateRoom room = CreateRoomWithOpponent(service);
+        int opponentId = room.Opponent!.UserId;
+        using SessionConnectionLease connection = context.Connections.Register(
+            new SessionConnectionInfo(opponentId, opponentId, "Opponent"))!;
+        context.Connections.PlayerDisconnected += service.PlayerDisconnected;
+        using CancellationTokenSource timeout = new CancellationTokenSource(completionTimeout);
+        await using IAsyncEnumerator<RoomOperationResult> watcher = WatchRoom(service,
+            new RoomObservation(room.Host.UserId, room.RoomId, room.Version), timeout.Token);
+
+        // Act
+        Task<bool> update = watcher.MoveNextAsync().AsTask();
+        context.Connections.Remove(connection);
+        PrivateRoom observed = await ReadObservedRoomAsync(watcher, update);
+
+        // Assert
+        Assert.AreEqual(PrivateRoomNotice.OpponentDisconnected, observed.Notice);
+        Assert.IsFalse(observed.IsClosed);
+        Assert.IsNull(observed.Opponent);
+    }
+
+    [TestMethod]
+    [DataRow(1)]
+    [DataRow(3)]
+    [DataRow(5)]
+    public void CreatePrivateRoom_AllowedCaptureGoal_CreatesConfiguredRoom(int goal)
+    {
+        // Arrange
+        using RoomTestContext context = new RoomTestContext();
+
+        // Act
+        RoomOperationResult created = context.Service.CreatePrivateRoom(
+            new LobbyParticipant(1, "Host"), new LobbyConfiguration(goal, 0, 30));
+
+        // Assert
+        Assert.AreEqual(RoomOperationStatus.Success, created.Status);
+        Assert.AreEqual(goal, created.Room?.Configuration.CaptureGoal);
+    }
+
+    [TestMethod]
+    [DataRow(-1)]
+    [DataRow(0)]
+    [DataRow(2)]
+    [DataRow(4)]
+    [DataRow(6)]
+    [DataRow(int.MaxValue)]
+    public void CreatePrivateRoom_InvalidCaptureGoal_DoesNotCreateRoom(int goal)
+    {
+        // Arrange
+        using RoomTestContext context = new RoomTestContext();
+
+        // Act
+        RoomOperationResult created = context.Service.CreatePrivateRoom(
+            new LobbyParticipant(1, "Host"), new LobbyConfiguration(goal, 0, 30));
+
+        // Assert
+        Assert.AreEqual(RoomOperationStatus.InvalidConfiguration, created.Status);
+        Assert.IsNull(created.Room);
     }
 
     [TestMethod]
@@ -163,8 +239,8 @@ public sealed class RoomsServiceTests
     public void UpdateRoomConfiguration_HostCaptureGoal_ConfirmsAllowedSelection(int goal)
     {
         // Arrange
-        RoomsService service = new RoomsService(TimeProvider.System,
-            new SessionConnectionRegistry(), NullLogger<RoomsService>.Instance);
+        using RoomTestContext context = new RoomTestContext();
+        RoomsService service = context.Service;
         PrivateRoom room = CreateRoomWithOpponent(service);
         UpdateRoomConfigurationCommand command = new UpdateRoomConfigurationCommand(room.RoomId,
             new LobbyConfiguration(goal, 0, 30), room.Version);
@@ -178,108 +254,172 @@ public sealed class RoomsServiceTests
     }
 
     [TestMethod]
-    public void CreatePrivateRoom_NewRooms_GeneratesUniqueSixCharacterCodesThatAllowJoining()
+    public void CreatePrivateRoom_NewRoom_GeneratesValidInvitationCode()
     {
-        RoomsService service = new RoomsService(TimeProvider.System,
-            new SessionConnectionRegistry(), NullLogger<RoomsService>.Instance);
-        HashSet<string> codes = new HashSet<string>(StringComparer.Ordinal);
-        for (int index = 1; index <= 32; index++)
-        {
-            PrivateRoom room = service.CreatePrivateRoom(new LobbyParticipant(index, "Host"),
-                new LobbyConfiguration(1, 0, 30)).Room!;
+        // Arrange
+        using RoomTestContext context = new RoomTestContext();
 
-            Assert.AreEqual(6, room.InvitationCode.Length);
-            Assert.IsTrue(RoomInvitationCodeRules.IsValid(room.InvitationCode));
-            Assert.IsTrue(codes.Add(room.InvitationCode));
-        }
-        PrivateRoom first = service.CreatePrivateRoom(new LobbyParticipant(100, "Host"),
-            new LobbyConfiguration(1, 0, 30)).Room!;
+        // Act
+        PrivateRoom room = RequireRoom(context.Service.CreatePrivateRoom(
+            new LobbyParticipant(1, "Host"), new LobbyConfiguration(1, 0, 30)));
 
-        RoomOperationResult joined = service.JoinRoom(new LobbyParticipant(101, "Opponent"),
-            new RoomLocator(0, first.InvitationCode));
-
-        Assert.AreEqual(RoomOperationStatus.Success, joined.Status);
-        Assert.AreEqual(first.RoomId, joined.Room!.RoomId);
+        // Assert
+        Assert.IsTrue(RoomInvitationCodeRules.IsValid(room.InvitationCode));
     }
 
     [TestMethod]
-    public async Task ReserveStart_ConcurrentRequests_PublishesOnlyConfirmedGameAsync()
+    public void CreatePrivateRoom_DifferentHosts_GeneratesUniqueInvitationCodes()
     {
         // Arrange
-        var service = new RoomsService(
-            TimeProvider.System,
-            new SessionConnectionRegistry(),
-            NullLogger<RoomsService>.Instance);
+        using RoomTestContext context = new RoomTestContext();
+        const int roomCount = 32;
+        List<string> codes = new List<string>();
+
+        // Act
+        for (int userId = 1; userId <= roomCount; userId++)
+        {
+            RoomOperationResult created = context.Service.CreatePrivateRoom(
+                new LobbyParticipant(userId, "Host"), new LobbyConfiguration(1, 0, 30));
+            codes.Add(RequireRoom(created).InvitationCode);
+        }
+
+        // Assert
+        Assert.AreEqual(roomCount, codes.Distinct(StringComparer.Ordinal).Count());
+    }
+
+    [TestMethod]
+    public void JoinRoom_GeneratedInvitationCode_EntersMatchingRoom()
+    {
+        // Arrange
+        using RoomTestContext context = new RoomTestContext();
+        PrivateRoom room = RequireRoom(context.Service.CreatePrivateRoom(
+            new LobbyParticipant(1, "Host"), new LobbyConfiguration(1, 0, 30)));
+
+        // Act
+        RoomOperationResult joined = context.Service.JoinRoom(new LobbyParticipant(2, "Opponent"),
+            new RoomLocator(0, room.InvitationCode));
+
+        // Assert
+        Assert.AreEqual(RoomOperationStatus.Success, joined.Status);
+        Assert.AreEqual(room.RoomId, joined.Room?.RoomId);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void ReserveStart_ActiveReservation_RejectsAnotherStart(bool gameSaved)
+    {
+        // Arrange
+        using RoomTestContext context = new RoomTestContext();
+        PrivateRoom room = CreateRoomWithOpponent(context.Service);
+        RoomStartReservation reservation = ReserveStart(context.Service, room);
+        if (gameSaved)
+        {
+            context.Service.RecordSavedStart(reservation, SavedGameId);
+        }
+
+        // Act
+        RoomStartReservationResult competing = context.Service.ReserveStart(
+            CreateStartRequest(room));
+
+        // Assert
+        Assert.AreEqual(RoomOperationStatus.StartInProgress, competing.Status);
+    }
+
+    [TestMethod]
+    public async Task CompleteStart_RepeatedConfirmation_PublishesConfirmedGameOnceAsync()
+    {
+        // Arrange
+        using RoomTestContext context = new RoomTestContext();
+        RoomsService service = context.Service;
         PrivateRoom room = CreateRoomWithOpponent(service);
-        var request = new RoomStartRequest(room.RoomId, room.Version, room.Host.UserId);
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        await using IAsyncEnumerator<RoomOperationResult> observer = service.WatchRoomAsync(
-            new RoomObservation(room.Opponent!.UserId, room.RoomId, room.Version),
-            timeout.Token).GetAsyncEnumerator();
+        using CancellationTokenSource timeout = new CancellationTokenSource(completionTimeout);
+        await using IAsyncEnumerator<RoomOperationResult> observer = WatchRoom(service,
+            new RoomObservation(room.Opponent!.UserId, room.RoomId, room.Version), timeout.Token);
         int initializationCount = 0;
         Action initializeGame = () => initializationCount++;
 
         // Act
-        Task<bool> nextUpdate = observer.MoveNextAsync().AsTask();
-        RoomStartReservation reservation = service.ReserveStart(request).Reservation!;
-        RoomStartReservationResult competingStart = service.ReserveStart(request);
-        bool publishedBeforeSaving = nextUpdate.IsCompleted;
-        RoomOperationResult confirmed = service.CompleteStart(reservation, SavedGameId,
-            initializeGame);
-        RoomOperationResult repeatedConfirmation = service.CompleteStart(
+        Task<bool> update = observer.MoveNextAsync().AsTask();
+        RoomStartReservation reservation = ReserveStart(service, room);
+        bool publishedBeforeCompletion = update.IsCompleted;
+        RoomOperationResult confirmed = service.CompleteStart(
             reservation, SavedGameId, initializeGame);
-        bool received = await nextUpdate;
-        RoomStartReservationResult retried = service.ReserveStart(request);
+        RoomOperationResult repeated = service.CompleteStart(
+            reservation, SavedGameId, initializeGame);
+        PrivateRoom observed = await ReadObservedRoomAsync(observer, update);
+        PrivateRoom expected = room with { GameId = SavedGameId, Version = room.Version + 1 };
 
         // Assert
-        Assert.IsFalse(publishedBeforeSaving);
-        Assert.AreEqual(RoomOperationStatus.StartInProgress, competingStart.Status);
-        Assert.IsTrue(received);
-        Assert.AreEqual(SavedGameId, confirmed.Room?.GameId);
-        Assert.AreEqual(confirmed.Room, repeatedConfirmation.Room);
-        Assert.AreEqual(RoomOperationStatus.Success, repeatedConfirmation.Status);
+        Assert.IsFalse(publishedBeforeCompletion);
+        Assert.AreEqual(expected, observed);
+        Assert.AreEqual(new RoomOperationResult(RoomOperationStatus.Success, expected), confirmed);
+        Assert.AreEqual(confirmed, repeated);
         Assert.AreEqual(1, initializationCount);
-        Assert.AreEqual(confirmed.Room, observer.Current.Room);
-        Assert.AreEqual(confirmed.Room, retried.Room);
+    }
+
+    [TestMethod]
+    public void ReserveStart_CompletedGame_ReturnsExistingRoomWithoutNewReservation()
+    {
+        // Arrange
+        using RoomTestContext context = new RoomTestContext();
+        PrivateRoom room = CreateRoomWithOpponent(context.Service);
+        RoomStartReservation reservation = ReserveStart(context.Service, room);
+        RoomOperationResult completed = context.Service.CompleteStart(reservation, SavedGameId);
+
+        // Act
+        RoomStartReservationResult retried = context.Service.ReserveStart(CreateStartRequest(room));
+
+        // Assert
+        Assert.AreEqual(completed.Room, retried.Room);
         Assert.IsNull(retried.Reservation);
     }
 
     [TestMethod]
-    public void ReserveStart_StaleVersionOrOpponent_RejectsStart()
+    public void ReserveStart_StaleVersion_RejectsStart()
     {
         // Arrange
-        var service = new RoomsService(
-            TimeProvider.System,
-            new SessionConnectionRegistry(),
-            NullLogger<RoomsService>.Instance);
-        PrivateRoom room = CreateRoomWithOpponent(service);
-        var stale = new RoomStartRequest(room.RoomId, room.Version - 1, room.Host.UserId);
-        var opponent = new RoomStartRequest(room.RoomId, room.Version, room.Opponent!.UserId);
+        using RoomTestContext context = new RoomTestContext();
+        PrivateRoom room = CreateRoomWithOpponent(context.Service);
+        RoomStartRequest startRequest = new RoomStartRequest(
+            room.RoomId, room.Version - 1, room.Host.UserId);
 
         // Act
-        RoomStartReservationResult staleStart = service.ReserveStart(stale);
-        RoomStartReservationResult opponentStart = service.ReserveStart(opponent);
+        RoomStartReservationResult start = context.Service.ReserveStart(startRequest);
 
         // Assert
-        Assert.AreEqual(RoomOperationStatus.VersionMismatch, staleStart.Status);
-        Assert.AreEqual(RoomOperationStatus.NotMember, opponentStart.Status);
+        Assert.AreEqual(RoomOperationStatus.VersionMismatch, start.Status);
+    }
+
+    [TestMethod]
+    public void ReserveStart_Opponent_RejectsStart()
+    {
+        // Arrange
+        using RoomTestContext context = new RoomTestContext();
+        PrivateRoom room = CreateRoomWithOpponent(context.Service);
+        RoomStartRequest startRequest = new RoomStartRequest(
+            room.RoomId, room.Version, room.Opponent!.UserId);
+
+        // Act
+        RoomStartReservationResult start = context.Service.ReserveStart(startRequest);
+
+        // Assert
+        Assert.AreEqual(RoomOperationStatus.NotMember, start.Status);
     }
 
     [TestMethod]
     public void CancelStart_ActiveReservation_ReleasesForRetry()
     {
         // Arrange
-        var service = new RoomsService(
-            TimeProvider.System,
-            new SessionConnectionRegistry(),
-            NullLogger<RoomsService>.Instance);
+        using RoomTestContext context = new RoomTestContext();
+        RoomsService service = context.Service;
         PrivateRoom room = CreateRoomWithOpponent(service);
-        var request = new RoomStartRequest(room.RoomId, room.Version, room.Host.UserId);
+        var startRequest = new RoomStartRequest(room.RoomId, room.Version, room.Host.UserId);
 
         // Act
-        RoomStartReservation reservation = service.ReserveStart(request).Reservation!;
+        RoomStartReservation reservation = service.ReserveStart(startRequest).Reservation!;
         service.CancelStart(reservation);
-        RoomStartReservationResult retried = service.ReserveStart(request);
+        RoomStartReservationResult retried = service.ReserveStart(startRequest);
         RoomOperationResult confirmed = service.CompleteStart(
             retried.Reservation!, SavedGameId);
 
@@ -289,77 +429,124 @@ public sealed class RoomsServiceTests
     }
 
     [TestMethod]
-    public void ReserveStart_SavedGameRetry_ProtectsCurrentReservation()
+    public void ReserveStart_SavedGameRetry_RecoversSameGameWithNewReservation()
     {
         // Arrange
-        using var connections = new SessionConnectionRegistry();
-        var service = new RoomsService(TimeProvider.System, connections,
-            NullLogger<RoomsService>.Instance);
-        PrivateRoom room = CreateRoomWithOpponent(service);
-        var request = new RoomStartRequest(room.RoomId, room.Version, room.Host.UserId);
-        RoomStartReservation original = service.ReserveStart(request).Reservation!;
-        service.RecordSavedStart(original, SavedGameId);
+        using RoomTestContext context = new RoomTestContext();
+        PrivateRoom room = CreateRoomWithOpponent(context.Service);
+        RoomStartReservation original = ReserveStart(context.Service, room);
+        context.Service.RecordSavedStart(original, SavedGameId);
+        context.Service.CancelStart(original);
 
         // Act
-        RoomStartReservationResult active = service.ReserveStart(request);
-        service.CancelStart(original);
-        RoomStartReservation retry = service.ReserveStart(request).Reservation!;
-        service.CancelStart(original);
-        RoomStartReservationResult competing = service.ReserveStart(request);
-        RoomOperationResult stale = service.CompleteStart(original, SavedGameId);
-        RoomOperationResult wrongGame = service.CompleteStart(retry, SavedGameId + 1);
-        RoomOperationResult confirmed = service.CompleteStart(retry, SavedGameId);
+        RoomStartReservation retry = ReserveStart(context.Service, room);
+        RoomOperationResult confirmed = context.Service.CompleteStart(retry, SavedGameId);
 
         // Assert
-        Assert.AreEqual(RoomOperationStatus.StartInProgress, active.Status);
         Assert.AreEqual(SavedGameId, retry.SavedGameId);
         Assert.AreNotEqual(original.ReservationId, retry.ReservationId);
-        Assert.AreEqual(RoomOperationStatus.StartInProgress, competing.Status);
-        Assert.AreEqual(RoomOperationStatus.StartInProgress, stale.Status);
-        Assert.AreEqual(RoomOperationStatus.StartInProgress, wrongGame.Status);
         Assert.AreEqual(RoomOperationStatus.Success, confirmed.Status);
         Assert.AreEqual(SavedGameId, confirmed.Room?.GameId);
     }
 
     [TestMethod]
-    public async Task UpdateRoomConfiguration_Host_UpdatesBothObserversAndStartConfigurationAsync()
+    public void CancelStart_PreviousReservation_DoesNotReleaseCurrentRetry()
     {
         // Arrange
-        var service = new RoomsService(
-            TimeProvider.System,
-            new SessionConnectionRegistry(),
-            NullLogger<RoomsService>.Instance);
+        using RoomTestContext context = new RoomTestContext();
+        PrivateRoom room = CreateRoomWithOpponent(context.Service);
+        RoomStartReservation original = ReserveStart(context.Service, room);
+        context.Service.RecordSavedStart(original, SavedGameId);
+        context.Service.CancelStart(original);
+        ReserveStart(context.Service, room);
+
+        // Act
+        context.Service.CancelStart(original);
+        RoomStartReservationResult competing = context.Service.ReserveStart(
+            CreateStartRequest(room));
+
+        // Assert
+        Assert.AreEqual(RoomOperationStatus.StartInProgress, competing.Status);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void CompleteStart_InvalidSavedStartMatch_RejectsWithoutChangingRoom(
+        bool useCurrentReservation)
+    {
+        // Arrange
+        using RoomTestContext context = new RoomTestContext();
+        PrivateRoom room = CreateRoomWithOpponent(context.Service);
+        RoomStartReservation original = ReserveStart(context.Service, room);
+        context.Service.RecordSavedStart(original, SavedGameId);
+        context.Service.CancelStart(original);
+        RoomStartReservation retry = ReserveStart(context.Service, room);
+        RoomStartReservation reservation = original;
+        long gameId = SavedGameId;
+        if (useCurrentReservation)
+        {
+            reservation = retry;
+            gameId++;
+        }
+
+        // Act
+        RoomOperationResult rejected = context.Service.CompleteStart(reservation, gameId);
+
+        // Assert
+        Assert.AreEqual(RoomOperationStatus.StartInProgress, rejected.Status);
+        Assert.AreEqual(retry.Room, rejected.Room);
+    }
+
+    [TestMethod]
+    public async Task UpdateRoomConfiguration_Host_PublishesSameVersionToBothObserversAsync()
+    {
+        // Arrange
+        using RoomTestContext context = new RoomTestContext();
+        RoomsService service = context.Service;
         PrivateRoom room = CreateRoomWithOpponent(service);
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        await using IAsyncEnumerator<RoomOperationResult> host = service.WatchRoomAsync(
-            new RoomObservation(room.Host.UserId, room.RoomId, room.Version), timeout.Token)
-            .GetAsyncEnumerator();
-        await using IAsyncEnumerator<RoomOperationResult> guest = service.WatchRoomAsync(
-            new RoomObservation(room.Opponent!.UserId, room.RoomId, room.Version), timeout.Token)
-            .GetAsyncEnumerator();
+        using CancellationTokenSource timeout = new CancellationTokenSource(completionTimeout);
+        await using IAsyncEnumerator<RoomOperationResult> host = WatchRoom(service,
+            new RoomObservation(room.Host.UserId, room.RoomId, room.Version), timeout.Token);
+        await using IAsyncEnumerator<RoomOperationResult> opponent = WatchRoom(service,
+            new RoomObservation(room.Opponent!.UserId, room.RoomId, room.Version), timeout.Token);
         Task<bool> hostUpdate = host.MoveNextAsync().AsTask();
-        Task<bool> guestUpdate = guest.MoveNextAsync().AsTask();
-        var command = new UpdateRoomConfigurationCommand(
+        Task<bool> opponentUpdate = opponent.MoveNextAsync().AsTask();
+        UpdateRoomConfigurationCommand command = new UpdateRoomConfigurationCommand(
             room.RoomId, new LobbyConfiguration(3, 600, 30), room.Version);
-        PrivateRoom? persisted = null;
+        PrivateRoom expected = room with
+        {
+            Configuration = command.Configuration,
+            Version = room.Version + 1
+        };
 
         // Act
         RoomOperationResult updated = service.UpdateRoomConfiguration(command, room.Host.UserId);
-        bool[] received = await Task.WhenAll(hostUpdate, guestUpdate);
-        RoomStartReservation reservation = service.ReserveStart(
-            new RoomStartRequest(room.RoomId, room.Version + 1, room.Host.UserId))
-            .Reservation!;
-        persisted = reservation.Room;
-        RoomOperationResult started = service.CompleteStart(reservation, SavedGameId);
+        PrivateRoom observedByHost = await ReadObservedRoomAsync(host, hostUpdate);
+        PrivateRoom observedByOpponent = await ReadObservedRoomAsync(opponent, opponentUpdate);
 
         // Assert
-        Assert.IsTrue(received.All(value => value));
-        Assert.AreEqual(RoomOperationStatus.Success, updated.Status);
-        Assert.AreEqual(room.Version + 1, updated.Room?.Version);
-        Assert.AreEqual(updated.Room, host.Current.Room);
-        Assert.AreEqual(updated.Room, guest.Current.Room);
-        Assert.AreEqual(command.Configuration, persisted?.Configuration);
-        Assert.AreEqual(SavedGameId, started.Room?.GameId);
+        Assert.AreEqual(new RoomOperationResult(RoomOperationStatus.Success, expected), updated);
+        Assert.AreEqual(expected, observedByHost);
+        Assert.AreEqual(expected, observedByOpponent);
+    }
+
+    [TestMethod]
+    public void ReserveStart_AfterConfigurationUpdate_UsesConfirmedConfiguration()
+    {
+        // Arrange
+        using RoomTestContext context = new RoomTestContext();
+        PrivateRoom room = CreateRoomWithOpponent(context.Service);
+        LobbyConfiguration configuration = new LobbyConfiguration(3, 600, 30);
+        PrivateRoom updated = RequireRoom(context.Service.UpdateRoomConfiguration(
+            new UpdateRoomConfigurationCommand(room.RoomId, configuration, room.Version),
+            room.Host.UserId));
+
+        // Act
+        RoomStartReservation reservation = ReserveStart(context.Service, updated);
+
+        // Assert
+        Assert.AreEqual(configuration, reservation.Room.Configuration);
     }
 
     [TestMethod]
@@ -368,10 +555,8 @@ public sealed class RoomsServiceTests
     public void UpdateRoomConfiguration_NonHost_RejectsAndPreservesRoom(int userId)
     {
         // Arrange
-        var service = new RoomsService(
-            TimeProvider.System,
-            new SessionConnectionRegistry(),
-            NullLogger<RoomsService>.Instance);
+        using RoomTestContext context = new RoomTestContext();
+        RoomsService service = context.Service;
         PrivateRoom room = CreateRoomWithOpponent(service);
         var command = new UpdateRoomConfigurationCommand(
             room.RoomId, new LobbyConfiguration(3, 600, 30), room.Version);
@@ -394,10 +579,8 @@ public sealed class RoomsServiceTests
         int captureGoal, int gameSeconds, int turnSeconds)
     {
         // Arrange
-        var service = new RoomsService(
-            TimeProvider.System,
-            new SessionConnectionRegistry(),
-            NullLogger<RoomsService>.Instance);
+        using RoomTestContext context = new RoomTestContext();
+        RoomsService service = context.Service;
         PrivateRoom room = CreateRoomWithOpponent(service);
         var command = new UpdateRoomConfigurationCommand(
             room.RoomId,
@@ -421,8 +604,8 @@ public sealed class RoomsServiceTests
         int legacySeconds)
     {
         // Arrange
-        var service = new RoomsService(TimeProvider.System, new SessionConnectionRegistry(),
-            NullLogger<RoomsService>.Instance);
+        using RoomTestContext context = new RoomTestContext();
+        RoomsService service = context.Service;
         PrivateRoom room = CreateRoomWithOpponent(service);
         var command = new UpdateRoomConfigurationCommand(room.RoomId,
             new LobbyConfiguration(3, legacySeconds, 30), room.Version);
@@ -434,86 +617,131 @@ public sealed class RoomsServiceTests
     }
 
     [TestMethod]
-    public async Task UpdateRoomConfiguration_UpdateBeforeStart_RejectsStaleStartAndUpdateAsync()
+    public void UpdateRoomConfiguration_PreviousVersion_RejectsSecondUpdate()
     {
         // Arrange
-        var service = new RoomsService(
-            TimeProvider.System,
-            new SessionConnectionRegistry(),
-            NullLogger<RoomsService>.Instance);
-        PrivateRoom room = CreateRoomWithOpponent(service);
-        var command = new UpdateRoomConfigurationCommand(
+        using RoomTestContext context = new RoomTestContext();
+        PrivateRoom room = CreateRoomWithOpponent(context.Service);
+        UpdateRoomConfigurationCommand command = new UpdateRoomConfigurationCommand(
             room.RoomId, new LobbyConfiguration(3, 600, 30), room.Version);
+        context.Service.UpdateRoomConfiguration(command, room.Host.UserId);
 
         // Act
-        RoomOperationResult first = service.UpdateRoomConfiguration(command, room.Host.UserId);
-        RoomOperationResult stale = service.UpdateRoomConfiguration(command, room.Host.UserId);
-        RoomStartReservationResult start = service.ReserveStart(
-            new RoomStartRequest(room.RoomId, room.Version, room.Host.UserId));
+        RoomOperationResult stale = context.Service.UpdateRoomConfiguration(
+            command, room.Host.UserId);
 
         // Assert
-        Assert.AreEqual(RoomOperationStatus.Success, first.Status);
         Assert.AreEqual(RoomOperationStatus.VersionMismatch, stale.Status);
+    }
+
+    [TestMethod]
+    public void ReserveStart_AfterConfigurationUpdate_RejectsPreviousVersion()
+    {
+        // Arrange
+        using RoomTestContext context = new RoomTestContext();
+        PrivateRoom room = CreateRoomWithOpponent(context.Service);
+        context.Service.UpdateRoomConfiguration(new UpdateRoomConfigurationCommand(
+            room.RoomId, new LobbyConfiguration(3, 600, 30), room.Version), room.Host.UserId);
+
+        // Act
+        RoomStartReservationResult start = context.Service.ReserveStart(CreateStartRequest(room));
+
+        // Assert
         Assert.AreEqual(RoomOperationStatus.VersionMismatch, start.Status);
     }
 
     [TestMethod]
-    public void UpdateRoomConfiguration_StartReservedOrCompleted_RejectsChange()
+    public void UpdateRoomConfiguration_StartReserved_RejectsChange()
     {
         // Arrange
-        var service = new RoomsService(
-            TimeProvider.System,
-            new SessionConnectionRegistry(),
-            NullLogger<RoomsService>.Instance);
-        PrivateRoom room = CreateRoomWithOpponent(service);
-        var command = new UpdateRoomConfigurationCommand(
+        using RoomTestContext context = new RoomTestContext();
+        PrivateRoom room = CreateRoomWithOpponent(context.Service);
+        ReserveStart(context.Service, room);
+        UpdateRoomConfigurationCommand command = new UpdateRoomConfigurationCommand(
             room.RoomId, new LobbyConfiguration(3, 600, 30), room.Version);
 
         // Act
-        RoomStartReservation reservation = service.ReserveStart(
-            new RoomStartRequest(room.RoomId, room.Version, room.Host.UserId))
-            .Reservation!;
-        RoomOperationResult reserved = service.UpdateRoomConfiguration(command, room.Host.UserId);
-        RoomOperationResult started = service.CompleteStart(reservation, SavedGameId);
-        RoomOperationResult completed = service.UpdateRoomConfiguration(
-            command with
-            {
-                ExpectedVersion = started.Room!.Version
-            }, room.Host.UserId);
+        RoomOperationResult rejected = context.Service.UpdateRoomConfiguration(
+            command, room.Host.UserId);
+        RoomOperationResult current = context.Service.JoinRoom(room.Host,
+            new RoomLocator(room.RoomId, string.Empty));
 
         // Assert
-        Assert.AreEqual(RoomOperationStatus.StartInProgress, reserved.Status);
-        Assert.AreEqual(RoomOperationStatus.StartInProgress, completed.Status);
-        Assert.AreEqual(room.Configuration, started.Room?.Configuration);
+        Assert.AreEqual(RoomOperationStatus.StartInProgress, rejected.Status);
+        Assert.AreEqual(room, current.Room);
     }
 
     [TestMethod]
-    public void UpdateRoomConfiguration_IdenticalOrClosedRoom_DoesNotCreateNewVersion()
+    public void UpdateRoomConfiguration_GameAlreadyStarted_RejectsChange()
     {
         // Arrange
-        var service = new RoomsService(
-            TimeProvider.System,
-            new SessionConnectionRegistry(),
-            NullLogger<RoomsService>.Instance);
-        PrivateRoom room = CreateRoomWithOpponent(service);
-        var command = new UpdateRoomConfigurationCommand(
+        using RoomTestContext context = new RoomTestContext();
+        PrivateRoom room = CreateRoomWithOpponent(context.Service);
+        RoomStartReservation reservation = ReserveStart(context.Service, room);
+        PrivateRoom started = RequireRoom(context.Service.CompleteStart(reservation, SavedGameId));
+        UpdateRoomConfigurationCommand command = new UpdateRoomConfigurationCommand(
+            room.RoomId, new LobbyConfiguration(3, 600, 30), started.Version);
+
+        // Act
+        RoomOperationResult rejected = context.Service.UpdateRoomConfiguration(
+            command, room.Host.UserId);
+        RoomOperationResult current = context.Service.JoinRoom(room.Host,
+            new RoomLocator(room.RoomId, string.Empty));
+
+        // Assert
+        Assert.AreEqual(RoomOperationStatus.StartInProgress, rejected.Status);
+        Assert.AreEqual(started, current.Room);
+    }
+
+    [TestMethod]
+    public void UpdateRoomConfiguration_IdenticalValues_PreservesRoomAndVersion()
+    {
+        // Arrange
+        using RoomTestContext context = new RoomTestContext();
+        PrivateRoom room = CreateRoomWithOpponent(context.Service);
+        UpdateRoomConfigurationCommand command = new UpdateRoomConfigurationCommand(
             room.RoomId, room.Configuration, room.Version);
 
         // Act
-        RoomOperationResult unchanged = service.UpdateRoomConfiguration(command, room.Host.UserId);
-        service.LeaveRoom(room.Host.UserId, room.RoomId);
-        RoomOperationResult closed = service.UpdateRoomConfiguration(command, room.Host.UserId);
-        RoomOperationResult unknown = service.UpdateRoomConfiguration(
-            command with
-            {
-                RoomId = int.MaxValue
-            }, room.Host.UserId);
+        RoomOperationResult unchanged = context.Service.UpdateRoomConfiguration(
+            command, room.Host.UserId);
 
         // Assert
         Assert.AreEqual(RoomOperationStatus.Success, unchanged.Status);
         Assert.AreEqual(room, unchanged.Room);
-        Assert.AreEqual(RoomOperationStatus.NotFound, closed.Status);
-        Assert.AreEqual(RoomOperationStatus.NotFound, unknown.Status);
+    }
+
+    [TestMethod]
+    public void UpdateRoomConfiguration_ClosedRoom_ReturnsNotFound()
+    {
+        // Arrange
+        using RoomTestContext context = new RoomTestContext();
+        PrivateRoom room = CreateRoomWithOpponent(context.Service);
+        context.Service.LeaveRoom(room.Host.UserId, room.RoomId);
+        UpdateRoomConfigurationCommand command = new UpdateRoomConfigurationCommand(
+            room.RoomId, room.Configuration, room.Version);
+
+        // Act
+        RoomOperationResult rejected = context.Service.UpdateRoomConfiguration(
+            command, room.Host.UserId);
+
+        // Assert
+        Assert.AreEqual(RoomOperationStatus.NotFound, rejected.Status);
+    }
+
+    [TestMethod]
+    public void UpdateRoomConfiguration_UnknownRoom_ReturnsNotFound()
+    {
+        // Arrange
+        using RoomTestContext context = new RoomTestContext();
+        UpdateRoomConfigurationCommand command = new UpdateRoomConfigurationCommand(
+            int.MaxValue, new LobbyConfiguration(3, 600, 30), 1);
+
+        // Act
+        RoomOperationResult rejected = context.Service.UpdateRoomConfiguration(command, 1);
+
+        // Assert
+        Assert.AreEqual(RoomOperationStatus.NotFound, rejected.Status);
     }
 
     private static PrivateRoom CreateRoomWithOpponent(RoomsService service)
@@ -524,6 +752,75 @@ public sealed class RoomsServiceTests
         var locator = new RoomLocator(0, created.Room!.InvitationCode);
         RoomOperationResult joined = service.JoinRoom(new LobbyParticipant(2, "Opponent"), locator);
         return joined.Room!;
+    }
+
+    private static RoomStartRequest CreateStartRequest(PrivateRoom room)
+    {
+        return new RoomStartRequest(room.RoomId, room.Version, room.Host.UserId);
+    }
+
+    private static RoomStartReservation ReserveStart(RoomsService service, PrivateRoom room,
+        bool requireConfirmation = false)
+    {
+        RoomStartRequest startRequest = CreateStartRequest(room) with
+        {
+            RequirePlayerConfirmation = requireConfirmation
+        };
+        RoomStartReservationResult start = service.ReserveStart(startRequest);
+        if (start.Reservation is null)
+        {
+            throw new InvalidOperationException($"The test reservation failed: {start.Status}.");
+        }
+        return start.Reservation;
+    }
+
+    private static IAsyncEnumerator<RoomOperationResult> WatchRoom(RoomsService service,
+        RoomObservation observation, CancellationToken cancellationToken)
+    {
+        return service.WatchRoomAsync(observation, cancellationToken).GetAsyncEnumerator();
+    }
+
+    private static async Task<PrivateRoom> ReadObservedRoomAsync(
+        IAsyncEnumerator<RoomOperationResult> observer, Task<bool> pendingUpdate)
+    {
+        bool received = await pendingUpdate.WaitAsync(completionTimeout);
+        if (!received)
+        {
+            throw new InvalidOperationException(
+                "The room stream ended before the expected update.");
+        }
+        return RequireRoom(observer.Current);
+    }
+
+    private static PrivateRoom RequireRoom(RoomOperationResult result)
+    {
+        if (result.Room is null)
+        {
+            throw new InvalidOperationException(
+                $"The test operation returned no room: {result.Status}.");
+        }
+        return result.Room;
+    }
+
+    private sealed class RoomTestContext : IDisposable
+    {
+        public RoomTestContext()
+        {
+            Time = new ManualTimeProvider();
+            Connections = new SessionConnectionRegistry();
+            Service = new RoomsService(Time, Connections, NullLogger<RoomsService>.Instance);
+        }
+
+        public ManualTimeProvider Time { get; }
+
+        public SessionConnectionRegistry Connections { get; }
+
+        public RoomsService Service { get; }
+
+        public void Dispose()
+        {
+            Connections.Dispose();
+        }
     }
 
 }

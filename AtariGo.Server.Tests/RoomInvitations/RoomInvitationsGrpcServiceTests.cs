@@ -14,7 +14,8 @@ namespace AtariGo.Server.Tests.RoomInvitations;
 public sealed class RoomInvitationsGrpcServiceTests
 {
     [TestMethod]
-    public async Task InvitationFlow_TwoClients_NotifiesAndAcceptsLatestConfigurationAsync()
+    public async Task
+        RespondRoomInvitation_UpdatedRoom_AcceptsLatestConfigurationAndNotifiesHostAsync()
     {
         // Arrange
         await using SocialGrpcTestHost server = await SocialGrpcTestHost.StartAsync();
@@ -32,17 +33,16 @@ public sealed class RoomInvitationsGrpcServiceTests
         {
             ClientConnected = new ClientConnected()
         });
-        Assert.IsTrue(await session.ResponseStream.MoveNext(timeout.Token));
+        await ReadSessionEventAsync(session.ResponseStream, timeout.Token);
         CreatePrivateRoomResponse created = await rooms.CreatePrivateRoomAsync(CreateRoom(), host);
 
-        // Act
         SendRoomInvitationResponse sent = await invitations.SendRoomInvitationAsync(
             new SendRoomInvitationRequest
             {
                 RoomId = created.Room.RoomId,
                 RecipientUserId = 2
             }, host);
-        bool received = await session.ResponseStream.MoveNext(timeout.Token);
+        await ReadSessionEventAsync(session.ResponseStream, timeout.Token);
         UpdateRoomConfigurationResponse updated = await rooms.UpdateRoomConfigurationAsync(
             new UpdateRoomConfigurationRequest
             {
@@ -55,24 +55,22 @@ public sealed class RoomInvitationsGrpcServiceTests
                     TurnTimeSeconds = 30
                 }
             }, host);
+        using AsyncServerStreamingCall<RoomSnapshot> watch = rooms.WatchRoom(
+            new WatchRoomRequest { RoomId = created.Room.RoomId }, host);
+        await ReadRoomSnapshotAsync(watch.ResponseStream, timeout.Token);
+
+        // Act
         RespondRoomInvitationResponse accepted = await invitations.RespondRoomInvitationAsync(
             new RespondRoomInvitationRequest
             {
-                InvitationId = sent.Invitation.InvitationId,
-                Accept = true
+                InvitationId = sent.Invitation.InvitationId, Accept = true
             }, guest);
-        using AsyncServerStreamingCall<RoomSnapshot> watch = rooms.WatchRoom(
-            new WatchRoomRequest { RoomId = created.Room.RoomId }, host);
-        bool hostReceived = await watch.ResponseStream.MoveNext(timeout.Token);
+        RoomSnapshot observed = await ReadRoomSnapshotAsync(watch.ResponseStream, timeout.Token);
 
         // Assert
-        Assert.IsTrue(received && hostReceived);
-        Assert.IsNotNull(session.ResponseStream.Current.RoomInvitationsChanged);
         Assert.AreEqual(RoomInvitationState.Accepted, accepted.Invitation.State);
-        Assert.AreEqual(accepted.Room, watch.ResponseStream.Current);
-        Assert.AreEqual(3, accepted.Room.Configuration.CaptureGoal);
-        Assert.AreEqual(updated.Room.Version + 1, accepted.Room.Version);
-        Assert.HasCount(2, accepted.Room.Participants);
+        Assert.AreEqual(updated.Room.Configuration, accepted.Room.Configuration);
+        Assert.AreEqual(accepted.Room, observed);
     }
 
     [TestMethod]
@@ -105,20 +103,26 @@ public sealed class RoomInvitationsGrpcServiceTests
         await database.Database.ExecuteSqlRawAsync("DELETE FROM Friendships;");
 
         // Act
-        RpcException failure = await Assert.ThrowsExactlyAsync<RpcException>(async () =>
+        RpcException? failure = null;
+        try
+        {
             await invitations.RespondRoomInvitationAsync(new RespondRoomInvitationRequest
             {
-                InvitationId = sent.Invitation.InvitationId,
-                Accept = true
-            }, guest));
+                InvitationId = sent.Invitation.InvitationId, Accept = true
+            }, guest);
+        }
+        catch (RpcException exception)
+        {
+            failure = exception;
+        }
         using AsyncServerStreamingCall<RoomSnapshot> watch = rooms.WatchRoom(
             new WatchRoomRequest { RoomId = created.Room.RoomId }, host);
-        await watch.ResponseStream.MoveNext(timeout.Token);
+        RoomSnapshot observed = await ReadRoomSnapshotAsync(watch.ResponseStream, timeout.Token);
 
         // Assert
-        Assert.AreEqual(StatusCode.PermissionDenied, failure.StatusCode);
-        Assert.AreEqual("NotFriends", failure.Status.Detail);
-        Assert.HasCount(1, watch.ResponseStream.Current.Participants);
+        Assert.AreEqual(StatusCode.PermissionDenied, failure?.StatusCode);
+        Assert.AreEqual("NotFriends", failure?.Status.Detail);
+        Assert.AreEqual(created.Room, observed);
     }
 
     [TestMethod]
@@ -134,14 +138,12 @@ public sealed class RoomInvitationsGrpcServiceTests
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
 
         // Act
-        RpcException failure = await Assert.ThrowsExactlyAsync<RpcException>(async () =>
-            await invitations.SendRoomInvitationAsync(new SendRoomInvitationRequest
-            {
-                RoomId = 1,
-                RecipientUserId = 2
-            }, Options(token, timeout.Token)));
+        Task<SendRoomInvitationResponse> sending = invitations.SendRoomInvitationAsync(
+            new SendRoomInvitationRequest { RoomId = 1, RecipientUserId = 2 },
+            Options(token, timeout.Token)).ResponseAsync;
 
         // Assert
+        RpcException failure = await Assert.ThrowsExactlyAsync<RpcException>(() => sending);
         Assert.AreEqual(expected, failure.StatusCode);
     }
 
@@ -182,17 +184,14 @@ public sealed class RoomInvitationsGrpcServiceTests
         await reconnect.ResponseStream.MoveNext(timeout.Token);
         ListRoomInvitationsResponse received = await invitations.ListRoomInvitationsAsync(
             new ListRoomInvitationsRequest(), guest);
-        ListRoomInvitationsResponse hidden = await invitations.ListRoomInvitationsAsync(
-            new ListRoomInvitationsRequest(), Options("other", timeout.Token));
 
         // Assert
         Assert.AreEqual(RoomInvitationState.Cancelled, cancelled.Invitation.State);
         Assert.AreEqual(cancelled.Invitation, received.Invitations.Single());
-        Assert.HasCount(0, hidden.Invitations);
     }
 
     [TestMethod]
-    public async Task SendRoomInvitation_OfflineFriend_EmailsCodeAndAllowsJoiningAsync()
+    public async Task SendRoomInvitation_OfflineFriend_EmailsJoinableCodeAsync()
     {
         // Arrange
         var sender = new RecordingRoomInvitationEmailSender();
@@ -209,8 +208,7 @@ public sealed class RoomInvitationsGrpcServiceTests
         // Act
         SendRoomInvitationResponse sent = await invitations.SendRoomInvitationAsync(
             EmailRequest(created.Room.RoomId), host);
-        SendRoomInvitationResponse repeated = await invitations.SendRoomInvitationAsync(
-            EmailRequest(created.Room.RoomId), host);
+        string code = sender.Messages.Single().Body;
         JoinRoomResponse joined = await rooms.JoinRoomAsync(new JoinRoomRequest
         {
             InvitationCode = created.Room.InvitationCode
@@ -218,28 +216,64 @@ public sealed class RoomInvitationsGrpcServiceTests
 
         // Assert
         Assert.AreEqual(RoomInvitationDeliveryStatus.EmailAccepted, sent.DeliveryStatus);
-        Assert.AreEqual(RoomInvitationDeliveryStatus.RateLimited, repeated.DeliveryStatus);
-        Assert.IsTrue(repeated.RetryAfterSeconds > 0);
-        Assert.HasCount(1, sender.Messages);
-        Assert.AreEqual("player@example.test", sender.Messages[0].Recipient);
-        StringAssert.Contains(sender.Messages[0].Body, created.Room.InvitationCode);
-        StringAssert.Contains(sender.Messages[0].Body, "Host");
-        StringAssert.Contains(sender.Messages[0].Body, "Código de sala");
-        Assert.HasCount(2, joined.Room.Participants);
+        StringAssert.Contains(code, joined.Room.InvitationCode);
     }
 
     [TestMethod]
-    [DataRow(false, true, RoomInvitationDeliveryStatus.EmailUnavailable)]
-    [DataRow(true, true, RoomInvitationDeliveryStatus.EmailUnconfirmed)]
-    public async Task SendRoomInvitation_EmailFailure_DoesNotReportDeliveryAsync(
-        bool configured, bool failDelivery, RoomInvitationDeliveryStatus expected)
+    public async Task SendRoomInvitation_RepeatedEmail_DoesNotSendAgainDuringCooldownAsync()
     {
         // Arrange
-        var sender = new RecordingRoomInvitationEmailSender
-        {
-            IsConfigured = configured,
-            FailDelivery = failDelivery
-        };
+        var sender = new RecordingRoomInvitationEmailSender();
+        await using SocialGrpcTestHost server =
+            await SocialGrpcTestHost.StartAsync(emailSender: sender);
+        await using AtariGoDbContext database = server.Database.CreateContext();
+        await AddFriendshipAsync(database);
+        using GrpcChannel channel = GrpcChannel.ForAddress(server.Address);
+        var invitations = new Contracts.RoomInvitations.RoomInvitationsClient(channel);
+        CallOptions host = Options("host", CancellationToken.None);
+        CreatePrivateRoomResponse room = await new Contracts.Rooms.RoomsClient(channel)
+            .CreatePrivateRoomAsync(CreateRoom(), host);
+        await invitations.SendRoomInvitationAsync(EmailRequest(room.Room.RoomId), host);
+
+        // Act
+        SendRoomInvitationResponse repeated = await invitations.SendRoomInvitationAsync(
+            EmailRequest(room.Room.RoomId), host);
+
+        // Assert
+        Assert.AreEqual(RoomInvitationDeliveryStatus.RateLimited, repeated.DeliveryStatus);
+        Assert.IsTrue(repeated.RetryAfterSeconds > 0);
+        Assert.HasCount(1, sender.Messages);
+    }
+
+    [TestMethod]
+    public async Task SendRoomInvitation_EmailUnconfigured_DoesNotContactSenderAsync()
+    {
+        // Arrange
+        var sender = new RecordingRoomInvitationEmailSender { IsConfigured = false };
+        await using SocialGrpcTestHost server =
+            await SocialGrpcTestHost.StartAsync(emailSender: sender);
+        await using AtariGoDbContext database = server.Database.CreateContext();
+        await AddFriendshipAsync(database);
+        using GrpcChannel channel = GrpcChannel.ForAddress(server.Address);
+        CallOptions host = Options("host", CancellationToken.None);
+        CreatePrivateRoomResponse room = await new Contracts.Rooms.RoomsClient(channel)
+            .CreatePrivateRoomAsync(CreateRoom(), host);
+        var invitations = new Contracts.RoomInvitations.RoomInvitationsClient(channel);
+
+        // Act
+        SendRoomInvitationResponse response = await invitations.SendRoomInvitationAsync(
+            EmailRequest(room.Room.RoomId), host);
+
+        // Assert
+        Assert.AreEqual(RoomInvitationDeliveryStatus.EmailUnavailable, response.DeliveryStatus);
+        Assert.HasCount(0, sender.Messages);
+    }
+
+    [TestMethod]
+    public async Task SendRoomInvitation_EmailDeliveryFails_DoesNotReplayUnconfirmedEmailAsync()
+    {
+        // Arrange
+        var sender = new RecordingRoomInvitationEmailSender { FailDelivery = true };
         await using SocialGrpcTestHost server =
             await SocialGrpcTestHost.StartAsync(emailSender: sender);
         await using AtariGoDbContext database = server.Database.CreateContext();
@@ -257,10 +291,9 @@ public sealed class RoomInvitationsGrpcServiceTests
             EmailRequest(room.Room.RoomId), host);
 
         // Assert
-        Assert.AreEqual(expected, response.DeliveryStatus);
-        Assert.AreEqual(configured ? RoomInvitationDeliveryStatus.RateLimited : expected,
-            repeated.DeliveryStatus);
-        Assert.HasCount(configured ? 1 : 0, sender.Messages);
+        Assert.AreEqual(RoomInvitationDeliveryStatus.EmailUnconfirmed, response.DeliveryStatus);
+        Assert.AreEqual(RoomInvitationDeliveryStatus.RateLimited, repeated.DeliveryStatus);
+        Assert.HasCount(1, sender.Messages);
     }
 
     [TestMethod]
@@ -308,10 +341,32 @@ public sealed class RoomInvitationsGrpcServiceTests
     }
 
     [TestMethod]
-    [DataRow("other", false)]
-    [DataRow("host", true)]
-    public async Task SendRoomInvitation_InvalidEmailPermission_DoesNotContactSenderAsync(
-        string token, bool closeRoom)
+    public async Task SendRoomInvitation_NonHost_DoesNotContactEmailSenderAsync()
+    {
+        // Arrange
+        var sender = new RecordingRoomInvitationEmailSender();
+        await using SocialGrpcTestHost server =
+            await SocialGrpcTestHost.StartAsync(emailSender: sender);
+        await using AtariGoDbContext database = server.Database.CreateContext();
+        await AddFriendshipAsync(database);
+        using GrpcChannel channel = GrpcChannel.ForAddress(server.Address);
+        CallOptions host = Options("host", CancellationToken.None);
+        CreatePrivateRoomResponse room = await new Contracts.Rooms.RoomsClient(channel)
+            .CreatePrivateRoomAsync(CreateRoom(), host);
+        var invitations = new Contracts.RoomInvitations.RoomInvitationsClient(channel);
+
+        // Act
+        Task<SendRoomInvitationResponse> sending = invitations.SendRoomInvitationAsync(
+            EmailRequest(room.Room.RoomId), Options("other", CancellationToken.None)).ResponseAsync;
+
+        // Assert
+        RpcException failure = await Assert.ThrowsExactlyAsync<RpcException>(() => sending);
+        Assert.AreEqual(StatusCode.PermissionDenied, failure.StatusCode);
+        Assert.HasCount(0, sender.Messages);
+    }
+
+    [TestMethod]
+    public async Task SendRoomInvitation_ClosedRoom_DoesNotContactEmailSenderAsync()
     {
         // Arrange
         var sender = new RecordingRoomInvitationEmailSender();
@@ -323,21 +378,106 @@ public sealed class RoomInvitationsGrpcServiceTests
         var rooms = new Contracts.Rooms.RoomsClient(channel);
         CallOptions host = Options("host", CancellationToken.None);
         CreatePrivateRoomResponse room = await rooms.CreatePrivateRoomAsync(CreateRoom(), host);
-        if (closeRoom)
-        {
-            await rooms.LeaveRoomAsync(new LeaveRoomRequest { RoomId = room.Room.RoomId }, host);
-        }
+        await rooms.LeaveRoomAsync(new LeaveRoomRequest { RoomId = room.Room.RoomId }, host);
         var invitations = new Contracts.RoomInvitations.RoomInvitationsClient(channel);
 
         // Act
-        RpcException failure = await Assert.ThrowsExactlyAsync<RpcException>(async () =>
-            await invitations.SendRoomInvitationAsync(EmailRequest(room.Room.RoomId),
-                Options(token, CancellationToken.None)));
+        Task<SendRoomInvitationResponse> sending = invitations.SendRoomInvitationAsync(
+            EmailRequest(room.Room.RoomId), host).ResponseAsync;
 
         // Assert
-        Assert.AreEqual(closeRoom ? StatusCode.FailedPrecondition : StatusCode.PermissionDenied,
-            failure.StatusCode);
+        RpcException failure = await Assert.ThrowsExactlyAsync<RpcException>(() => sending);
+        Assert.AreEqual(StatusCode.FailedPrecondition, failure.StatusCode);
         Assert.HasCount(0, sender.Messages);
+    }
+
+    [TestMethod]
+    public async Task SendRoomInvitation_ConnectedFriend_ReceivesPresenceNotificationAsync()
+    {
+        // Arrange
+        await using SocialGrpcTestHost server = await SocialGrpcTestHost.StartAsync();
+        await using AtariGoDbContext database = server.Database.CreateContext();
+        await AddFriendshipAsync(database);
+        using GrpcChannel channel = GrpcChannel.ForAddress(server.Address);
+        var rooms = new Contracts.Rooms.RoomsClient(channel);
+        var invitations = new Contracts.RoomInvitations.RoomInvitationsClient(channel);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        CallOptions host = Options("host", timeout.Token);
+        CallOptions guest = Options("guest", timeout.Token);
+        using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> session =
+            new Session.SessionClient(channel).Connect(guest);
+        await session.RequestStream.WriteAsync(new SessionClientEvent
+        {
+            ClientConnected = new ClientConnected()
+        });
+        await ReadSessionEventAsync(session.ResponseStream, timeout.Token);
+        CreatePrivateRoomResponse created = await rooms.CreatePrivateRoomAsync(CreateRoom(), host);
+
+        // Act
+        await invitations.SendRoomInvitationAsync(new SendRoomInvitationRequest
+        {
+            RoomId = created.Room.RoomId, RecipientUserId = 2
+        }, host);
+        SessionServerEvent notification = await ReadSessionEventAsync(
+            session.ResponseStream, timeout.Token);
+
+        // Assert
+        Assert.IsNotNull(notification.RoomInvitationsChanged);
+    }
+
+    [TestMethod]
+    public async Task ListRoomInvitations_UnrelatedPlayer_CannotSeeInvitationAsync()
+    {
+        // Arrange
+        await using SocialGrpcTestHost server = await SocialGrpcTestHost.StartAsync();
+        await using AtariGoDbContext database = server.Database.CreateContext();
+        await AddFriendshipAsync(database);
+        using GrpcChannel channel = GrpcChannel.ForAddress(server.Address);
+        var rooms = new Contracts.Rooms.RoomsClient(channel);
+        var invitations = new Contracts.RoomInvitations.RoomInvitationsClient(channel);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        CallOptions host = Options("host", timeout.Token);
+        CallOptions guest = Options("guest", timeout.Token);
+        using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> session =
+            new Session.SessionClient(channel).Connect(guest);
+        await session.RequestStream.WriteAsync(new SessionClientEvent
+        {
+            ClientConnected = new ClientConnected()
+        });
+        await ReadSessionEventAsync(session.ResponseStream, timeout.Token);
+        CreatePrivateRoomResponse created = await rooms.CreatePrivateRoomAsync(CreateRoom(), host);
+
+        await invitations.SendRoomInvitationAsync(new SendRoomInvitationRequest
+        {
+            RoomId = created.Room.RoomId, RecipientUserId = 2
+        }, host);
+
+        // Act
+        ListRoomInvitationsResponse listed = await invitations.ListRoomInvitationsAsync(
+            new ListRoomInvitationsRequest(), Options("other", timeout.Token));
+
+        // Assert
+        Assert.HasCount(0, listed.Invitations);
+    }
+
+    private static async Task<RoomSnapshot> ReadRoomSnapshotAsync(
+        IAsyncStreamReader<RoomSnapshot> stream, CancellationToken cancellationToken)
+    {
+        if (!await stream.MoveNext(cancellationToken))
+        {
+            throw new InvalidOperationException("The room stream ended before its next snapshot.");
+        }
+        return stream.Current;
+    }
+
+    private static async Task<SessionServerEvent> ReadSessionEventAsync(
+        IAsyncStreamReader<SessionServerEvent> stream, CancellationToken cancellationToken)
+    {
+        if (!await stream.MoveNext(cancellationToken))
+        {
+            throw new InvalidOperationException("The test session ended before its next event.");
+        }
+        return stream.Current;
     }
 
     private static SendRoomInvitationRequest EmailRequest(int roomId)

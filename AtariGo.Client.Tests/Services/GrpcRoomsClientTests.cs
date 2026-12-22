@@ -12,7 +12,7 @@ namespace AtariGo.Client.Tests.Services;
 public sealed class GrpcRoomsClientTests
 {
     [TestMethod]
-    public async Task UpdateRoomConfiguration_TwoSessions_PreservesIdentityDeadlineAndRequestAsync()
+    public async Task UpdateRoomConfiguration_TwoSessions_KeepsIdentitiesSeparateAsync()
     {
         // Arrange
         using var connection = new GrpcClientConnection(new Uri("https://localhost:7061"));
@@ -20,35 +20,82 @@ public sealed class GrpcRoomsClientTests
         CallInvoker invoker = connection.CallInvoker.Intercept(recorder);
         var first = new GrpcRoomsClient("first", invoker);
         var second = new GrpcRoomsClient("second", invoker);
-        using var cancellation = new CancellationTokenSource();
-        DateTime earliest = DateTime.UtcNow;
-        var request = new UpdateRoomConfigurationRequest
-        {
-            RoomId = 42,
-            ExpectedVersion = 7,
-            Configuration = new RoomConfiguration
-            {
-                CaptureGoal = 3,
-                GameTimeSeconds = 600,
-                TurnTimeSeconds = 30
-            }
-        };
+        UpdateRoomConfigurationRequest configuration = CreateConfiguration();
 
         // Act
-        await first.UpdateRoomConfigurationAsync(request, cancellation.Token);
-        await second.UpdateRoomConfigurationAsync(request, cancellation.Token);
+        await first.UpdateRoomConfigurationAsync(configuration, CancellationToken.None);
+        await second.UpdateRoomConfigurationAsync(configuration, CancellationToken.None);
 
         // Assert
-        Assert.HasCount(2, recorder.Calls);
-        Assert.AreEqual("UpdateRoomConfiguration", recorder.Calls[0].MethodName);
-        Assert.AreEqual("Bearer first",
-            recorder.Calls[0].Options.Headers?.GetValue("authorization"));
-        Assert.AreEqual("Bearer second",
-            recorder.Calls[1].Options.Headers?.GetValue("authorization"));
-        Assert.AreEqual(cancellation.Token, recorder.Calls[0].Options.CancellationToken);
-        Assert.IsTrue(recorder.Calls[0].Options.Deadline > earliest);
-        Assert.IsTrue(recorder.Calls[0].Options.Deadline
-            <= DateTime.UtcNow.AddSeconds(GrpcCallPolicy.RequestTimeoutSeconds));
-        Assert.AreSame(request, recorder.Calls[0].Request);
+        CollectionAssert.AreEqual(new[] { "Bearer first", "Bearer second" },
+            recorder.Calls.Select(call => call.Headers.GetValue("authorization")).ToArray());
+    }
+
+    [TestMethod]
+    public async Task UpdateRoomConfiguration_Configuration_PreservesRequestAsync()
+    {
+        // Arrange
+        UpdateRoomConfigurationRequest configuration = CreateConfiguration();
+
+        // Act
+        RecordedGrpcCall call = await RecordUpdateAsync(
+            configuration, "first", CancellationToken.None);
+
+        // Assert
+        Assert.AreSame(configuration, call.Request);
+    }
+
+    [TestMethod]
+    public async Task UpdateRoomConfiguration_OwnerCancellation_PropagatesTokenAsync()
+    {
+        // Arrange
+        using var cancellation = new CancellationTokenSource();
+
+        // Act
+        RecordedGrpcCall call = await RecordUpdateAsync(
+            CreateConfiguration(), "first", cancellation.Token);
+
+        // Assert
+        Assert.AreEqual(cancellation.Token, call.Options.CancellationToken);
+    }
+
+    [TestMethod]
+    public async Task UpdateRoomConfiguration_UnaryCall_AppliesFiniteDeadlineAsync()
+    {
+        // Arrange
+        DateTime earliest = DateTime.UtcNow.AddSeconds(GrpcCallPolicy.RequestTimeoutSeconds);
+
+        // Act
+        RecordedGrpcCall call = await RecordUpdateAsync(
+            CreateConfiguration(), "first", CancellationToken.None);
+        DateTime latest = DateTime.UtcNow.AddSeconds(GrpcCallPolicy.RequestTimeoutSeconds);
+
+        // Assert
+        Assert.IsTrue(call.Options.Deadline >= earliest);
+        Assert.IsTrue(call.Options.Deadline <= latest);
+    }
+
+    private static UpdateRoomConfigurationRequest CreateConfiguration()
+    {
+        return new UpdateRoomConfigurationRequest
+        {
+            RoomId = 42, ExpectedVersion = 7,
+            Configuration = new RoomConfiguration
+            {
+                CaptureGoal = 3, GameTimeSeconds = 600, TurnTimeSeconds = 30
+            }
+        };
+    }
+
+    private static async Task<RecordedGrpcCall> RecordUpdateAsync(
+        UpdateRoomConfigurationRequest configuration, string token,
+        CancellationToken cancellationToken)
+    {
+        using var connection = new GrpcClientConnection(new Uri("https://localhost:7061"));
+        var recorder = new RecordingInterceptor();
+        CallInvoker invoker = connection.CallInvoker.Intercept(recorder);
+        var client = new GrpcRoomsClient(token, invoker);
+        await client.UpdateRoomConfigurationAsync(configuration, cancellationToken);
+        return recorder.Calls.Single();
     }
 }

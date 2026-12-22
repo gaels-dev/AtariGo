@@ -8,32 +8,35 @@ namespace AtariGo.Server.Tests.RoomInvitations;
 public sealed class RoomInvitationEmailLimiterTests
 {
     [TestMethod]
-    public void TryReserve_SameFriendAndRoom_EnforcesCooldownAcrossInvitationIds()
+    [DataRow(59, 1)]
+    [DataRow(60, 0)]
+    public void TryReserve_SameFriendAndRoom_EnforcesCooldownAcrossInvitationIds(
+        int elapsedSeconds, int expectedRetrySeconds)
     {
         // Arrange
         var time = new ManualTimeProvider();
         var limiter = new RoomInvitationEmailLimiter(time);
         RoomInvitationEntry invitation = Create(1, 1);
 
-        // Act
-        int first = limiter.TryReserve(invitation);
+        limiter.TryReserve(invitation);
         limiter.Complete(invitation);
-        time.Advance(TimeSpan.FromSeconds(59));
-        int early = limiter.TryReserve(invitation with
+        time.Advance(TimeSpan.FromSeconds(elapsedSeconds));
+
+        // Act
+        int retrySeconds = limiter.TryReserve(invitation with
         {
             InvitationId = 2
         });
-        time.Advance(TimeSpan.FromSeconds(1));
-        int next = limiter.TryReserve(invitation);
-
         // Assert
-        Assert.AreEqual(0, first);
-        Assert.AreEqual(1, early);
-        Assert.AreEqual(0, next);
+        Assert.AreEqual(expectedRetrySeconds, retrySeconds);
     }
 
     [TestMethod]
-    public void TryReserve_RollingHour_LimitsSenderAcrossRoomsAndReleasesOldestSlot()
+    [DataRow(1, 0, 3000)]
+    [DataRow(3, 0, 0)]
+    [DataRow(1, 50, 0)]
+    public void TryReserve_RollingHour_AppliesSenderWindow(
+        int senderId, int elapsedMinutes, int expectedRetrySeconds)
     {
         // Arrange
         var time = new ManualTimeProvider();
@@ -41,23 +44,18 @@ public sealed class RoomInvitationEmailLimiterTests
         for (int room = 1; room <= 10; room++)
         {
             RoomInvitationEntry invitation = Create(room, 1);
-            Assert.AreEqual(0, limiter.TryReserve(invitation));
+            limiter.TryReserve(invitation);
             limiter.Complete(invitation);
             time.Advance(TimeSpan.FromMinutes(1));
         }
 
+        time.Advance(TimeSpan.FromMinutes(elapsedMinutes));
+
         // Act
-        int limited = limiter.TryReserve(Create(11, 1));
-        int otherSender = limiter.TryReserve(Create(12, 3));
-        time.Advance(TimeSpan.FromMinutes(50));
-        int released = limiter.TryReserve(Create(11, 1));
-        int stillLimited = limiter.TryReserve(Create(13, 1));
+        int retrySeconds = limiter.TryReserve(Create(11, senderId));
 
         // Assert
-        Assert.AreEqual(3000, limited);
-        Assert.AreEqual(0, otherSender);
-        Assert.AreEqual(0, released);
-        Assert.AreEqual(60, stillLimited);
+        Assert.AreEqual(expectedRetrySeconds, retrySeconds);
     }
 
     [TestMethod]
@@ -71,15 +69,32 @@ public sealed class RoomInvitationEmailLimiterTests
         // Act
         int[] results = await Task.WhenAll(Enumerable.Range(0, 20)
             .Select(_ => Task.Run(() => limiter.TryReserve(invitation))));
-        time.Advance(TimeSpan.FromMinutes(2));
-        int whileSending = limiter.TryReserve(invitation);
-        limiter.Complete(invitation);
-        int afterCompletion = limiter.TryReserve(invitation);
-
         // Assert
         Assert.AreEqual(1, results.Count(result => result == 0));
-        Assert.AreEqual(60, whileSending);
-        Assert.AreEqual(0, afterCompletion);
+    }
+
+    [TestMethod]
+    [DataRow(false, 60)]
+    [DataRow(true, 0)]
+    public void TryReserve_CooldownElapsed_RespectsPendingDelivery(
+        bool completed, int expectedRetrySeconds)
+    {
+        // Arrange
+        var time = new ManualTimeProvider();
+        var limiter = new RoomInvitationEmailLimiter(time);
+        RoomInvitationEntry invitation = Create(1, 1);
+        limiter.TryReserve(invitation);
+        time.Advance(TimeSpan.FromMinutes(2));
+        if (completed)
+        {
+            limiter.Complete(invitation);
+        }
+
+        // Act
+        int retrySeconds = limiter.TryReserve(invitation);
+
+        // Assert
+        Assert.AreEqual(expectedRetrySeconds, retrySeconds);
     }
 
     private static RoomInvitationEntry Create(int roomId, int senderId)

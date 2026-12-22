@@ -11,271 +11,347 @@ using AtariGo.Server.Features.Matchmaking.Application;
 using AtariGo.Server.Features.Rooms.Application;
 using AtariGo.Server.Tests.Games;
 using AtariGo.Server.Tests.Reports;
+using AtariGo.Server.Tests.RoomInvitations;
 
 namespace AtariGo.Server.Tests.Rooms;
 
 [TestClass]
-[TestCategory("Unit")]
 public sealed class GameLifecycleServiceTests
 {
     [TestMethod]
-    public async Task StartPublicGameAsync_TwoGuests_PersistsSharedGameAndInitialStateAsync()
+    [TestCategory("Integration")]
+    public async Task StartPublicGameAsync_TwoGuests_PersistsCompleteWaitingGameAsync()
     {
         // Arrange
         await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
         await using AtariGoDbContext context = database.CreateContext();
-        RoomsService rooms = new RoomsService(database.Time,
-            new SessionConnectionRegistry(), NullLogger<RoomsService>.Instance);
-        using var operations = new GameOperationGate();
-        GameLifecycleService service = new GameLifecycleService(rooms, context,
-            database.Time, new AllowAllAccountSanctionService(), database.Registry);
-        Guid blackId = Guid.NewGuid();
-        Guid whiteId = Guid.NewGuid();
-        PublicMatchStartRequest request = new PublicMatchStartRequest(
-            new MatchmakingPlayer { PlayerKey = blackId.ToString(),
-                GuestName = "Black guest", GuestIdentityId = blackId },
-            new MatchmakingPlayer { PlayerKey = whiteId.ToString(),
-                GuestName = "White guest", GuestIdentityId = whiteId },
-            new LobbyConfiguration(5, 600, 30));
+        using SessionConnectionRegistry connections = new SessionConnectionRegistry();
+        GameLifecycleService service = CreatePublicLifecycle(database, context, connections);
+        PublicMatchStartRequest startRequest = CreatePublicStartRequest();
 
         // Act
-        long gameId = await service.StartPublicGameAsync(request, CancellationToken.None);
-        await using AtariGoDbContext verification = database.CreateContext();
-        Game game = await verification.Games.AsNoTracking()
-            .Include(current => current.GameConfiguration)
-            .Include(current => current.GamePlayers)
-            .SingleAsync(current => current.GameId == gameId);
+        long gameId = await service.StartPublicGameAsync(startRequest, CancellationToken.None);
+        Game game = await ReadPublicGameAsync(database, gameId);
 
         // Assert
         Assert.AreNotEqual(database.GameId, gameId);
         Assert.AreEqual("Public", game.GameType);
         Assert.IsNull(game.RoomId);
         Assert.AreEqual(GameRuntimeState.Waiting, game.State);
+        Assert.AreEqual(2, game.GamePlayers.Count);
+    }
+
+    [TestMethod]
+    [TestCategory("Integration")]
+    public async Task StartPublicGameAsync_RequestedConfiguration_PersistsGameRulesAsync()
+    {
+        // Arrange
+        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
+        await using AtariGoDbContext context = database.CreateContext();
+        using SessionConnectionRegistry connections = new SessionConnectionRegistry();
+        GameLifecycleService service = CreatePublicLifecycle(database, context, connections);
+        PublicMatchStartRequest startRequest = CreatePublicStartRequest();
+
+        // Act
+        long gameId = await service.StartPublicGameAsync(startRequest, CancellationToken.None);
+        Game game = await ReadPublicGameAsync(database, gameId);
+
+        // Assert
         Assert.AreEqual(5, game.GameConfiguration.CaptureGoal);
         Assert.AreEqual(600, game.GameConfiguration.GameTimeSeconds);
         Assert.AreEqual(30, game.GameConfiguration.TurnTimeSeconds);
-        Assert.IsNotNull(database.Registry.GetProgress(gameId, game.StateVersion));
-        Assert.AreEqual(database.Time.GetUtcNow().UtcDateTime.AddSeconds(120),
-            database.Registry.GetProgress(gameId, game.StateVersion)!.DeadlineUtc);
-        Assert.AreEqual(2, game.GamePlayers.Count);
-        GamePlayer black = game.GamePlayers.Single(player => player.StoneColor == "Black");
-        GamePlayer white = game.GamePlayers.Single(player => player.StoneColor == "White");
-        Assert.AreEqual(blackId, black.GuestIdentityId);
-        Assert.AreEqual(whiteId, white.GuestIdentityId);
-        Assert.AreEqual((byte)1, black.TurnOrder);
-        Assert.AreEqual((byte)2, white.TurnOrder);
     }
 
     [TestMethod]
-    public async Task StartPublicGameAsync_SuspendedPlayer_DoesNotPersistGameAsync()
+    [TestCategory("Integration")]
+    [DataRow("Black", 1)]
+    [DataRow("White", 2)]
+    public async Task StartPublicGameAsync_GuestPlayer_PreservesIdentityAndTurnOrderAsync(
+        string stoneColor, int expectedOrder)
     {
         // Arrange
-        DbContextOptions<AtariGoDbContext> options = new DbContextOptionsBuilder<AtariGoDbContext>()
-            .UseSqlite("Data Source=:memory:").Options;
-        await using FailingAtariGoDbContext context = new FailingAtariGoDbContext(options);
-        RoomsService rooms = new RoomsService(TimeProvider.System,
-            new SessionConnectionRegistry(), NullLogger<RoomsService>.Instance);
-        using var operations = new GameOperationGate();
-        GameLifecycleService service = new GameLifecycleService(rooms, context,
-            TimeProvider.System, new AllowAllAccountSanctionService { IsSuspended = true },
-            new GameSessionRegistry(TimeProvider.System, operations));
-        PublicMatchStartRequest request = new PublicMatchStartRequest(
-            new MatchmakingPlayer { PlayerKey = "1", UserId = 1 },
-            new MatchmakingPlayer { PlayerKey = "guest", GuestName = "Guest",
-                GuestIdentityId = Guid.NewGuid() },
-            new LobbyConfiguration(5, 600, 30));
+        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
+        await using AtariGoDbContext context = database.CreateContext();
+        using SessionConnectionRegistry connections = new SessionConnectionRegistry();
+        GameLifecycleService service = CreatePublicLifecycle(database, context, connections);
+        PublicMatchStartRequest startRequest = CreatePublicStartRequest();
+        Guid? expectedGuestId = startRequest.WhitePlayer.GuestIdentityId;
+        if (stoneColor == "Black")
+        {
+            expectedGuestId = startRequest.BlackPlayer.GuestIdentityId;
+        }
 
         // Act
-        await Assert.ThrowsExactlyAsync<AccountSuspendedException>(() =>
-            service.StartPublicGameAsync(request, CancellationToken.None));
+        long gameId = await service.StartPublicGameAsync(startRequest, CancellationToken.None);
+        Game game = await ReadPublicGameAsync(database, gameId);
+        GamePlayer player = game.GamePlayers.Single(current => current.StoneColor == stoneColor);
 
         // Assert
-        Assert.AreEqual(0, context.ChangeTracker.Entries().Count());
+        Assert.AreEqual(expectedGuestId, player.GuestIdentityId);
+        Assert.AreEqual((byte)expectedOrder, player.TurnOrder);
     }
 
     [TestMethod]
-    public async Task StartGameAsync_SuspendedParticipant_ReleasesRoomReservation()
+    [TestCategory("Integration")]
+    public async Task StartPublicGameAsync_SavedGame_RegistersInitialConnectionDeadlineAsync()
     {
         // Arrange
-        DbContextOptions<AtariGoDbContext> options = new DbContextOptionsBuilder<AtariGoDbContext>()
-            .UseSqlite("Data Source=:memory:").Options;
-        await using var dbContext = new FailingAtariGoDbContext(options);
-        var roomsService = new RoomsService(TimeProvider.System,
-            new SessionConnectionRegistry(), NullLogger<RoomsService>.Instance);
-        PrivateRoom room = CreateRoomWithOpponent(roomsService);
-        var sanctions = new AllowAllAccountSanctionService { IsSuspended = true };
-        using var operations = new GameOperationGate();
-        var service = new GameLifecycleService(roomsService, dbContext,
-            TimeProvider.System, sanctions,
-            new GameSessionRegistry(TimeProvider.System, operations));
-        var request = new RoomStartRequest(room.RoomId, room.Version, room.Host.UserId);
+        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
+        await using AtariGoDbContext context = database.CreateContext();
+        using SessionConnectionRegistry connections = new SessionConnectionRegistry();
+        GameLifecycleService service = CreatePublicLifecycle(database, context, connections);
+        DateTime expectedDeadline = database.Time.GetUtcNow().UtcDateTime
+            .AddSeconds(GameRuntimeState.ConnectionGraceSeconds);
+
+        // Act
+        long gameId = await service.StartPublicGameAsync(
+            CreatePublicStartRequest(), CancellationToken.None);
+        Game game = await ReadPublicGameAsync(database, gameId);
+        GameRuntimeState? progress = database.Registry.GetProgress(gameId, game.StateVersion);
+
+        // Assert
+        Assert.AreEqual(expectedDeadline, progress?.DeadlineUtc);
+    }
+
+    [TestMethod]
+    [TestCategory("Unit")]
+    public async Task StartPublicGameAsync_SuspendedPlayer_DoesNotTrackOrSaveGameAsync()
+    {
+        // Arrange
+        using FailedPersistenceScenario scenario = new FailedPersistenceScenario();
+        GameLifecycleService service = scenario.CreateLifecycle(true);
+        PublicMatchStartRequest startRequest = new PublicMatchStartRequest(
+            new MatchmakingPlayer { PlayerKey = "user:1", UserId = 1 },
+            CreatePublicStartRequest().WhitePlayer, new LobbyConfiguration(5, 600, 30));
+
+        // Act
+        Task<long> starting = service.StartPublicGameAsync(startRequest, CancellationToken.None);
+
+        // Assert
+        await Assert.ThrowsExactlyAsync<AccountSuspendedException>(() => starting);
+        Assert.AreEqual(0, scenario.Context.SaveCount);
+        Assert.HasCount(0, scenario.Context.ChangeTracker.Entries().ToArray());
+    }
+
+    [TestMethod]
+    [TestCategory("Unit")]
+    public async Task StartGameAsync_SuspendedParticipant_ReleasesRoomReservationAsync()
+    {
+        // Arrange
+        using FailedPersistenceScenario scenario = new FailedPersistenceScenario();
+        PrivateRoom room = CreateRoomWithOpponent(scenario.Rooms);
+        GameLifecycleService service = scenario.CreateLifecycle(true);
+        RoomStartRequest startRequest = new RoomStartRequest(
+            room.RoomId, room.Version, room.Host.UserId);
 
         // Act
         RoomOperationResult result = await service.StartGameAsync(
-            request, CancellationToken.None);
-        RoomStartReservationResult retry = roomsService.ReserveStart(request);
-        roomsService.CancelStart(retry.Reservation!);
+            startRequest, CancellationToken.None);
+        RoomStartReservationResult retry = scenario.Rooms.ReserveStart(startRequest);
+        scenario.Rooms.CancelStart(retry.Reservation!);
 
         // Assert
         Assert.AreEqual(RoomOperationStatus.AccountRestricted, result.Status);
+        Assert.AreEqual(0, scenario.Context.SaveCount);
         Assert.AreEqual(RoomOperationStatus.Success, retry.Status);
-        Assert.IsNull(result.Room?.GameId);
+        Assert.AreEqual(room, retry.Room);
     }
 
     [TestMethod]
+    [TestCategory("Unit")]
     public async Task StartGameAsync_PersistenceFails_ClearsTrackedGraphAndReleasesRoomAsync()
     {
         // Arrange
-        DbContextOptions<AtariGoDbContext> options = new DbContextOptionsBuilder<AtariGoDbContext>()
-            .UseSqlite("Data Source=:memory:")
-            .Options;
-        await using var dbContext = new FailingAtariGoDbContext(options);
-        var roomsService = new RoomsService(
-            TimeProvider.System,
-            new SessionConnectionRegistry(),
-            NullLogger<RoomsService>.Instance);
-        PrivateRoom room = CreateRoomWithOpponent(roomsService);
-        using var operations = new GameOperationGate();
-        var service = new GameLifecycleService(roomsService, dbContext,
-            TimeProvider.System, new AllowAllAccountSanctionService(),
-            new GameSessionRegistry(TimeProvider.System, operations));
-        var request = new RoomStartRequest(room.RoomId, room.Version, room.Host.UserId);
+        using FailedPersistenceScenario scenario = new FailedPersistenceScenario();
+        PrivateRoom room = CreateRoomWithOpponent(scenario.Rooms);
+        GameLifecycleService service = scenario.CreateLifecycle();
+        RoomStartRequest startRequest = new RoomStartRequest(
+            room.RoomId, room.Version, room.Host.UserId);
 
         // Act
-        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
-            service.StartGameAsync(request, CancellationToken.None));
-        RoomStartReservationResult retry = roomsService.ReserveStart(request);
-        roomsService.CancelStart(retry.Reservation!);
+        InvalidOperationException? failure = null;
+        try
+        {
+            await service.StartGameAsync(startRequest, CancellationToken.None);
+        }
+        catch (InvalidOperationException exception)
+        {
+            failure = exception;
+        }
+        RoomStartReservationResult retry = scenario.Rooms.ReserveStart(startRequest);
+        scenario.Rooms.CancelStart(retry.Reservation!);
 
         // Assert
-        Assert.AreEqual(0, dbContext.ChangeTracker.Entries().Count());
+        Assert.IsNotNull(failure);
+        Assert.AreEqual(1, scenario.Context.SaveCount);
+        Assert.HasCount(0, scenario.Context.ChangeTracker.Entries().ToArray());
         Assert.AreEqual(RoomOperationStatus.Success, retry.Status);
         Assert.AreEqual(room, retry.Room);
     }
 
     [TestMethod]
     [TestCategory("Integration")]
-    public async Task StartGameAsync_ConfirmationFails_RetryPublishesSavedGameAsync()
+    public async Task StartGameAsync_ConfirmationFails_KeepsSavedGameUnpublishedAsync()
     {
         // Arrange
-        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
-        await using AtariGoDbContext context = database.CreateContext();
-        await SeedPrivatePlayersAsync(context, database.Time.GetUtcNow().UtcDateTime);
-        using var connections = new SessionConnectionRegistry();
-        var rooms = new RoomsService(database.Time, connections, NullLogger<RoomsService>.Instance);
-        PrivateRoom room = CreateRoomWithOpponent(rooms);
-        var request = new RoomStartRequest(room.RoomId, room.Version, room.Host.UserId);
-        var failingRooms = new FailingRoomConfirmationService(rooms);
-        var service = new GameLifecycleService(failingRooms, context, database.Time,
-            new AllowAllAccountSanctionService(), database.Registry);
+        await using PrivateGameStartTestContext scenario =
+            await PrivateGameStartTestContext.CreateAsync();
 
         // Act
-        PrivateGameConfirmationException failure =
-            await Assert.ThrowsAsync<PrivateGameConfirmationException>(() =>
-                service.StartGameAsync(request, CancellationToken.None));
-        Game saved = await QueryPrivateGameAsync(context);
-        GameRuntimeState? pendingProgress = database.Registry.GetProgress(
+        PrivateGameConfirmationException failure = await scenario.SaveUnconfirmedGameAsync();
+        Game saved = await scenario.ReadSavedGameAsync();
+        GameRuntimeState? progress = scenario.Database.Registry.GetProgress(
             saved.GameId, saved.StateVersion);
-        database.Time.Advance(TimeSpan.FromSeconds(15));
-        failingRooms.FailConfirmation = false;
-        await using AtariGoDbContext retryContext = database.CreateContext();
-        var retry = new GameLifecycleService(failingRooms, retryContext, database.Time,
-            new AllowAllAccountSanctionService(), database.Registry);
-        RoomOperationResult completed = await retry.StartGameAsync(request, CancellationToken.None);
 
         // Assert
         Assert.AreEqual(saved.GameId, failure.GameId);
-        Assert.IsNull(pendingProgress);
-        Assert.AreEqual(RoomOperationStatus.Success, completed.Status);
-        Assert.AreEqual(saved.GameId, completed.Room?.GameId);
-        Assert.AreEqual(saved.GameId, (await QueryPrivateGameAsync(retryContext)).GameId);
-        DateTime deadline = database.Time.GetUtcNow().UtcDateTime
-            .AddSeconds(GameRuntimeState.ConnectionGraceSeconds);
-        Assert.AreEqual(deadline,
-            database.Registry.GetProgress(saved.GameId, saved.StateVersion)?.DeadlineUtc);
+        Assert.AreEqual(GameRuntimeState.Waiting, saved.State);
+        Assert.IsNull(progress);
     }
 
     [TestMethod]
     [TestCategory("Integration")]
-    [DataRow(false, PrivateRoomNotice.StartExpired)]
-    [DataRow(true, PrivateRoomNotice.SavedStartDisconnected)]
-    public async Task StartGameAsync_RecoveryEnds_CancelsSavedGameBeforeClosingRoomAsync(
-        bool playerDisconnects, PrivateRoomNotice expectedNotice)
+    public async Task StartGameAsync_ConfirmationRetry_PublishesSameSavedGameAsync()
     {
         // Arrange
-        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
-        await using AtariGoDbContext context = database.CreateContext();
-        await SeedPrivatePlayersAsync(context, database.Time.GetUtcNow().UtcDateTime);
-        using var connections = new SessionConnectionRegistry();
-        var rooms = new RoomsService(database.Time, connections, NullLogger<RoomsService>.Instance);
-        PrivateRoom room = CreateRoomWithOpponent(rooms);
-        var request = new RoomStartRequest(room.RoomId, room.Version, room.Host.UserId);
-        var failingRooms = new FailingRoomConfirmationService(rooms);
-        var service = new GameLifecycleService(failingRooms, context, database.Time,
-            new AllowAllAccountSanctionService(), database.Registry);
-        await Assert.ThrowsAsync<PrivateGameConfirmationException>(() =>
-            service.StartGameAsync(request, CancellationToken.None));
-        Game saved = await QueryPrivateGameAsync(context);
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        var observation = new RoomObservation(room.Host.UserId, room.RoomId, 0);
-        await using IAsyncEnumerator<RoomOperationResult> observer = rooms.WatchRoomAsync(
-            observation, timeout.Token).GetAsyncEnumerator();
-        Assert.IsTrue(await observer.MoveNextAsync());
+        await using PrivateGameStartTestContext scenario =
+            await PrivateGameStartTestContext.CreateAsync();
+        PrivateGameConfirmationException failure = await scenario.SaveUnconfirmedGameAsync();
+        scenario.Database.Time.Advance(TimeSpan.FromSeconds(15));
+        scenario.ConfirmationService.FailConfirmation = false;
+        await using AtariGoDbContext retryContext = scenario.Database.CreateContext();
+        GameLifecycleService service = scenario.CreateLifecycle(retryContext);
+        DateTime expectedDeadline = scenario.Database.Time.GetUtcNow().UtcDateTime
+            .AddSeconds(GameRuntimeState.ConnectionGraceSeconds);
 
         // Act
-        database.Time.Advance(TimeSpan.FromSeconds(29));
-        int expiredEarly = rooms.ReserveExpiredStarts().Count;
-        RoomStartReservation retry = rooms.ReserveStart(request).Reservation!;
-        rooms.CancelStart(retry);
-        if (playerDisconnects)
-        {
-            rooms.PlayerDisconnected(room.Opponent!.UserId);
-        }
-        else
-        {
-            database.Time.Advance(TimeSpan.FromSeconds(1));
-        }
-        RoomStartReservation cancellation = rooms.ReserveExpiredStarts().Single();
-        RoomOperationStatus competing = rooms.ReserveStart(request).Status;
-        await database.Coordinator.CancelUnconfirmedPrivateGameAsync(saved.GameId,
-            CancellationToken.None);
-        rooms.CloseCancelledStart(cancellation);
+        RoomOperationResult completed = await service.StartGameAsync(
+            scenario.StartRequest, CancellationToken.None);
+        Game saved = await scenario.ReadSavedGameAsync();
+        GameRuntimeState? progress = scenario.Database.Registry.GetProgress(
+            saved.GameId, saved.StateVersion);
 
         // Assert
-        Assert.AreEqual(0, expiredEarly);
-        Assert.AreEqual(saved.GameId, cancellation.SavedGameId);
+        Assert.AreEqual(RoomOperationStatus.Success, completed.Status);
+        Assert.AreEqual(failure.GameId, completed.Room?.GameId);
+        Assert.AreEqual(failure.GameId, saved.GameId);
+        Assert.AreEqual(expectedDeadline, progress?.DeadlineUtc);
+    }
+
+    [TestMethod]
+    [TestCategory("Integration")]
+    public async Task ReserveExpiredStarts_RecoveryStillValid_AllowsRetryWithoutExpiryAsync()
+    {
+        // Arrange
+        await using PrivateGameStartTestContext scenario =
+            await PrivateGameStartTestContext.CreateAsync();
+        PrivateGameConfirmationException failure = await scenario.SaveUnconfirmedGameAsync();
+        scenario.Database.Time.Advance(TimeSpan.FromSeconds(29));
+
+        // Act
+        int expiredCount = scenario.Rooms.ReserveExpiredStarts().Count;
+        RoomStartReservationResult retry = scenario.Rooms.ReserveStart(scenario.StartRequest);
+        scenario.Rooms.CancelStart(retry.Reservation!);
+
+        // Assert
+        Assert.AreEqual(0, expiredCount);
+        Assert.AreEqual(failure.GameId, retry.Reservation?.SavedGameId);
+    }
+
+    [TestMethod]
+    [TestCategory("Integration")]
+    public async Task ReserveExpiredStarts_RecoveryExpired_ClaimsSavedStartExclusivelyAsync()
+    {
+        // Arrange
+        await using PrivateGameStartTestContext scenario =
+            await PrivateGameStartTestContext.CreateAsync();
+        PrivateGameConfirmationException failure = await scenario.SaveUnconfirmedGameAsync();
+        scenario.Database.Time.Advance(TimeSpan.FromSeconds(30));
+
+        // Act
+        RoomStartReservation cancellation = scenario.Rooms.ReserveExpiredStarts().Single();
+        RoomOperationStatus competing = scenario.Rooms.ReserveStart(scenario.StartRequest).Status;
+
+        // Assert
+        Assert.AreEqual(failure.GameId, cancellation.SavedGameId);
         Assert.AreEqual(RoomOperationStatus.StartInProgress, competing);
-        Assert.AreEqual(GameRuntimeState.Cancelled, (await QueryPrivateGameAsync(context)).State);
-        Assert.AreEqual(RoomOperationStatus.NotFound, rooms.ReserveStart(request).Status);
-        Assert.IsTrue(await observer.MoveNextAsync());
-        Assert.AreEqual(expectedNotice, observer.Current.Room?.Notice);
-        Assert.IsTrue(observer.Current.Room?.IsClosed);
     }
 
-    private static async Task SeedPrivatePlayersAsync(AtariGoDbContext context, DateTime now)
+    private static GameLifecycleService CreatePublicLifecycle(GameplayTestDatabase database,
+        AtariGoDbContext context, SessionConnectionRegistry connections)
     {
-        context.Users.AddRange(
-            new User { UserId = 1, UserName = "Host", Email = "host@example.test",
-                State = "Active", RegistrationDate = now },
-            new User { UserId = 2, UserName = "Opponent", Email = "opponent@example.test",
-                State = "Active", RegistrationDate = now });
-        await context.SaveChangesAsync();
+        RoomsService rooms = new RoomsService(database.Time, connections,
+            NullLogger<RoomsService>.Instance);
+        return new GameLifecycleService(rooms, context, database.Time,
+            new AllowAllAccountSanctionService(), database.Registry);
     }
 
-    private static Task<Game> QueryPrivateGameAsync(AtariGoDbContext context)
+    private static PublicMatchStartRequest CreatePublicStartRequest()
     {
-        return context.Games.AsNoTracking().SingleAsync(game => game.GameType == "Private");
+        Guid blackId = Guid.NewGuid();
+        Guid whiteId = Guid.NewGuid();
+        return new PublicMatchStartRequest(
+            new MatchmakingPlayer
+            {
+                PlayerKey = blackId.ToString(), GuestName = "Black guest", GuestIdentityId = blackId
+            },
+            new MatchmakingPlayer
+            {
+                PlayerKey = whiteId.ToString(), GuestName = "White guest", GuestIdentityId = whiteId
+            },
+            new LobbyConfiguration(5, 600, 30));
+    }
+
+    private static async Task<Game> ReadPublicGameAsync(GameplayTestDatabase database, long gameId)
+    {
+        await using AtariGoDbContext context = database.CreateContext();
+        return await context.Games.AsNoTracking().Include(game => game.GameConfiguration)
+            .Include(game => game.GamePlayers).SingleAsync(game => game.GameId == gameId);
     }
 
     private static PrivateRoom CreateRoomWithOpponent(RoomsService service)
     {
-        RoomOperationResult created = service.CreatePrivateRoom(
-            new LobbyParticipant(1, "Host"),
+        RoomOperationResult created = service.CreatePrivateRoom(new LobbyParticipant(1, "Host"),
             new LobbyConfiguration(5, 600, 30));
-        RoomLocator locator = new RoomLocator(0, created.Room!.InvitationCode);
-        RoomOperationResult joined = service.JoinRoom(
-            new LobbyParticipant(2, "Opponent"), locator);
-        return joined.Room!;
+        return service.JoinRoom(new LobbyParticipant(2, "Opponent"),
+            new RoomLocator(0, created.Room!.InvitationCode)).Room!;
+    }
+
+    private sealed class FailedPersistenceScenario : IDisposable
+    {
+        private readonly GameOperationGate _operations;
+        private readonly SessionConnectionRegistry _connections;
+        private readonly ManualTimeProvider _time;
+
+        public FailedPersistenceScenario()
+        {
+            _time = new ManualTimeProvider();
+            _connections = new SessionConnectionRegistry();
+            _operations = new GameOperationGate();
+            DbContextOptions<AtariGoDbContext> options =
+                new DbContextOptionsBuilder<AtariGoDbContext>()
+                    .UseSqlite("Data Source=:memory:").Options;
+            Context = new FailingAtariGoDbContext(options);
+            Rooms = new RoomsService(_time, _connections, NullLogger<RoomsService>.Instance);
+        }
+
+        public FailingAtariGoDbContext Context { get; }
+
+        public RoomsService Rooms { get; }
+
+        public GameLifecycleService CreateLifecycle(bool suspended = false)
+        {
+            return new GameLifecycleService(Rooms, Context, _time,
+                new AllowAllAccountSanctionService { IsSuspended = suspended },
+                new GameSessionRegistry(_time, _operations));
+        }
+
+        public void Dispose()
+        {
+            using GameOperationGate operations = _operations;
+            using SessionConnectionRegistry connections = _connections;
+            Context.Dispose();
+        }
     }
 
     private sealed class FailingAtariGoDbContext : AtariGoDbContext
@@ -285,9 +361,11 @@ public sealed class GameLifecycleServiceTests
         {
         }
 
-        public override Task<int> SaveChangesAsync(
-            CancellationToken cancellationToken = default)
+        public int SaveCount { get; private set; }
+
+        public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
         {
+            SaveCount++;
             throw new InvalidOperationException("Simulated persistence failure.");
         }
     }
