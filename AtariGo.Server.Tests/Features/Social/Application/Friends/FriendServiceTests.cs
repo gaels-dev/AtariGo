@@ -298,9 +298,13 @@ public sealed class FriendServiceTests
         bool failFriendshipInsert)
     {
         // Arrange
-        await using SocialTestDatabase database = await SocialTestDatabase.CreateAsync();
-        await using AtariGoDbContext context = database.CreateContext();
-        await SeedRequestsAsync(context);
+        await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
+        DbContextOptions<AtariGoDbContext> options =
+            new DbContextOptionsBuilder<AtariGoDbContext>()
+                .UseSqlServer(database.ConnectionString).Options;
+        await using FriendAcceptanceTestDbContext context =
+            new FriendAcceptanceTestDbContext(options);
+        await SeedAcceptanceRequestsAsync(context);
         await InstallAcceptanceFailureAsync(context, failFriendshipInsert);
         using var mutations = new FriendMutationCoordinator();
         FriendService service = CreateService(context, mutations);
@@ -405,18 +409,49 @@ public sealed class FriendServiceTests
         AtariGoDbContext context,
         bool failFriendshipInsert)
     {
-        string triggerSql = failFriendshipInsert ? """
-            CREATE TRIGGER RejectFriendshipInsert BEFORE INSERT ON Friendships
-            BEGIN
-                SELECT RAISE(ABORT, 'Friendship insert rejected by the test.');
-            END;
-            """ : """
-            CREATE TRIGGER RejectRequestDeletion BEFORE DELETE ON FriendRequests
-            BEGIN
-                SELECT RAISE(ABORT, 'Request deletion rejected by the test.');
-            END;
-            """;
+        string triggerSql;
+        if (failFriendshipInsert)
+        {
+            triggerSql = """
+                CREATE TRIGGER dbo.RejectFriendshipInsert ON dbo.Friendships AFTER INSERT AS
+                BEGIN
+                    SET NOCOUNT ON;
+                    THROW 51000, 'Friendship insert rejected by the test.', 1;
+                END;
+                """;
+        }
+        else
+        {
+            triggerSql = """
+                CREATE TRIGGER dbo.RejectRequestDeletion ON dbo.FriendRequests AFTER DELETE AS
+                BEGIN
+                    SET NOCOUNT ON;
+                    THROW 51000, 'Request deletion rejected by the test.', 1;
+                END;
+                """;
+        }
         return context.Database.ExecuteSqlRawAsync(triggerSql);
+    }
+
+    private static Task<int> SeedAcceptanceRequestsAsync(AtariGoDbContext context)
+    {
+        return context.Database.ExecuteSqlRawAsync("""
+            SET IDENTITY_INSERT dbo.Users ON;
+            INSERT INTO dbo.Users (UserId, UserName, Email, State, RegistrationDate) VALUES
+                (1, 'Host', 'host@example.test', 'Active', '2026-01-01'),
+                (2, 'GuestPlayer', 'player@example.test', 'Active', '2026-01-01'),
+                (3, 'Other', 'other@example.test', 'Active', '2026-01-01');
+            SET IDENTITY_INSERT dbo.Users OFF;
+            SET IDENTITY_INSERT dbo.FriendRequests ON;
+            INSERT INTO dbo.FriendRequests
+                (FriendRequestId, RequesterId, RecipientId, State, RequestedAt, RespondedAt)
+            VALUES
+                (1, 1, 2, 'Pending', '2026-01-01', NULL),
+                (2, 3, 2, 'Pending', '2026-01-01', NULL),
+                (3, 1, 3, 'Pending', '2026-01-01', NULL),
+                (4, 1, 2, 'Rejected', '2026-01-01', '2026-01-02');
+            SET IDENTITY_INSERT dbo.FriendRequests OFF;
+            """);
     }
 
     private static Task<int> SeedSearchAccountsAsync(AtariGoDbContext context)

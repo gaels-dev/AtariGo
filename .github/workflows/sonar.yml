@@ -90,6 +90,11 @@ jobs:
         run: dotnet build .\AtariGo.slnx --configuration Release --no-incremental
         shell: pwsh
 
+      - name: Prepare LocalDB for tests
+        timeout-minutes: 2
+        run: .\scripts\database\Initialize-TestLocalDb.ps1
+        shell: pwsh
+
       - name: Run tests with coverage
         run: |
           $coveragePath = Join-Path $env:GITHUB_WORKSPACE 'coverage.xml'

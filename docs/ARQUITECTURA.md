@@ -24,7 +24,7 @@ generales de jugadores registrados e invitados están en `Client/Features/Lobby`
 
 ```text
 AtariGo.Client/Shell/
-  Services/     Composición de la búsqueda pública y tableros mediante GameScreenFactory
+  Services/     Composición del arranque principal, búsqueda pública y tableros
   ViewModels/   MainViewModel: pantalla activa, diálogos y ciclo de vida de sesión
   Views/        MainWindow: ventana contenedora y plantillas de pantallas y diálogos
 
@@ -266,13 +266,18 @@ navegación y los consumidores de presencia actualizan sus imports; conservan su
 `Shell` es el contenedor de la aplicación después del acceso. `MainWindow` presenta
 la pantalla y el diálogo activos, y `MainViewModel` conserva la coordinación de sesión,
 presencia, navegación y cierre que ya tenía. Ambos mantienen sus nombres y su comportamiento.
-Su constructor recibe explícitamente `ClientSessionContext`, navegación e `ISessionClient`.
-Para una sesión registrada con token, el cliente es obligatorio; en los demás casos se entrega
-`null` explícitamente. `NavigationService.CreateMainViewModel` construye el adaptador de sesión
-y entrega las dependencias. Lo utilizan la apertura tras el acceso, la ventana predeterminada
-y su reconstrucción al cambiar de idioma. El orden de apertura del lobby e inicio de presencia
-se conserva, junto con la cancelación y los reintentos existentes. La preparación del panel
-de invitaciones y del cliente de identidad invitada permanece en `MainViewModel`.
+Su constructor recibe explícitamente `ClientSessionContext`, navegación e
+`IMainWindowComponentFactory`. `Shell/Services/MainWindowComponentFactory` construye el cliente
+de sesión y el panel de invitaciones recibidas para registrados con token, y el cliente de
+identidad para invitados con credencial. La fábrica no retiene esos componentes ni crea una
+identidad invitada nueva. El cliente de sesión sigue siendo obligatorio para registrados con
+token. `NavigationService.CreateMainViewModel` entrega la fábrica y los datos; lo utilizan la
+apertura tras el acceso, la ventana predeterminada y su reconstrucción al cambiar de idioma.
+`MainViewModel` conserva la propiedad del panel y lo libera si falla la inicialización o se
+destruye la ViewModel. `Dispose` no revoca la identidad invitada: la revocación explícita se
+mantiene en los flujos actuales de salida y cierre. El orden de apertura del lobby e inicio
+de presencia se conserva, junto con la cancelación y los reintentos existentes.
+
 `Shell/Services/GameScreenFactory` compone la búsqueda pública y los tableros privado y
 público. Recibe la navegación y los datos del jugador mediante `ClientSessionContext`,
 sin depender de `MainViewModel`. Crea los clientes de emparejamiento, juego y reportes

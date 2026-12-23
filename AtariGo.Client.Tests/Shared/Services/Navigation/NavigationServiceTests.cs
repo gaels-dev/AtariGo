@@ -3,6 +3,9 @@ using System.Windows.Controls;
 
 using AtariGo.Client.Features.Lobby.ViewModels;
 using AtariGo.Client.Shell.ViewModels;
+using AtariGo.Client.Tests.Shell.Support;
+using AtariGo.Client.Tests.Features.Rooms.Support;
+using AtariGo.Client.Features.Rooms.Models;
 using AtariGo.Client.Shell.Views;
 using AtariGo.Client.Shared.ViewModels;
 using AtariGo.Client.Features.Social.ViewModels;
@@ -32,7 +35,8 @@ public sealed class NavigationServiceTests
         application.Resources["RoundedButtonStyle"] = new Style(typeof(Button));
         var navigation = new NavigationService();
         using var model = new MainViewModel(
-            new ClientSessionContext { PlayerName = "PlayerOne" }, navigation, null);
+            new ClientSessionContext { PlayerName = "PlayerOne" }, navigation,
+            new StubMainWindowComponentFactory());
         var window = new MainWindow(model);
         application.MainWindow = window;
 
@@ -94,7 +98,13 @@ public sealed class NavigationServiceTests
             {
                 PlayerName = "RegisteredPlayer",
                 SessionToken = "session-token"
-            }, navigation, sessionClient);
+            }, navigation, new StubMainWindowComponentFactory
+            {
+                SessionClient = sessionClient,
+                RoomInvitations = new RoomInvitationsViewModel(navigation,
+                    new StubRoomInvitationsClient(), new RoomInvitationsNavigationContext(
+                        RoomInvitationsNavigationContext.IncomingRoomId))
+            });
         window.DataContext = model;
 
         navigation.NavigateToCreatePrivateRoom();

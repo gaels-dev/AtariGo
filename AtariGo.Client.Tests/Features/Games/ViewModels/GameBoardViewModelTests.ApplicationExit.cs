@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Reflection;
 
 using AtariGo.Client.Shell.ViewModels;
+using AtariGo.Client.Tests.Shell.Support;
 using AtariGo.Client.Tests.Shared.Services.Navigation;
 using AtariGo.Client.Tests.Features.Games.Services;
 using AtariGo.Client.Features.Games.ViewModels;
@@ -151,7 +152,8 @@ public sealed partial class GameBoardViewModelTests
             RecordingNavigationProxy>();
         RecordingNavigationProxy recorded = (RecordingNavigationProxy)navigation;
         using MainViewModel main = new MainViewModel(
-            new ClientSessionContext { IsGuest = true, PlayerName = "Guest" }, navigation, null);
+            new ClientSessionContext { IsGuest = true, PlayerName = "Guest" }, navigation,
+            new StubMainWindowComponentFactory());
         GameBoardViewModel game = CreateModel(stream, navigation: navigation);
         main.CurrentViewModel = game;
         await WaitForTurnAsync(game);

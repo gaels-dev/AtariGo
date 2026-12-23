@@ -9,9 +9,8 @@ using AtariGo.Client.Shared.ViewModels;
 using AtariGo.Client.Features.Games.ViewModels;
 using AtariGo.Client.Features.Social.ViewModels;
 using AtariGo.Client.Features.Matchmaking.Services;
-using AtariGo.Client.Features.Rooms.Models;
-using AtariGo.Client.Features.Rooms.Services;
 using AtariGo.Client.Features.Rooms.ViewModels;
+using AtariGo.Client.Shell.Services;
 using AtariGo.Client.Shared.Models;
 using AtariGo.Client.Shared.Services;
 using AtariGo.Client.Shared.Services.Diagnostics;
@@ -39,46 +38,45 @@ namespace AtariGo.Client.Shell.ViewModels
         private int? _playerAvatarId;
         private string _presenceStatusResourceKey = string.Empty;
         private bool _isDisposed;
-        private bool _guestCredentialRevoked;
+        private bool _guestRevocationAttempted;
         private bool _isMusicEnabled = true;
         private bool _isSoundEffectsEnabled = true;
 
         public MainViewModel(
             ClientSessionContext sessionContext,
             INavigationService navigationService,
-            ISessionClient? sessionClient)
+            IMainWindowComponentFactory componentFactory)
         {
             ArgumentNullException.ThrowIfNull(sessionContext);
             ArgumentNullException.ThrowIfNull(navigationService);
-            if (!sessionContext.IsGuest
-                && !string.IsNullOrWhiteSpace(sessionContext.SessionToken))
-            {
-                ArgumentNullException.ThrowIfNull(sessionClient);
-            }
+            ArgumentNullException.ThrowIfNull(componentFactory);
 
             _isGuest = sessionContext.IsGuest;
             _playerName = sessionContext.PlayerName;
             SessionToken = sessionContext.SessionToken;
             GuestCredential = sessionContext.GuestCredential;
             _navigationService = navigationService;
-            if (!_isGuest && !string.IsNullOrWhiteSpace(SessionToken))
+            bool isInitialized = false;
+            try
             {
-                _sessionClient = sessionClient;
-                RoomInvitations = new RoomInvitationsViewModel(
-                    _navigationService,
-                    new GrpcRoomInvitationsClient(SessionToken),
-                    new RoomInvitationsNavigationContext(
-                        RoomInvitationsNavigationContext.IncomingRoomId));
+                _sessionClient = componentFactory.CreateSessionClient(sessionContext);
+                if (!_isGuest && !string.IsNullOrWhiteSpace(SessionToken))
+                {
+                    ArgumentNullException.ThrowIfNull(_sessionClient, "sessionClient");
+                }
+                _guestIdentityClient = componentFactory.CreateGuestIdentityClient(sessionContext);
+                RoomInvitations = componentFactory.CreateIncomingRoomInvitations(sessionContext);
+                NavigateToMainMenu();
+                StartRealtimeConnection();
+                isInitialized = true;
             }
-
-            if (_isGuest && !string.IsNullOrWhiteSpace(GuestCredential))
+            finally
             {
-                _guestIdentityClient = new GrpcMatchmakingClient(
-                    guestCredential: GuestCredential);
+                if (!isInitialized)
+                {
+                    Dispose();
+                }
             }
-
-            NavigateToMainMenu();
-            StartRealtimeConnection();
         }
 
         public event Action? LanguageChanged;
@@ -247,14 +245,14 @@ namespace AtariGo.Client.Shell.ViewModels
 
         public async Task RevokeGuestIdentityAsync()
         {
-            if (!_isGuest || _guestCredentialRevoked
+            if (!_isGuest || _guestRevocationAttempted
                 || string.IsNullOrWhiteSpace(GuestCredential)
                 || _guestIdentityClient is null)
             {
                 return;
             }
 
-            _guestCredentialRevoked = true;
+            _guestRevocationAttempted = true;
             try
             {
                 await _guestIdentityClient.RevokeAsync(

@@ -4,6 +4,11 @@ using System.Reflection;
 using AtariGo.Client.Features.Lobby.Models;
 using AtariGo.Client.Features.Lobby.ViewModels;
 using AtariGo.Client.Shell.ViewModels;
+using AtariGo.Client.Tests.Shell.Support;
+using AtariGo.Client.Tests.Features.Authentication.Services;
+using AtariGo.Client.Tests.Features.Rooms.Support;
+using AtariGo.Client.Features.Rooms.Models;
+using AtariGo.Client.Features.Rooms.ViewModels;
 using AtariGo.Client.Tests.Shared.Services.Navigation;
 using AtariGo.Client.Shared.ViewModels;
 using AtariGo.Client.Shared.Models;
@@ -56,7 +61,8 @@ public sealed class MainViewModelTests
         // Act
         try
         {
-            using MainViewModel model = new MainViewModel(sessionContext, null!, null);
+            using MainViewModel model = new MainViewModel(sessionContext, null!,
+                new StubMainWindowComponentFactory());
         }
         catch (ArgumentNullException exception)
         {
@@ -83,7 +89,8 @@ public sealed class MainViewModelTests
         // Act
         try
         {
-            using MainViewModel model = new MainViewModel(sessionContext, navigation, null);
+            using MainViewModel model = new MainViewModel(sessionContext, navigation,
+                new StubMainWindowComponentFactory());
         }
         catch (ArgumentNullException exception)
         {
@@ -184,7 +191,8 @@ public sealed class MainViewModelTests
         recorder.RegisteredLobbyFactory = context =>
             new RegisteredPlayerLobbyViewModel(navigation, leaderboard, context);
         var session = new ClientSessionContext { PlayerName = "PlayerOne" };
-        using var original = new MainViewModel(session, navigation, null);
+        using var original = new MainViewModel(session, navigation,
+            new StubMainWindowComponentFactory());
         var firstLobby = (RegisteredPlayerLobbyViewModel)original.CurrentViewModel;
         Task firstLoad = firstLobby.InitializeAsync();
 
@@ -193,7 +201,8 @@ public sealed class MainViewModelTests
         var secondLobby = (RegisteredPlayerLobbyViewModel)original.CurrentViewModel;
         Task secondLoad = secondLobby.InitializeAsync();
         original.Dispose();
-        using var replacement = new MainViewModel(session, navigation, null);
+        using var replacement = new MainViewModel(session, navigation,
+            new StubMainWindowComponentFactory());
         var thirdLobby = (RegisteredPlayerLobbyViewModel)replacement.CurrentViewModel;
         Task thirdLoad = thirdLobby.InitializeAsync();
         var response = new GetTopPlayersResponse();
@@ -221,7 +230,8 @@ public sealed class MainViewModelTests
             new RegisteredPlayerLobbyViewModel(navigation,
                 new PendingLeaderboardClient(), context);
         using var model = new MainViewModel(
-            new ClientSessionContext { PlayerName = "Original" }, navigation, null);
+            new ClientSessionContext { PlayerName = "Original" }, navigation,
+            new StubMainWindowComponentFactory());
         var updatedProfile = new UserProfile
         {
             UserName = "UpdatedPlayer",
@@ -291,7 +301,13 @@ public sealed class MainViewModelTests
             {
                 PlayerName = "PlayerOne",
                 SessionToken = "session-token"
-            }, navigation, sessionClient);
+            }, navigation, new StubMainWindowComponentFactory
+            {
+                SessionClient = sessionClient,
+                RoomInvitations = new RoomInvitationsViewModel(navigation,
+                    new StubRoomInvitationsClient(), new RoomInvitationsNavigationContext(
+                        RoomInvitationsNavigationContext.IncomingRoomId))
+            });
         Assert.IsNotNull(lobbyContext);
         Assert.IsNotNull(lobbyContext.SignOutAsync);
 
@@ -306,11 +322,92 @@ public sealed class MainViewModelTests
             nameof(INavigationService.SignOut));
     }
 
+    [TestMethod]
+    public void Constructor_LobbyCreationFails_ReleasesIncomingInvitations()
+    {
+        // Arrange
+        INavigationService navigation = DispatchProxy.Create<INavigationService,
+            RecordingNavigationProxy>();
+        RecordingNavigationProxy recorder = (RecordingNavigationProxy)navigation;
+        recorder.RegisteredLobbyFactory = _ =>
+            throw new InvalidOperationException("Lobby creation failed.");
+        using RoomInvitationsViewModel invitations = new RoomInvitationsViewModel(navigation,
+            new StubRoomInvitationsClient(), new RoomInvitationsNavigationContext(
+                RoomInvitationsNavigationContext.IncomingRoomId));
+        StubMainWindowComponentFactory components = new StubMainWindowComponentFactory
+        {
+            SessionClient = new RecordingSessionClient(),
+            RoomInvitations = invitations
+        };
+        ClientSessionContext sessionContext = new ClientSessionContext
+        {
+            PlayerName = "PlayerOne",
+            SessionToken = "session-token"
+        };
+
+        // Act
+        Assert.ThrowsExactly<InvalidOperationException>(() =>
+            new MainViewModel(sessionContext, navigation, components));
+
+        // Assert
+        Assert.IsFalse(invitations.CanInteract);
+    }
+
+    [TestMethod]
+    public void Dispose_GuestWindow_DoesNotRevokeIdentity()
+    {
+        // Arrange
+        INavigationService navigation = DispatchProxy.Create<INavigationService,
+            RecordingNavigationProxy>();
+        StubGuestIdentityClient identityClient = new StubGuestIdentityClient();
+        StubMainWindowComponentFactory components = new StubMainWindowComponentFactory
+        {
+            GuestIdentityClient = identityClient
+        };
+        using MainViewModel model = new MainViewModel(new ClientSessionContext
+        {
+            IsGuest = true,
+            GuestCredential = "existing-credential"
+        }, navigation, components);
+
+        // Act
+        model.Dispose();
+
+        // Assert
+        Assert.IsNull(identityClient.RevokedCredential);
+    }
+
+    [TestMethod]
+    public async Task RevokeGuestIdentityAsync_DisposedWindow_UsesExistingCredentialAsync()
+    {
+        // Arrange
+        INavigationService navigation = DispatchProxy.Create<INavigationService,
+            RecordingNavigationProxy>();
+        StubGuestIdentityClient identityClient = new StubGuestIdentityClient();
+        StubMainWindowComponentFactory components = new StubMainWindowComponentFactory
+        {
+            GuestIdentityClient = identityClient
+        };
+        using MainViewModel model = new MainViewModel(new ClientSessionContext
+        {
+            IsGuest = true,
+            GuestCredential = "existing-credential"
+        }, navigation, components);
+        model.Dispose();
+
+        // Act
+        await model.RevokeGuestIdentityAsync();
+
+        // Assert
+        Assert.AreEqual("existing-credential", identityClient.RevokedCredential);
+    }
+
     private static MainViewModel CreateModel()
     {
         INavigationService navigation = DispatchProxy.Create<INavigationService,
             RecordingNavigationProxy>();
-        return new MainViewModel(new ClientSessionContext { IsGuest = true }, navigation, null);
+        return new MainViewModel(new ClientSessionContext { IsGuest = true }, navigation,
+            new StubMainWindowComponentFactory());
     }
 
     private static OptionsDialogViewModel GetOptions(MainViewModel model)

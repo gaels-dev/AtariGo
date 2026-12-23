@@ -21,7 +21,6 @@ using AtariGo.Client.Shared.Services.Audio;
 using AtariGo.Client.Features.Social.Services;
 using AtariGo.Client.Features.Leaderboard.Services;
 using AtariGo.Client.Features.Profiles.Services;
-using AtariGo.Client.Features.Sessions.Services;
 using AtariGo.Client.Shell.Services;
 using AtariGo.Client.Shared.ViewModels.Dialogs;
 
@@ -30,21 +29,18 @@ namespace AtariGo.Client.Shared.Services.Navigation
     public sealed class NavigationService : INavigationService
     {
         private readonly GameScreenFactory _gameScreenFactory;
+        private readonly IMainWindowComponentFactory _mainWindowComponentFactory;
 
         public NavigationService()
         {
             _gameScreenFactory = new GameScreenFactory(this);
+            _mainWindowComponentFactory = new MainWindowComponentFactory(this);
         }
 
         public MainViewModel CreateMainViewModel(ClientSessionContext sessionContext)
         {
             ArgumentNullException.ThrowIfNull(sessionContext);
-            ISessionClient? sessionClient = null;
-            if (!sessionContext.IsGuest && !string.IsNullOrWhiteSpace(sessionContext.SessionToken))
-            {
-                sessionClient = new GrpcSessionClient(sessionContext.SessionToken);
-            }
-            return new MainViewModel(sessionContext, this, sessionClient);
+            return new MainViewModel(sessionContext, this, _mainWindowComponentFactory);
         }
 
         public void NavigateToMainWindow(ClientSessionContext context)
