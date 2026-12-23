@@ -21,6 +21,7 @@ using AtariGo.Client.Shared.Services.Audio;
 using AtariGo.Client.Features.Social.Services;
 using AtariGo.Client.Features.Leaderboard.Services;
 using AtariGo.Client.Features.Profiles.Services;
+using AtariGo.Client.Features.Sessions.Services;
 using AtariGo.Client.Shell.Services;
 using AtariGo.Client.Shared.ViewModels.Dialogs;
 
@@ -33,6 +34,17 @@ namespace AtariGo.Client.Shared.Services.Navigation
         public NavigationService()
         {
             _gameScreenFactory = new GameScreenFactory(this);
+        }
+
+        public MainViewModel CreateMainViewModel(ClientSessionContext sessionContext)
+        {
+            ArgumentNullException.ThrowIfNull(sessionContext);
+            ISessionClient? sessionClient = null;
+            if (!sessionContext.IsGuest && !string.IsNullOrWhiteSpace(sessionContext.SessionToken))
+            {
+                sessionClient = new GrpcSessionClient(sessionContext.SessionToken);
+            }
+            return new MainViewModel(sessionContext, this, sessionClient);
         }
 
         public void NavigateToMainWindow(ClientSessionContext context)
@@ -55,11 +67,20 @@ namespace AtariGo.Client.Shared.Services.Navigation
             string? sessionToken)
         {
             ArgumentNullException.ThrowIfNull(context);
-            IFriendshipsClient? friendshipsClient = string.IsNullOrWhiteSpace(sessionToken)
-                ? null : new GrpcFriendshipsClient(sessionToken);
+            IFriendshipsClient? friendshipsClient = null;
+            IProfileClient? profileClient = context.ProfileClient;
+            if (!string.IsNullOrWhiteSpace(sessionToken))
+            {
+                friendshipsClient = new GrpcFriendshipsClient(sessionToken);
+                if (profileClient is null)
+                {
+                    profileClient = new GrpcProfileClient(sessionToken);
+                }
+            }
             RegisteredLobbyContext lobbyContext = context with
             {
-                FriendshipsClient = friendshipsClient
+                FriendshipsClient = friendshipsClient,
+                ProfileClient = profileClient
             };
             return new RegisteredPlayerLobbyViewModel(this, new GrpcLeaderboardClient(),
                 lobbyContext);
@@ -252,7 +273,7 @@ namespace AtariGo.Client.Shared.Services.Navigation
         private void ShowMainWindow(ClientSessionContext context)
         {
             AudioPlaybackService? audio = (Application.Current as App)?.AudioPlayback;
-            var mainWindow = new MainWindow(new MainViewModel(context, this), audio);
+            var mainWindow = new MainWindow(CreateMainViewModel(context), audio);
             Application.Current.MainWindow = mainWindow;
             mainWindow.Show();
             CloseLoginWindow();

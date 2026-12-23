@@ -32,7 +32,7 @@ public sealed class NavigationServiceTests
         application.Resources["RoundedButtonStyle"] = new Style(typeof(Button));
         var navigation = new NavigationService();
         using var model = new MainViewModel(
-            new ClientSessionContext { PlayerName = "PlayerOne" }, navigation);
+            new ClientSessionContext { PlayerName = "PlayerOne" }, navigation, null);
         var window = new MainWindow(model);
         application.MainWindow = window;
 

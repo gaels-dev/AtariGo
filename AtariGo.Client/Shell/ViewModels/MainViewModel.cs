@@ -16,7 +16,6 @@ using AtariGo.Client.Shared.Models;
 using AtariGo.Client.Shared.Services;
 using AtariGo.Client.Shared.Services.Diagnostics;
 using AtariGo.Client.Shared.Services.Navigation;
-using AtariGo.Client.Features.Profiles.Services;
 using AtariGo.Client.Features.Sessions.Services;
 using AtariGo.Client.Shared.Services.Transport;
 using AtariGo.Client.Shared.ViewModels.Dialogs;
@@ -45,21 +44,26 @@ namespace AtariGo.Client.Shell.ViewModels
         private bool _isSoundEffectsEnabled = true;
 
         public MainViewModel(
-            ClientSessionContext? sessionContext = null,
-            INavigationService? navigationService = null,
-            ISessionClient? sessionClient = null)
+            ClientSessionContext sessionContext,
+            INavigationService navigationService,
+            ISessionClient? sessionClient)
         {
-            sessionContext ??= new ClientSessionContext();
+            ArgumentNullException.ThrowIfNull(sessionContext);
+            ArgumentNullException.ThrowIfNull(navigationService);
+            if (!sessionContext.IsGuest
+                && !string.IsNullOrWhiteSpace(sessionContext.SessionToken))
+            {
+                ArgumentNullException.ThrowIfNull(sessionClient);
+            }
+
             _isGuest = sessionContext.IsGuest;
             _playerName = sessionContext.PlayerName;
             SessionToken = sessionContext.SessionToken;
             GuestCredential = sessionContext.GuestCredential;
-            _navigationService =
-                navigationService ?? new NavigationService();
+            _navigationService = navigationService;
             if (!_isGuest && !string.IsNullOrWhiteSpace(SessionToken))
             {
-                _sessionClient = sessionClient
-                    ?? new GrpcSessionClient(SessionToken);
+                _sessionClient = sessionClient;
                 RoomInvitations = new RoomInvitationsViewModel(
                     _navigationService,
                     new GrpcRoomInvitationsClient(SessionToken),
@@ -224,8 +228,6 @@ namespace AtariGo.Client.Shell.ViewModels
             var context = new RegisteredLobbyContext
             {
                 Friends = Friends,
-                ProfileClient = string.IsNullOrWhiteSpace(SessionToken)
-                    ? null : new GrpcProfileClient(SessionToken),
                 InitialAvatarId = PlayerAvatarId,
                 AvatarLoaded = UpdatePlayerAvatarId,
                 SignOutAsync = SignOutAsync,

@@ -47,6 +47,54 @@ public sealed class MainViewModelTests
     }
 
     [TestMethod]
+    public void Constructor_MissingNavigation_RejectsDependency()
+    {
+        // Arrange
+        ClientSessionContext sessionContext = new ClientSessionContext { IsGuest = true };
+        ArgumentNullException? failure = null;
+
+        // Act
+        try
+        {
+            using MainViewModel model = new MainViewModel(sessionContext, null!, null);
+        }
+        catch (ArgumentNullException exception)
+        {
+            failure = exception;
+        }
+
+        // Assert
+        Assert.AreEqual("navigationService", failure?.ParamName);
+    }
+
+    [TestMethod]
+    public void Constructor_RegisteredSessionWithoutClient_RejectsDependency()
+    {
+        // Arrange
+        INavigationService navigation = DispatchProxy.Create<INavigationService,
+            RecordingNavigationProxy>();
+        ClientSessionContext sessionContext = new ClientSessionContext
+        {
+            PlayerName = "PlayerOne",
+            SessionToken = "session-token"
+        };
+        ArgumentNullException? failure = null;
+
+        // Act
+        try
+        {
+            using MainViewModel model = new MainViewModel(sessionContext, navigation, null);
+        }
+        catch (ArgumentNullException exception)
+        {
+            failure = exception;
+        }
+
+        // Assert
+        Assert.AreEqual("sessionClient", failure?.ParamName);
+    }
+
+    [TestMethod]
     [DataRow(true, true)]
     [DataRow(true, false)]
     [DataRow(false, true)]
@@ -136,7 +184,7 @@ public sealed class MainViewModelTests
         recorder.RegisteredLobbyFactory = context =>
             new RegisteredPlayerLobbyViewModel(navigation, leaderboard, context);
         var session = new ClientSessionContext { PlayerName = "PlayerOne" };
-        using var original = new MainViewModel(session, navigation);
+        using var original = new MainViewModel(session, navigation, null);
         var firstLobby = (RegisteredPlayerLobbyViewModel)original.CurrentViewModel;
         Task firstLoad = firstLobby.InitializeAsync();
 
@@ -145,7 +193,7 @@ public sealed class MainViewModelTests
         var secondLobby = (RegisteredPlayerLobbyViewModel)original.CurrentViewModel;
         Task secondLoad = secondLobby.InitializeAsync();
         original.Dispose();
-        using var replacement = new MainViewModel(session, navigation);
+        using var replacement = new MainViewModel(session, navigation, null);
         var thirdLobby = (RegisteredPlayerLobbyViewModel)replacement.CurrentViewModel;
         Task thirdLoad = thirdLobby.InitializeAsync();
         var response = new GetTopPlayersResponse();
@@ -173,7 +221,7 @@ public sealed class MainViewModelTests
             new RegisteredPlayerLobbyViewModel(navigation,
                 new PendingLeaderboardClient(), context);
         using var model = new MainViewModel(
-            new ClientSessionContext { PlayerName = "Original" }, navigation);
+            new ClientSessionContext { PlayerName = "Original" }, navigation, null);
         var updatedProfile = new UserProfile
         {
             UserName = "UpdatedPlayer",
@@ -262,7 +310,7 @@ public sealed class MainViewModelTests
     {
         INavigationService navigation = DispatchProxy.Create<INavigationService,
             RecordingNavigationProxy>();
-        return new MainViewModel(new ClientSessionContext { IsGuest = true }, navigation);
+        return new MainViewModel(new ClientSessionContext { IsGuest = true }, navigation, null);
     }
 
     private static OptionsDialogViewModel GetOptions(MainViewModel model)

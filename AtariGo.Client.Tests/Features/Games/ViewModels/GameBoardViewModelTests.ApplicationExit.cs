@@ -151,7 +151,7 @@ public sealed partial class GameBoardViewModelTests
             RecordingNavigationProxy>();
         RecordingNavigationProxy recorded = (RecordingNavigationProxy)navigation;
         using MainViewModel main = new MainViewModel(
-            new ClientSessionContext { IsGuest = true, PlayerName = "Guest" }, navigation);
+            new ClientSessionContext { IsGuest = true, PlayerName = "Guest" }, navigation, null);
         GameBoardViewModel game = CreateModel(stream, navigation: navigation);
         main.CurrentViewModel = game;
         await WaitForTurnAsync(game);

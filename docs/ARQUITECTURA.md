@@ -266,6 +266,13 @@ navegación y los consumidores de presencia actualizan sus imports; conservan su
 `Shell` es el contenedor de la aplicación después del acceso. `MainWindow` presenta
 la pantalla y el diálogo activos, y `MainViewModel` conserva la coordinación de sesión,
 presencia, navegación y cierre que ya tenía. Ambos mantienen sus nombres y su comportamiento.
+Su constructor recibe explícitamente `ClientSessionContext`, navegación e `ISessionClient`.
+Para una sesión registrada con token, el cliente es obligatorio; en los demás casos se entrega
+`null` explícitamente. `NavigationService.CreateMainViewModel` construye el adaptador de sesión
+y entrega las dependencias. Lo utilizan la apertura tras el acceso, la ventana predeterminada
+y su reconstrucción al cambiar de idioma. El orden de apertura del lobby e inicio de presencia
+se conserva, junto con la cancelación y los reintentos existentes. La preparación del panel
+de invitaciones y del cliente de identidad invitada permanece en `MainViewModel`.
 `Shell/Services/GameScreenFactory` compone la búsqueda pública y los tableros privado y
 público. Recibe la navegación y los datos del jugador mediante `ClientSessionContext`,
 sin depender de `MainViewModel`. Crea los clientes de emparejamiento, juego y reportes
@@ -290,6 +297,10 @@ reúne las acciones de juego, perfil y Social, además de la clasificación. Eso
 permanecen en sus funcionalidades; el lobby consume sus contratos. El lobby invitado
 expone las acciones disponibles para ese tipo de jugador. `RegisteredLobbyContext` está
 en `Models` porque transporta los datos y dependencias existentes de esa composición.
+`NavigationService.CreateRegisteredLobby` completa los clientes del lobby. Conserva el
+`IProfileClient` recibido en el contexto y crea `GrpcProfileClient` solo si falta ese cliente
+y hay un token de sesión. `MainViewModel` entrega los amigos, avatar, invitaciones y callbacks
+compartidos sin construir el adaptador de perfil. La copia del contexto conserva esas referencias.
 El lobby privado sigue en Rooms: representa una sala concreta y su preparación de partida.
 
 `Shared/Services/Navigation` conserva la navegación y consume tanto Shell como Lobby.

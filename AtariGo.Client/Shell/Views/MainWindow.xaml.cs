@@ -6,6 +6,7 @@ using AtariGo.Client.Shell.ViewModels;
 using AtariGo.Client.Features.Games.ViewModels;
 using AtariGo.Client.Shared.Models;
 using AtariGo.Client.Shared.Services.Audio;
+using AtariGo.Client.Shared.Services.Navigation;
 
 namespace AtariGo.Client.Shell.Views
 {
@@ -16,7 +17,8 @@ namespace AtariGo.Client.Shell.Views
         private bool _allowClose;
         private bool _closePending;
 
-        public MainWindow() : this(new MainViewModel())
+        public MainWindow()
+            : this(new NavigationService().CreateMainViewModel(new ClientSessionContext()))
         {
         }
 
@@ -85,7 +87,8 @@ namespace AtariGo.Client.Shell.Views
                 oldVm.LanguageChanged -= OnLanguageChanged;
                 oldVm.Dispose();
 
-                var newVm = new MainViewModel(
+                var navigationService = new NavigationService();
+                MainViewModel newVm = navigationService.CreateMainViewModel(
                     new ClientSessionContext
                     {
                         IsGuest = oldVm.IsGuest,
