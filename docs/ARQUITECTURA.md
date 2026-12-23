@@ -267,16 +267,42 @@ navegación y los consumidores de presencia actualizan sus imports; conservan su
 la pantalla y el diálogo activos, y `MainViewModel` conserva la coordinación de sesión,
 presencia, navegación y cierre que ya tenía. Ambos mantienen sus nombres y su comportamiento.
 Su constructor recibe explícitamente `ClientSessionContext`, navegación e
-`IMainWindowComponentFactory`. `Shell/Services/MainWindowComponentFactory` construye el cliente
-de sesión y el panel de invitaciones recibidas para registrados con token, y el cliente de
+`IMainWindowComponentFactory`. `Shell/Services/MainWindowComponentFactory` construye el controlador
+de conexión de sesión y el panel de invitaciones recibidas para registrados con token, y el cliente de
 identidad para invitados con credencial. La fábrica no retiene esos componentes ni crea una
-identidad invitada nueva. El cliente de sesión sigue siendo obligatorio para registrados con
+identidad invitada nueva. El controlador de sesión sigue siendo obligatorio para registrados con
 token. `NavigationService.CreateMainViewModel` entrega la fábrica y los datos; lo utilizan la
 apertura tras el acceso, la ventana predeterminada y su reconstrucción al cambiar de idioma.
 `MainViewModel` conserva la propiedad del panel y lo libera si falla la inicialización o se
 destruye la ViewModel. `Dispose` no revoca la identidad invitada: la revocación explícita se
 mantiene en los flujos actuales de salida y cierre. El orden de apertura del lobby e inicio
-de presencia se conserva, junto con la cancelación y los reintentos existentes.
+de presencia se conserva.
+
+`Features/Sessions/Services/SessionConnectionController` recibe `ISessionClient` y posee una
+sola ejecución del dúplex, su cancelación y su supervisión. `Cancel` invalida los callbacks
+pendientes y solicita cancelación; `StopAsync` espera la terminación local y la liberación
+de recursos. Los inicios repetidos durante una ejecución o su parada no abren otro stream.
+Cada ejecución identifica sus callbacks para descartar actualizaciones anteriores, incluso
+si ya comenzó otra ejecución. La aplicación de eventos sigue realizándose en el hilo WPF.
+
+`Dispose` impide nuevos inicios y solicita parada sin bloquear WPF; la supervisión continúa
+hasta terminar y liberar la cancelación. Por eso el cambio de idioma y el cierre de ventana
+siguen sin esperar síncronamente al transporte. La parada local no confirma que el servidor
+ya haya procesado la desconexión. `LogoutAsync` espera la parada antes de ejecutar el logout
+remoto; un fallo ya observado del dúplex no impide solicitarlo. `MainViewModel` conserva
+la navegación, los mensajes y la decisión de reiniciar la conexión si el logout no se confirma.
+
+La supervisión observa expresamente los fallos de las tareas antes de liberar sus recursos.
+Los fallos inesperados se registran sin contenido privado y notifican `RequestFailed`;
+no se convierten en expiración ni generan reintentos desde el controlador. Una sesión
+expirada notifica una sola vez e impide reiniciar ese controlador. `GrpcSessionClient`
+conserva el protocolo dúplex y su reconexión con esperas de 1, 2, 4 y hasta 5 segundos.
+Las esperas de transporte no requieren volver al hilo WPF para terminar; los callbacks
+de presentación se despachan explícitamente. Un `RpcException` originado al aplicar un
+callback conserva su causa como fallo de procesamiento, evitando clasificarlo como una
+desconexión de red que deba reintentarse.
+Las reglas de presencia, actualización de amigos e invitaciones permanecen en sus
+componentes actuales; no se incorpora heartbeat de aplicación.
 
 `Shell/Services/GameScreenFactory` compone la búsqueda pública y los tableros privado y
 público. Recibe la navegación y los datos del jugador mediante `ClientSessionContext`,

@@ -74,7 +74,7 @@ public sealed class MainViewModelTests
     }
 
     [TestMethod]
-    public void Constructor_RegisteredSessionWithoutClient_RejectsDependency()
+    public void Constructor_RegisteredSessionWithoutConnection_RejectsDependency()
     {
         // Arrange
         INavigationService navigation = DispatchProxy.Create<INavigationService,
@@ -98,7 +98,7 @@ public sealed class MainViewModelTests
         }
 
         // Assert
-        Assert.AreEqual("sessionClient", failure?.ParamName);
+        Assert.AreEqual("sessionConnection", failure?.ParamName);
     }
 
     [TestMethod]

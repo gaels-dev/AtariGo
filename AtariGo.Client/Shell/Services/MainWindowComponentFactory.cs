@@ -18,7 +18,7 @@ public sealed class MainWindowComponentFactory : IMainWindowComponentFactory
         _navigationService = navigationService;
     }
 
-    public ISessionClient? CreateSessionClient(ClientSessionContext sessionContext)
+    public SessionConnectionController? CreateSessionConnection(ClientSessionContext sessionContext)
     {
         ArgumentNullException.ThrowIfNull(sessionContext);
         if (sessionContext.IsGuest || string.IsNullOrWhiteSpace(sessionContext.SessionToken))
@@ -26,7 +26,7 @@ public sealed class MainWindowComponentFactory : IMainWindowComponentFactory
             return null;
         }
 
-        return new GrpcSessionClient(sessionContext.SessionToken);
+        return new SessionConnectionController(new GrpcSessionClient(sessionContext.SessionToken));
     }
 
     public RoomInvitationsViewModel? CreateIncomingRoomInvitations(

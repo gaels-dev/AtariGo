@@ -14,10 +14,14 @@ internal sealed class StubMainWindowComponentFactory : IMainWindowComponentFacto
 
     public IGuestIdentityClient? GuestIdentityClient { get; init; }
 
-    public ISessionClient? CreateSessionClient(ClientSessionContext sessionContext)
+    public SessionConnectionController? CreateSessionConnection(ClientSessionContext sessionContext)
     {
         ArgumentNullException.ThrowIfNull(sessionContext);
-        return SessionClient;
+        if (SessionClient is null)
+        {
+            return null;
+        }
+        return new SessionConnectionController(SessionClient);
     }
 
     public RoomInvitationsViewModel? CreateIncomingRoomInvitations(

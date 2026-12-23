@@ -7,7 +7,7 @@ namespace AtariGo.Client.Shell.Services;
 
 public interface IMainWindowComponentFactory
 {
-    ISessionClient? CreateSessionClient(ClientSessionContext sessionContext);
+    SessionConnectionController? CreateSessionConnection(ClientSessionContext sessionContext);
 
     RoomInvitationsViewModel? CreateIncomingRoomInvitations(ClientSessionContext sessionContext);
 

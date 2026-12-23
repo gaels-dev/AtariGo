@@ -44,13 +44,13 @@ public sealed class GrpcSessionClient : ISessionClient
             {
                 bool shouldReconnect = await ConnectAndReceiveAsync(
                     callbacks,
-                    cancellationToken);
+                    cancellationToken).ConfigureAwait(false);
                 if (!shouldReconnect)
                 {
                     return;
                 }
 
-                await Task.Delay(reconnectDelay, cancellationToken);
+                await Task.Delay(reconnectDelay, cancellationToken).ConfigureAwait(false);
                 reconnectDelay = GetNextReconnectDelay(reconnectDelay);
             }
         }
@@ -77,7 +77,7 @@ public sealed class GrpcSessionClient : ISessionClient
     {
         try
         {
-            await ReceiveConnectionEventsAsync(callbacks, cancellationToken);
+            await ReceiveConnectionEventsAsync(callbacks, cancellationToken).ConfigureAwait(false);
             return true;
         }
         catch (RpcException exception)
@@ -95,9 +95,9 @@ public sealed class GrpcSessionClient : ISessionClient
         await call.RequestStream.WriteAsync(new SessionClientEvent
         {
             ClientConnected = new ClientConnected()
-        }, cancellationToken);
+        }, cancellationToken).ConfigureAwait(false);
 
-        while (await call.ResponseStream.MoveNext(cancellationToken))
+        while (await call.ResponseStream.MoveNext(cancellationToken).ConfigureAwait(false))
         {
             callbacks.EventReceived(call.ResponseStream.Current);
         }

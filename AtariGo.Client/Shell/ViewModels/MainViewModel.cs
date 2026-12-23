@@ -25,14 +25,12 @@ namespace AtariGo.Client.Shell.ViewModels
     public class MainViewModel : ViewModelBase, IDisposable
     {
         private readonly INavigationService _navigationService;
-        private readonly ISessionClient? _sessionClient;
+        private readonly SessionConnectionController? _sessionConnection;
         private readonly IGuestIdentityClient? _guestIdentityClient;
         private readonly CancellationTokenSource _lifetimeCancellation =
             new CancellationTokenSource();
         private ViewModelBase _currentViewModel = null!;
         private DialogViewModelBase? _currentDialogViewModel;
-        private CancellationTokenSource? _realtimeCancellation;
-        private Task? _realtimeTask;
         private readonly bool _isGuest;
         private string _playerName;
         private int? _playerAvatarId;
@@ -59,10 +57,10 @@ namespace AtariGo.Client.Shell.ViewModels
             bool isInitialized = false;
             try
             {
-                _sessionClient = componentFactory.CreateSessionClient(sessionContext);
+                _sessionConnection = componentFactory.CreateSessionConnection(sessionContext);
                 if (!_isGuest && !string.IsNullOrWhiteSpace(SessionToken))
                 {
-                    ArgumentNullException.ThrowIfNull(_sessionClient, "sessionClient");
+                    ArgumentNullException.ThrowIfNull(_sessionConnection, "sessionConnection");
                 }
                 _guestIdentityClient = componentFactory.CreateGuestIdentityClient(sessionContext);
                 RoomInvitations = componentFactory.CreateIncomingRoomInvitations(sessionContext);
@@ -205,7 +203,7 @@ namespace AtariGo.Client.Shell.ViewModels
 
             _isDisposed = true;
             _lifetimeCancellation.Cancel();
-            StopRealtimeConnection();
+            _sessionConnection?.Dispose();
             RoomInvitations?.Dispose();
             CloseDialog();
             (CurrentViewModel as IDisposable)?.Dispose();
@@ -240,7 +238,7 @@ namespace AtariGo.Client.Shell.ViewModels
 
         public void StopRealtimeConnection()
         {
-            _realtimeCancellation?.Cancel();
+            _sessionConnection?.Cancel();
         }
 
         public async Task RevokeGuestIdentityAsync()
@@ -333,42 +331,14 @@ namespace AtariGo.Client.Shell.ViewModels
 
         private void StartRealtimeConnection()
         {
-            if (_isDisposed
-                || _sessionClient is null
-                || _realtimeTask is { IsCompleted: false })
+            if (_isDisposed || _sessionConnection is null)
             {
                 return;
             }
 
-            var cancellation = new CancellationTokenSource();
-            _realtimeCancellation = cancellation;
-            _realtimeTask = RunRealtimeConnectionAsync(cancellation);
-        }
-
-        private async Task RunRealtimeConnectionAsync(
-            CancellationTokenSource cancellation)
-        {
             var callbacks = new SessionRealtimeCallbacks(
-                serverEvent => DispatchRealtimeUpdate(
-                    () => ApplySessionEvent(serverEvent)),
-                exception => DispatchRealtimeUpdate(
-                    () => HandleRealtimeFailure(exception)),
-                reason => DispatchRealtimeUpdate(() => HandleExpiredSession(reason)));
-
-            try
-            {
-                await _sessionClient!.RunRealtimeAsync(
-                    callbacks,
-                    cancellation.Token);
-            }
-            finally
-            {
-                if (ReferenceEquals(_realtimeCancellation, cancellation))
-                {
-                    _realtimeCancellation = null;
-                }
-                cancellation.Dispose();
-            }
+                ApplySessionEvent, HandleRealtimeFailure, HandleExpiredSession);
+            _sessionConnection.Start(callbacks, DispatchRealtimeUpdate);
         }
 
         private void DispatchRealtimeUpdate(Action update)
@@ -379,20 +349,11 @@ namespace AtariGo.Client.Shell.ViewModels
                 return;
             }
 
-            application.Dispatcher.Invoke(() =>
-            {
-                if (_realtimeCancellation is { IsCancellationRequested: false })
-                {
-                    update();
-                }
-            });
+            application.Dispatcher.Invoke(update);
         }
 
         private void HandleRealtimeFailure(ClientFailureReason reason)
         {
-            Trace.TraceWarning(
-                "Real-time connection failed. Reason: {0}.",
-                ClientDiagnostics.GetPublicResult(reason));
             SetPresenceStatus(
                 ClientFailureMessages.GetResourceKey(reason));
         }
@@ -503,17 +464,16 @@ namespace AtariGo.Client.Shell.ViewModels
                 return;
             }
 
-            if (_sessionClient is null)
+            if (_sessionConnection is null)
             {
                 _navigationService.SignOut();
                 return;
             }
 
             CancellationToken cancellationToken = _lifetimeCancellation.Token;
-            await StopRealtimeConnectionAsync();
             try
             {
-                await _sessionClient.LogoutAsync(cancellationToken);
+                await _sessionConnection.LogoutAsync(cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
                 _navigationService.SignOut();
             }
@@ -543,18 +503,6 @@ namespace AtariGo.Client.Shell.ViewModels
                 "Session logout failed. Result: {0}.",
                 ClientDiagnostics.GetPublicResult(GrpcClientFailures.GetReason(exception)));
             HandleRealtimeFailure(GrpcClientFailures.GetReason(exception));
-        }
-
-        private async Task StopRealtimeConnectionAsync()
-        {
-            Task? realtimeTask = _realtimeTask;
-            StopRealtimeConnection();
-            if (realtimeTask is not null)
-            {
-                await realtimeTask;
-            }
-
-            _realtimeTask = null;
         }
 
         private void ApplyLanguage(string cultureCode)
