@@ -708,7 +708,7 @@
     <value>No se pudo validar tu acceso. Vuelve a ingresar al sistema.</value>
   </data>
   <data name="Connection_Err_Timeout" xml:space="preserve">
-    <value>El servidor no respondió en 10 segundos. Comprueba tu conexión e inténtalo de nuevo.</value>
+    <value>El servidor no respondió. Comprueba tu conexión e inténtalo de nuevo.</value>
   </data>
   <data name="Connection_Err_Unavailable" xml:space="preserve">
     <value>No se pudo conectar con el servidor.</value>
@@ -956,7 +956,7 @@
     <value>Tu contraseña se restableció y las sesiones anteriores se cerraron. Inicia sesión con la nueva contraseña.</value>
   </data>
   <data name="Recovery_Result_MissingFields" xml:space="preserve">
-    <value>Escribe tu usuario o correo. Para restablecer la contraseña, completa también el código y ambas contraseñas.</value>
+    <value>Introduce el código de recuperación de 6 dígitos, tu nueva contraseña y su confirmación.</value>
   </data>
   <data name="Recovery_Result_InvalidCode" xml:space="preserve">
     <value>Revisa el código recibido. Si venció o ya no es válido, solicita otro.</value>
@@ -1094,5 +1094,8 @@
   </data>
   <data name="PrivateRoom_Msg_NoLongerAvailable" xml:space="preserve">
     <value>La sala ya no está disponible.</value>
+  </data>
+  <data name="Recovery_Result_IdentifierRequired" xml:space="preserve">
+    <value>Escribe tu usuario o correo registrado.</value>
   </data>
 </root>

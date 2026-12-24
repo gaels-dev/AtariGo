@@ -21,6 +21,7 @@ public sealed class PasswordRecoveryDialogViewModel : ViewModelBase, IDisposable
     private bool _isBusy;
     private bool _isResetStage;
     private bool _isFinished;
+    private bool _isStatusError;
     private string _identifier = string.Empty;
     private string _code = string.Empty;
     private string _statusMessage = string.Empty;
@@ -65,6 +66,12 @@ public sealed class PasswordRecoveryDialogViewModel : ViewModelBase, IDisposable
     }
 
     public bool IsResetStage => _isResetStage;
+
+    public bool IsStatusError
+    {
+        get => _isStatusError;
+        private set => SetProperty(ref _isStatusError, value);
+    }
 
     public bool CanEdit => !_isDisposed && !_isBusy && !_isFinished;
 
@@ -170,6 +177,7 @@ public sealed class PasswordRecoveryDialogViewModel : ViewModelBase, IDisposable
         }
         _activeInput = input;
         SetBusy(true);
+        IsStatusError = false;
         StatusMessage = AuthenticationMessages.GetText("Recovery_Msg_Saving");
         try
         {
@@ -206,8 +214,20 @@ public sealed class PasswordRecoveryDialogViewModel : ViewModelBase, IDisposable
 
     private void ShowResult(PasswordRecoveryResult result)
     {
-        StatusMessage = result == PasswordRecoveryResult.InvalidPassword
-            ? PolicyLabel : AuthenticationMessages.GetText("Recovery_Result_" + result);
+        IsStatusError = result is not (PasswordRecoveryResult.Accepted
+            or PasswordRecoveryResult.Reset);
+        if (result == PasswordRecoveryResult.MissingFields && !IsResetStage)
+        {
+            StatusMessage = AuthenticationMessages.GetText("Recovery_Result_IdentifierRequired");
+        }
+        else if (result == PasswordRecoveryResult.InvalidPassword)
+        {
+            StatusMessage = PolicyLabel;
+        }
+        else
+        {
+            StatusMessage = AuthenticationMessages.GetText("Recovery_Result_" + result);
+        }
     }
 
     private void SetBusy(bool value)
@@ -226,6 +246,7 @@ public sealed class PasswordRecoveryDialogViewModel : ViewModelBase, IDisposable
         if (!_isDisposed)
         {
             _isFinished = true;
+            IsStatusError = true;
             ClearSecrets();
             StatusMessage = GrpcClientFailures.IsServerFailure(exception)
                 ? ClientFailureMessages.GetMessage(exception)

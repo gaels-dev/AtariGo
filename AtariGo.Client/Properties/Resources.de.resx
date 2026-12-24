@@ -708,7 +708,7 @@
     <value>Dein Zugang konnte nicht bestätigt werden. Melde dich erneut an.</value>
   </data>
   <data name="Connection_Err_Timeout" xml:space="preserve">
-    <value>Der Server hat nicht innerhalb von 10 Sekunden geantwortet. Prüfe deine Verbindung und versuche es erneut.</value>
+    <value>Der Server hat nicht geantwortet. Prüfe deine Verbindung und versuche es erneut.</value>
   </data>
   <data name="Connection_Err_Unavailable" xml:space="preserve">
     <value>Die Verbindung zum Server ist fehlgeschlagen.</value>
@@ -956,7 +956,7 @@
     <value>Dein Passwort wurde zurückgesetzt und bisherige Sitzungen wurden beendet. Melde dich mit dem neuen Passwort an.</value>
   </data>
   <data name="Recovery_Result_MissingFields" xml:space="preserve">
-    <value>Gib Benutzername oder E-Mail ein. Zum Zurücksetzen sind auch der Code und beide Passwortfelder erforderlich.</value>
+    <value>Gib den 6-stelligen Wiederherstellungscode, dein neues Passwort und dessen Bestätigung ein.</value>
   </data>
   <data name="Recovery_Result_InvalidCode" xml:space="preserve">
     <value>Prüfe den erhaltenen Code. Ist er abgelaufen oder nicht mehr gültig, fordere einen neuen an.</value>
@@ -1094,5 +1094,8 @@
   </data>
   <data name="PrivateRoom_Msg_NoLongerAvailable" xml:space="preserve">
     <value>Der Raum ist nicht mehr verfügbar.</value>
+  </data>
+  <data name="Recovery_Result_IdentifierRequired" xml:space="preserve">
+    <value>Gib deinen Benutzernamen oder deine registrierte E-Mail-Adresse ein.</value>
   </data>
 </root>

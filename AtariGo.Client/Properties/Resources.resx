@@ -709,7 +709,7 @@
     <value>Your access could not be validated. Sign in again.</value>
   </data>
   <data name="Connection_Err_Timeout" xml:space="preserve">
-    <value>The server did not respond within 10 seconds. Check your connection and try again.</value>
+    <value>The server did not respond. Check your connection and try again.</value>
   </data>
   <data name="Connection_Err_Unavailable" xml:space="preserve">
     <value>Could not connect to the server.</value>
@@ -957,7 +957,7 @@
     <value>Your password was reset and previous sessions were closed. Sign in with your new password.</value>
   </data>
   <data name="Recovery_Result_MissingFields" xml:space="preserve">
-    <value>Enter your username or email. To reset your password, also enter the code and both password fields.</value>
+    <value>Enter the 6-digit recovery code, your new password, and its confirmation.</value>
   </data>
   <data name="Recovery_Result_InvalidCode" xml:space="preserve">
     <value>Check the code you received. If it expired or is no longer valid, request another one.</value>
@@ -1095,5 +1095,8 @@
   </data>
   <data name="PrivateRoom_Msg_NoLongerAvailable" xml:space="preserve">
     <value>The room is no longer available.</value>
+  </data>
+  <data name="Recovery_Result_IdentifierRequired" xml:space="preserve">
+    <value>Enter your username or registered email address.</value>
   </data>
 </root>
