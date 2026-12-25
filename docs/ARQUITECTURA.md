@@ -304,6 +304,13 @@ desconexión de red que deba reintentarse.
 Las reglas de presencia, actualización de amigos e invitaciones permanecen en sus
 componentes actuales; no se incorpora heartbeat de aplicación.
 
+`MainViewModel` calcula el mensaje de presencia con prioridad para el fallo de conexión,
+seguido de la carga inicial y de la lista confirmada vacía. Solo un snapshot nuevo limpia
+el fallo vigente. Observa `Friends.CollectionChanged` para mantener el mensaje también
+cuando la pantalla elimina una amistad tras confirmación del servidor, y retira esa
+suscripción al liberarse. Los cambios de amigos no prueban por sí solos que se recuperó
+la conexión. El error del comando de logout del lobby conserva su tratamiento actual.
+
 `Shell/Services/GameScreenFactory` compone la búsqueda pública y los tableros privado y
 público. Recibe la navegación y los datos del jugador mediante `ClientSessionContext`,
 sin depender de `MainViewModel`. Crea los clientes de emparejamiento, juego y reportes

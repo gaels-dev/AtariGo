@@ -1098,4 +1098,7 @@
   <data name="Recovery_Result_IdentifierRequired" xml:space="preserve">
     <value>Escribe tu usuario o correo registrado.</value>
   </data>
+  <data name="Presence_Msg_Loading" xml:space="preserve">
+    <value>Cargando el estado de tus amigos...</value>
+  </data>
 </root>

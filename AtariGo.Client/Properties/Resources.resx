@@ -1099,4 +1099,7 @@
   <data name="Recovery_Result_IdentifierRequired" xml:space="preserve">
     <value>Enter your username or registered email address.</value>
   </data>
+  <data name="Presence_Msg_Loading" xml:space="preserve">
+    <value>Loading friend status...</value>
+  </data>
 </root>

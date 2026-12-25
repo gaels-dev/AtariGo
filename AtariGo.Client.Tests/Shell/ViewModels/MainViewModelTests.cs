@@ -23,7 +23,7 @@ namespace AtariGo.Client.Tests.Shell.ViewModels;
 [TestClass]
 [TestCategory("Unit")]
 [DoNotParallelize]
-public sealed class MainViewModelTests
+public sealed partial class MainViewModelTests
 {
     private CultureInfo _culture = null!;
     private CultureInfo _uiCulture = null!;

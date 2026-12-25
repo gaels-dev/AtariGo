@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using System.Diagnostics;
 using System.Globalization;
 using System.Windows;
@@ -34,7 +35,8 @@ namespace AtariGo.Client.Shell.ViewModels
         private readonly bool _isGuest;
         private string _playerName;
         private int? _playerAvatarId;
-        private string _presenceStatusResourceKey = string.Empty;
+        private string _presenceFailureResourceKey = string.Empty;
+        private bool _hasPresenceSnapshot;
         private bool _isDisposed;
         private bool _guestRevocationAttempted;
         private bool _isMusicEnabled = true;
@@ -64,6 +66,7 @@ namespace AtariGo.Client.Shell.ViewModels
                 }
                 _guestIdentityClient = componentFactory.CreateGuestIdentityClient(sessionContext);
                 RoomInvitations = componentFactory.CreateIncomingRoomInvitations(sessionContext);
+                Friends.CollectionChanged += OnFriendsChanged;
                 NavigateToMainMenu();
                 StartRealtimeConnection();
                 isInitialized = true;
@@ -202,6 +205,7 @@ namespace AtariGo.Client.Shell.ViewModels
             }
 
             _isDisposed = true;
+            Friends.CollectionChanged -= OnFriendsChanged;
             _lifetimeCancellation.Cancel();
             _sessionConnection?.Dispose();
             RoomInvitations?.Dispose();
@@ -233,7 +237,7 @@ namespace AtariGo.Client.Shell.ViewModels
                 _navigationService.CreateRegisteredLobby(context, SessionToken);
             lobby.PlayerName = _playerName;
             CurrentViewModel = lobby;
-            SetPresenceStatus(_presenceStatusResourceKey);
+            UpdatePresenceStatus();
         }
 
         public void StopRealtimeConnection()
@@ -354,8 +358,8 @@ namespace AtariGo.Client.Shell.ViewModels
 
         private void HandleRealtimeFailure(ClientFailureReason reason)
         {
-            SetPresenceStatus(
-                ClientFailureMessages.GetResourceKey(reason));
+            _presenceFailureResourceKey = ClientFailureMessages.GetResourceKey(reason);
+            UpdatePresenceStatus();
         }
 
         private void ApplySessionEvent(SessionServerEvent serverEvent)
@@ -411,10 +415,9 @@ namespace AtariGo.Client.Shell.ViewModels
                     friend.IsOnline));
             }
 
-            SetPresenceStatus(
-                Friends.Count == 0
-                    ? "Presence_Msg_Empty"
-                    : string.Empty);
+            _hasPresenceSnapshot = true;
+            _presenceFailureResourceKey = string.Empty;
+            UpdatePresenceStatus();
         }
 
         private void ApplyFriendPresenceChange(FriendPresence friendPresence)
@@ -434,12 +437,32 @@ namespace AtariGo.Client.Shell.ViewModels
             {
                 lobby.FilteredFriends.Refresh();
             }
-            SetPresenceStatus(string.Empty);
+        }
+
+        private void OnFriendsChanged(object? sender, NotifyCollectionChangedEventArgs eventArgs)
+        {
+            UpdatePresenceStatus();
+        }
+
+        private void UpdatePresenceStatus()
+        {
+            string resourceKey = _presenceFailureResourceKey;
+            if (string.IsNullOrEmpty(resourceKey))
+            {
+                if (!_hasPresenceSnapshot && _sessionConnection is not null)
+                {
+                    resourceKey = "Presence_Msg_Loading";
+                }
+                else if (_hasPresenceSnapshot && Friends.Count == 0)
+                {
+                    resourceKey = "Presence_Msg_Empty";
+                }
+            }
+            SetPresenceStatus(resourceKey);
         }
 
         private void SetPresenceStatus(string resourceKey)
         {
-            _presenceStatusResourceKey = resourceKey;
             if (CurrentViewModel is RegisteredPlayerLobbyViewModel lobby)
             {
                 lobby.PresenceStatus = string.IsNullOrEmpty(resourceKey)
