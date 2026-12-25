@@ -79,19 +79,16 @@ enum FriendRequestFilter {
   FRIEND_REQUEST_FILTER_PENDING = 1;
 }
 
-message PageRequest {
-  int32 page_size = 1;
-  string page_token = 2;
-}
-
 message ListFriendRequestsBySenderRequest {
+  reserved 2;
+  reserved "page";
   FriendRequestFilter filter = 1;
-  PageRequest page = 2;
 }
 
 message ListFriendRequestsBySenderResponse {
+  reserved 2;
+  reserved "next_page_token";
   repeated OutgoingFriendRequest requests = 1;
-  string next_page_token = 2;
 }
 
 message OutgoingFriendRequest {

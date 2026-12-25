@@ -27,7 +27,7 @@ public sealed class GrpcFriendClientTests
         await client.SendFriendRequestAsync(2, cancellation.Token);
         await client.GetIncomingFriendRequestsAsync(cancellation.Token);
         await client.RespondToFriendRequestAsync(3, true, cancellation.Token);
-        await client.ListFriendRequestsBySenderAsync("cursor", cancellation.Token);
+        await client.ListFriendRequestsBySenderAsync(cancellation.Token);
         await client.CancelFriendRequestAsync(3, cancellation.Token);
         DateTime latest = DateTime.UtcNow.AddSeconds(GrpcCallPolicy.RequestTimeoutSeconds);
 

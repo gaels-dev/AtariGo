@@ -245,21 +245,17 @@ public sealed class FriendDirectoryGrpcService : FriendDirectory.FriendDirectory
                 StatusCode.InvalidArgument, "Only pending requests can be listed."));
         }
 
-        SentFriendRequestsQuery query = FriendRequestPageTokens.Parse(sentFriendRequestsQuery.Page);
-        SentFriendRequestsPage? page = await ExecuteFriendOperationAsync(
+        IReadOnlyList<OutgoingFriendRequestEntry>? requests = await ExecuteFriendOperationAsync(
             nameof(IFriendService.ListFriendRequestsBySenderAsync),
             () => _friendService.ListFriendRequestsBySenderAsync(
-                token, query, context.CancellationToken));
-        if (page is null)
+                token, context.CancellationToken));
+        if (requests is null)
         {
             throw CreateUnauthenticatedException();
         }
 
-        var response = new ListFriendRequestsBySenderResponse
-        {
-            NextPageToken = FriendRequestPageTokens.Encode(page.NextRequestId)
-        };
-        foreach (OutgoingFriendRequestEntry entry in page.Requests)
+        var response = new ListFriendRequestsBySenderResponse();
+        foreach (OutgoingFriendRequestEntry entry in requests)
         {
             response.Requests.Add(new OutgoingFriendRequest
             {

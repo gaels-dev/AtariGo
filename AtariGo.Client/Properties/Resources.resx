@@ -750,9 +750,6 @@
   <data name="FriendRequests_Btn_Cancel" xml:space="preserve">
     <value>Cancel request</value>
   </data>
-  <data name="FriendRequests_Btn_More" xml:space="preserve">
-    <value>Load more</value>
-  </data>
   <data name="FriendRequests_Msg_SentEmpty" xml:space="preserve">
     <value>You have no pending sent requests.</value>
   </data>
@@ -1101,5 +1098,8 @@
   </data>
   <data name="Presence_Msg_Loading" xml:space="preserve">
     <value>Loading friend status...</value>
+  </data>
+  <data name="Login_Err_Unconfirmed" xml:space="preserve">
+    <value>Unable to complete sign-in. Check your connection to the server and try again.</value>
   </data>
 </root>

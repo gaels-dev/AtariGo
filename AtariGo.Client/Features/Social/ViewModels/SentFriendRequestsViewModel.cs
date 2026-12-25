@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
-using System.Windows.Input;
 
 using AtariGo.Client.Shared.ViewModels;
 using AtariGo.Client.Shared.Commands;
@@ -17,7 +16,6 @@ public sealed class SentFriendRequestsViewModel : ViewModelBase, IDisposable
     private readonly IFriendClient? _client;
     private readonly CancellationTokenSource _lifetime = new();
     private readonly CancellationToken _token;
-    private string _nextPageToken = string.Empty;
     private string _statusMessage = string.Empty;
     private bool _isBusy;
     private bool _isDisposed;
@@ -26,7 +24,6 @@ public sealed class SentFriendRequestsViewModel : ViewModelBase, IDisposable
     {
         _client = client;
         _token = _lifetime.Token;
-        LoadMoreCommand = new AsyncRelayCommand(_ => LoadAsync(true), HandleFailure, _token);
     }
 
     public ObservableCollection<OutgoingFriendRequestViewModel> Requests { get; } = new();
@@ -37,22 +34,13 @@ public sealed class SentFriendRequestsViewModel : ViewModelBase, IDisposable
         private set => SetProperty(ref _statusMessage, value);
     }
 
-    public bool CanLoadMore => !_isBusy && !_isDisposed && _nextPageToken.Length > 0;
-
     public bool CanInteract => !_isBusy && !_isDisposed;
 
     public string CancelLabel => Localize("FriendRequests_Btn_Cancel");
 
-    public string MoreLabel => Localize("FriendRequests_Btn_More");
-
-    public ICommand LoadMoreCommand
+    public async Task LoadAsync()
     {
-        get;
-    }
-
-    public async Task LoadAsync(bool append = false)
-    {
-        if (_isDisposed || _isBusy || (append && !CanLoadMore))
+        if (_isDisposed || _isBusy)
         {
             return;
         }
@@ -61,7 +49,7 @@ public sealed class SentFriendRequestsViewModel : ViewModelBase, IDisposable
         StatusMessage = Localize("FriendRequests_Msg_Loading");
         try
         {
-            await LoadPageAsync(append);
+            await LoadRequestsAsync();
         }
         catch (Exception exception)
         {
@@ -85,7 +73,7 @@ public sealed class SentFriendRequestsViewModel : ViewModelBase, IDisposable
         _lifetime.Dispose();
     }
 
-    private async Task LoadPageAsync(bool append)
+    private async Task LoadRequestsAsync()
     {
         if (_client is null)
         {
@@ -93,12 +81,9 @@ public sealed class SentFriendRequestsViewModel : ViewModelBase, IDisposable
         }
 
         ListFriendRequestsBySenderResponse response = await _client.ListFriendRequestsBySenderAsync(
-            append ? _nextPageToken : string.Empty, _token);
+            _token);
         _token.ThrowIfCancellationRequested();
-        if (!append)
-        {
-            Requests.Clear();
-        }
+        Requests.Clear();
 
         foreach (OutgoingFriendRequest request in response.Requests)
         {
@@ -108,7 +93,6 @@ public sealed class SentFriendRequestsViewModel : ViewModelBase, IDisposable
             }
         }
 
-        _nextPageToken = response.NextPageToken;
         StatusMessage = Requests.Count == 0
             ? Localize("FriendRequests_Msg_SentEmpty") : string.Empty;
     }
@@ -174,7 +158,6 @@ public sealed class SentFriendRequestsViewModel : ViewModelBase, IDisposable
 
         _isBusy = value;
         OnPropertyChanged(nameof(CanInteract));
-        OnPropertyChanged(nameof(CanLoadMore));
     }
 
     private void HandleFailure(Exception exception)

@@ -749,9 +749,6 @@
   <data name="FriendRequests_Btn_Cancel" xml:space="preserve">
     <value>Cancelar solicitud</value>
   </data>
-  <data name="FriendRequests_Btn_More" xml:space="preserve">
-    <value>Cargar más</value>
-  </data>
   <data name="FriendRequests_Msg_SentEmpty" xml:space="preserve">
     <value>No tienes solicitudes enviadas pendientes.</value>
   </data>
@@ -1100,5 +1097,8 @@
   </data>
   <data name="Presence_Msg_Loading" xml:space="preserve">
     <value>Cargando el estado de tus amigos...</value>
+  </data>
+  <data name="Login_Err_Unconfirmed" xml:space="preserve">
+    <value>No se pudo completar el inicio de sesión. Comprueba la conexión con el servidor e inténtalo de nuevo.</value>
   </data>
 </root>

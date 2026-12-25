@@ -44,8 +44,8 @@ internal sealed class FailingFriendService : IFriendService
         return null;
     }
 
-    public async Task<SentFriendRequestsPage?> ListFriendRequestsBySenderAsync(
-        string sessionToken, SentFriendRequestsQuery query, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<OutgoingFriendRequestEntry>?> ListFriendRequestsBySenderAsync(
+        string sessionToken, CancellationToken cancellationToken)
     {
         await FailAsync();
         return null;

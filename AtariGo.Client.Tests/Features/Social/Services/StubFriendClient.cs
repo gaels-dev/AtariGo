@@ -35,9 +35,7 @@ public sealed class StubFriendClient : IFriendClient
     } =
         Task.FromResult(new ListFriendRequestsBySenderResponse());
 
-    public Queue<ListFriendRequestsBySenderResponse> SentPages { get; } = new();
-
-    public List<string> PageTokens { get; } = new();
+    public int SentRequestCalls { get; private set; }
 
     public Task<CancelFriendRequestResponse>? CancelResponse
     {
@@ -70,12 +68,11 @@ public sealed class StubFriendClient : IFriendClient
     }
 
     public Task<ListFriendRequestsBySenderResponse> ListFriendRequestsBySenderAsync(
-        string pageToken,
         CancellationToken cancellationToken = default)
     {
         RequestToken = cancellationToken;
-        PageTokens.Add(pageToken);
-        return SentPages.Count > 0 ? Task.FromResult(SentPages.Dequeue()) : SentResponse;
+        SentRequestCalls++;
+        return SentResponse;
     }
 
     public Task<CancelFriendRequestResponse> CancelFriendRequestAsync(

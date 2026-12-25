@@ -2,9 +2,8 @@ namespace AtariGo.Server.Features.Social.Application.Friends;
 
 public interface IFriendService
 {
-    Task<SentFriendRequestsPage?> ListFriendRequestsBySenderAsync(
+    Task<IReadOnlyList<OutgoingFriendRequestEntry>?> ListFriendRequestsBySenderAsync(
         string sessionToken,
-        SentFriendRequestsQuery query,
         CancellationToken cancellationToken);
 
     Task<CancelFriendRequestResult?> CancelFriendRequestAsync(

@@ -31,16 +31,8 @@ public sealed class FriendDirectoryGrpcServiceTests
             RecipientUserId = 3
         }, host);
         ListFriendRequestsBySenderResponse sent = await client.ListFriendRequestsBySenderAsync(
-            new ListFriendRequestsBySenderRequest
-            {
-                Page = new PageRequest { PageSize = 1 }
-            }, host);
-        ListFriendRequestsBySenderResponse next = await client.ListFriendRequestsBySenderAsync(
-            new ListFriendRequestsBySenderRequest
-            {
-                Page = new PageRequest { PageToken = sent.NextPageToken }
-            }, host);
-        long requestId = sent.Requests.Single().RequestId;
+            new ListFriendRequestsBySenderRequest(), host);
+        long requestId = sent.Requests.Single(request => request.RecipientUserId == 2).RequestId;
 
         // Act
         CancelFriendRequestResponse denied = await client.CancelFriendRequestAsync(
@@ -53,9 +45,8 @@ public sealed class FriendDirectoryGrpcServiceTests
             new GetIncomingFriendRequestsRequest(), Options("guest"));
 
         // Assert
-        Assert.IsFalse(string.IsNullOrEmpty(sent.NextPageToken));
-        Assert.AreEqual(3, next.Requests.Single().RecipientUserId);
-        Assert.IsTrue(string.IsNullOrEmpty(next.NextPageToken));
+        CollectionAssert.AreEqual(new[] { 3, 2 },
+            sent.Requests.Select(request => request.RecipientUserId).ToArray());
         Assert.AreEqual(CancelFriendRequestStatus.NoLongerPending, denied.Status);
         Assert.HasCount(1, received.Requests);
         Assert.AreEqual(CancelFriendRequestStatus.Cancelled, cancelled.Status);
@@ -63,7 +54,7 @@ public sealed class FriendDirectoryGrpcServiceTests
     }
 
     [TestMethod]
-    public async Task ListSentRequests_InvalidPageOrSession_ReturnsControlledGrpcStatusAsync()
+    public async Task ListSentRequests_InvalidFilterOrSession_ReturnsControlledGrpcStatusAsync()
     {
         // Arrange
         await using SocialGrpcTestHost server = await SocialGrpcTestHost.StartAsync();
@@ -71,10 +62,10 @@ public sealed class FriendDirectoryGrpcServiceTests
         var client = new FriendDirectory.FriendDirectoryClient(channel);
 
         // Act
-        RpcException invalidPage = await Assert.ThrowsAsync<RpcException>(() =>
+        RpcException invalidFilter = await Assert.ThrowsAsync<RpcException>(() =>
             client.ListFriendRequestsBySenderAsync(new ListFriendRequestsBySenderRequest
             {
-                Page = new PageRequest { PageToken = "invalid!" }
+                Filter = (FriendRequestFilter)999
             }, Options("host")).ResponseAsync);
         RpcException invalidSession = await Assert.ThrowsAsync<RpcException>(() =>
             client.ListFriendRequestsBySenderAsync(new ListFriendRequestsBySenderRequest(),
@@ -84,7 +75,7 @@ public sealed class FriendDirectoryGrpcServiceTests
                 .ResponseAsync);
 
         // Assert
-        Assert.AreEqual(StatusCode.InvalidArgument, invalidPage.StatusCode);
+        Assert.AreEqual(StatusCode.InvalidArgument, invalidFilter.StatusCode);
         Assert.AreEqual(StatusCode.Unauthenticated, invalidSession.StatusCode);
         Assert.AreEqual(StatusCode.Unauthenticated, missingToken.StatusCode);
     }

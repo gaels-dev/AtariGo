@@ -175,8 +175,8 @@ namespace AtariGo.Client.Tests.Features.Authentication.ViewModels
         }
 
         [TestMethod]
-        [DataRow(StatusCode.DeadlineExceeded, "LoginVerification_Result_Unconfirmed")]
-        [DataRow(StatusCode.Unavailable, "LoginVerification_Result_Unconfirmed")]
+        [DataRow(StatusCode.DeadlineExceeded, "Login_Err_Unconfirmed")]
+        [DataRow(StatusCode.Unavailable, "Login_Err_Unconfirmed")]
         public async Task SubmitCommand_TransportFailure_ShowsUnconfirmedMessageAsync(
             StatusCode statusCode,
             string expectedResourceKey)
@@ -196,6 +196,28 @@ namespace AtariGo.Client.Tests.Features.Authentication.ViewModels
 
             Assert.AreEqual(Resources.ResourceManager.GetString(
                 expectedResourceKey, CultureInfo.CurrentUICulture), viewModel.LoginMessage);
+        }
+
+        [TestMethod]
+        public async Task SubmitCommand_UnconfirmedResponse_ShowsSignInConnectionMessageAsync()
+        {
+            INavigationService navigation = DispatchProxy.Create<INavigationService,
+                RecordingNavigationProxy>();
+            StubAuthenticationClient authentication = new StubAuthenticationClient(_ =>
+                Task.FromResult(new LoginAttemptResult
+                {
+                    Status = LoginAttemptStatus.Unconfirmed
+                }));
+            StubRegistrationClient registration = new StubRegistrationClient(_ =>
+                Task.FromResult(new RegisterAccountResponse()));
+            using LoginViewModel model = new LoginViewModel(navigation, authentication,
+                CreateDialogFactory(registration));
+            model.Identifier = "player";
+
+            await CommandExecution.ExecuteAsync(model.SubmitCommand, "password");
+
+            Assert.AreEqual(AuthenticationMessages.GetText("Login_Err_Unconfirmed"),
+                model.LoginMessage);
         }
 
         [TestMethod]

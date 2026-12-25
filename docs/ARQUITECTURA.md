@@ -79,7 +79,7 @@ AtariGo.Server/Features/Social/
   Application/  Coordinación compartida de operaciones sociales
     Friends/    Búsqueda de jugadores, solicitudes recibidas y enviadas y sus decisiones
     Friendships/ Eliminación de amistades
-  Transport/    Endpoints gRPC sociales y tokens de paginación de solicitudes enviadas
+  Transport/    Endpoints gRPC sociales para solicitudes y amistades
 
 AtariGo.Client/Features/Social/
   Services/     Clientes gRPC de solicitudes y amistades e interfaces correspondientes
@@ -417,7 +417,7 @@ los casos y sus aserciones; no constituye una revisión de cada flujo de prueba.
 | `AtariGo.Server/Features/Sessions/Application` | Validación y cierre de sesiones persistidas, registro de conexiones activas y distribución de presencia. |
 | `AtariGo.Server/Features/Sessions/Transport` | Adaptador gRPC de conexión de cuenta, presencia y cierre de sesión, junto con los streams de sesión. |
 | `AtariGo.Server/Features/Authentication/Transport` | Adaptadores gRPC de acceso, registro, recuperación y cambio de contraseña. |
-| `AtariGo.Server/Features/Social/Transport` | Adaptadores gRPC de búsqueda, solicitudes y eliminación de amistades, con la paginación de solicitudes enviadas. |
+| `AtariGo.Server/Features/Social/Transport` | Adaptadores gRPC de búsqueda, solicitudes y eliminación de amistades, con carga completa de solicitudes pendientes. |
 | `AtariGo.Server/Infrastructure/Email` | Envío de correos y configuración SMTP compartidos. El contenido de cada correo permanece en su funcionalidad. |
 | `AtariGo.Server/Features/Games/Application/Sessions` | Registro de conexiones y progreso de partidas en memoria, con sus eventos, snapshots y modelos de chat. |
 | `AtariGo.Server/Features/Games/Application/Persistence` | Lectura y escritura de partidas y reconstrucción del tablero a partir de los movimientos guardados. |
@@ -605,8 +605,7 @@ del servidor o continuidad tras reinicios.
 conexión dúplex. `SessionRequestAuthentication` vive en `Infrastructure/Grpc` y sirve a varios endpoints.
 `Features/Authentication/Transport` agrupa los endpoints de acceso, registro, recuperación y cambio
 de contraseña.
-`Features/Social/Transport` agrupa los endpoints de búsqueda y amistades con la conversión de tokens
-de paginación de solicitudes enviadas.
+`Features/Social/Transport` agrupa los endpoints de búsqueda y amistades con carga completa de solicitudes pendientes.
 
 El objetivo es que, al partir de una operación del jugador, sea fácil encontrar el endpoint,
 la clase que toma la decisión y el componente que conserva el estado. Cada funcionalidad
@@ -710,8 +709,7 @@ de conexión y confirmación de turno en `Features/Games/Application/Transitions
 10. **Aplicado.** Agrupar `AuthenticationGrpcService`, `RegistrationGrpcService`,
     `PasswordRecoveryGrpcService` y `CredentialsGrpcService` en `Features/Authentication/Transport`
     y actualizar sus referencias en el arranque y en las pruebas de integración.
-11. **Aplicado.** Agrupar `FriendDirectoryGrpcService`, `FriendshipsGrpcService` y
-    `FriendRequestPageTokens` en `Features/Social/Transport` y actualizar sus referencias.
+11. **Aplicado.** Agrupar `FriendDirectoryGrpcService` y `FriendshipsGrpcService` en `Features/Social/Transport` y actualizar sus referencias.
 
 Cada paso se verificará de forma independiente. Los movimientos de archivos se revisarán
 con sus namespaces, registros y pruebas consumidoras. Las extracciones deberán conservar
@@ -730,3 +728,8 @@ no depende de mensajes Protobuf nuevos. Para cambios de código, aplicar el
 [estándar vigente](../CODING_STANDARD.md) y ejecutar la compilación y pruebas indicadas en
 [AGENTS.md](../AGENTS.md). Una compilación o prueba local no demuestra por sí sola la
 conexión entre computadoras, la presencia ni el funcionamiento del lobby.
+
+Las solicitudes de amistad recibidas y enviadas se consultan completas, filtradas por
+propietario y estado pendiente, ordenadas por fecha e identificador descendentes. La vista
+conserva el desplazamiento y la actualización, sin páginas ni botón de cargar más. Los campos
+Protobuf retirados quedan reservados; no se cambia el esquema de la base de datos.

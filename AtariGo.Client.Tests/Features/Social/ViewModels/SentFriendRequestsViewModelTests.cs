@@ -12,29 +12,21 @@ namespace AtariGo.Client.Tests.Features.Social.ViewModels;
 public sealed class SentFriendRequestsViewModelTests
 {
     [TestMethod]
-    public async Task LoadMore_TwoPages_AppendsRequestsAndRefreshStartsAgainAsync()
+    public async Task LoadAsync_Refresh_ReplacesPreviousRequestsAsync()
     {
         // Arrange
         var client = new StubFriendClient();
-        client.SentPages.Enqueue(CreatePage(1, "next"));
-        client.SentPages.Enqueue(CreatePage(2, string.Empty));
-        client.SentPages.Enqueue(CreatePage(3, string.Empty));
+        client.SentResponse = Task.FromResult(CreateResponse(1));
         using var viewModel = new SentFriendRequestsViewModel(client);
+        await viewModel.LoadAsync();
+        client.SentResponse = Task.FromResult(CreateResponse(3));
 
         // Act
         await viewModel.LoadAsync();
-        bool hadNextPage = viewModel.CanLoadMore;
-        await CommandExecution.ExecuteAsync(viewModel.LoadMoreCommand, null);
-        int loadedCount = viewModel.Requests.Count;
-        await viewModel.LoadAsync();
 
         // Assert
-        Assert.IsTrue(hadNextPage);
-        Assert.AreEqual(2, loadedCount);
-        Assert.HasCount(1, viewModel.Requests);
-        Assert.AreEqual(3L, viewModel.Requests[0].RequestId);
-        Assert.IsFalse(viewModel.CanLoadMore);
-        CollectionAssert.AreEqual(new[] { "", "next", "" }, client.PageTokens);
+        CollectionAssert.AreEqual(new[] { 3L },
+            viewModel.Requests.Select(request => request.RequestId).ToArray());
     }
 
     [TestMethod]
@@ -46,7 +38,7 @@ public sealed class SentFriendRequestsViewModelTests
         // Arrange
         var client = new StubFriendClient
         {
-            SentResponse = Task.FromResult(CreatePage(1, string.Empty)),
+            SentResponse = Task.FromResult(CreateResponse(1)),
             CancelStatus = status
         };
         using var viewModel = new SentFriendRequestsViewModel(client);
@@ -66,7 +58,7 @@ public sealed class SentFriendRequestsViewModelTests
         // Arrange
         var client = new StubFriendClient
         {
-            SentResponse = Task.FromResult(CreatePage(1, string.Empty)),
+            SentResponse = Task.FromResult(CreateResponse(1)),
             CancelResponse = Task.FromException<CancelFriendRequestResponse>(new RpcException(
                 new Status(StatusCode.Unavailable, "Test outage")))
         };
@@ -93,7 +85,7 @@ public sealed class SentFriendRequestsViewModelTests
 
         // Act
         viewModel.Dispose();
-        pending.SetResult(CreatePage(1, string.Empty));
+        pending.SetResult(CreateResponse(1));
         await loading;
 
         // Assert
@@ -109,7 +101,7 @@ public sealed class SentFriendRequestsViewModelTests
         var pending = new TaskCompletionSource<CancelFriendRequestResponse>();
         var client = new StubFriendClient
         {
-            SentResponse = Task.FromResult(CreatePage(1, string.Empty)),
+            SentResponse = Task.FromResult(CreateResponse(1)),
             CancelResponse = pending.Task
         };
         using var viewModel = new SentFriendRequestsViewModel(client);
@@ -131,15 +123,15 @@ public sealed class SentFriendRequestsViewModelTests
         Assert.AreEqual(previousStatus, viewModel.StatusMessage);
     }
 
-    private static ListFriendRequestsBySenderResponse CreatePage(long requestId, string nextToken)
+    private static ListFriendRequestsBySenderResponse CreateResponse(long requestId)
     {
-        var page = new ListFriendRequestsBySenderResponse { NextPageToken = nextToken };
-        page.Requests.Add(new OutgoingFriendRequest
+        var response = new ListFriendRequestsBySenderResponse();
+        response.Requests.Add(new OutgoingFriendRequest
         {
             RequestId = requestId,
             RecipientUserId = 2,
             RecipientUserName = "Player"
         });
-        return page;
+        return response;
     }
 }

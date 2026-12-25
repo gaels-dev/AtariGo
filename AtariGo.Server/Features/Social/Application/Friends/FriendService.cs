@@ -16,7 +16,6 @@ public sealed class FriendService : IFriendService
     private const int MinimumSearchLength = 2;
     private const int MaximumSearchLength = 15;
     private const int MaximumSearchResults = 20;
-    private const int MaximumPageSize = 100;
     private const string PendingRequestState =
         DatabaseValues.FriendRequestStates.Pending;
 
@@ -146,17 +145,10 @@ public sealed class FriendService : IFriendService
             command, recipientId.Value, cancellationToken);
     }
 
-    public async Task<SentFriendRequestsPage?> ListFriendRequestsBySenderAsync(
+    public async Task<IReadOnlyList<OutgoingFriendRequestEntry>?> ListFriendRequestsBySenderAsync(
         string sessionToken,
-        SentFriendRequestsQuery query,
         CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(query);
-        if (query.PageSize < 1 || query.PageSize > MaximumPageSize || query.AfterRequestId < 0)
-        {
-            throw new ArgumentException("Invalid request page.", nameof(query));
-        }
-
         SessionIdentity? identity = await _sessionService.ValidateSessionAsync(
             sessionToken, cancellationToken);
         if (identity is null)
@@ -164,26 +156,17 @@ public sealed class FriendService : IFriendService
             return null;
         }
 
-        List<OutgoingFriendRequestEntry> requests = await _dbContext.FriendRequests
+        return await _dbContext.FriendRequests
             .AsNoTracking()
             .Where(friendRequest => friendRequest.RequesterId == identity.UserId
-                && friendRequest.State == PendingRequestState
-                && friendRequest.FriendRequestId > query.AfterRequestId)
-            .OrderBy(friendRequest => friendRequest.FriendRequestId)
-            .Take(query.PageSize + 1)
+                && friendRequest.State == PendingRequestState)
+            .OrderByDescending(friendRequest => friendRequest.RequestedAt)
+            .ThenByDescending(friendRequest => friendRequest.FriendRequestId)
             .Select(friendRequest => new OutgoingFriendRequestEntry(
                 friendRequest.FriendRequestId,
                 friendRequest.RecipientId,
                 friendRequest.Recipient.UserName))
             .ToListAsync(cancellationToken);
-        long? nextRequestId = null;
-        if (requests.Count > query.PageSize)
-        {
-            requests.RemoveAt(query.PageSize);
-            nextRequestId = requests[^1].RequestId;
-        }
-
-        return new SentFriendRequestsPage(requests, nextRequestId);
     }
 
     public async Task<CancelFriendRequestResult?> CancelFriendRequestAsync(
@@ -285,6 +268,7 @@ public sealed class FriendService : IFriendService
             .Where(friendRequest => friendRequest.RecipientId == recipientId
                 && friendRequest.State == PendingRequestState)
             .OrderByDescending(friendRequest => friendRequest.RequestedAt)
+            .ThenByDescending(friendRequest => friendRequest.FriendRequestId)
             .Select(friendRequest => new IncomingFriendRequestEntry(
                 friendRequest.FriendRequestId,
                 friendRequest.RequesterId,

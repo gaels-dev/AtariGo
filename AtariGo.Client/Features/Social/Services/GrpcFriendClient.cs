@@ -81,15 +81,12 @@ public sealed class GrpcFriendClient : IFriendClient
     }
 
     public Task<ListFriendRequestsBySenderResponse> ListFriendRequestsBySenderAsync(
-        string pageToken,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(pageToken);
         return GrpcCallPolicy.ExecuteAsync(() => _client.ListFriendRequestsBySenderAsync(
             new ListFriendRequestsBySenderRequest
             {
-                Filter = FriendRequestFilter.Pending,
-                Page = new PageRequest { PageToken = pageToken }
+                Filter = FriendRequestFilter.Pending
             },
             GrpcCallPolicy.CreateOptions(cancellationToken,
                 GrpcCallPolicy.CreateHeaders(_sessionToken))).ResponseAsync);

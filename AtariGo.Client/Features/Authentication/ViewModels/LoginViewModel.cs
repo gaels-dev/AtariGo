@@ -254,7 +254,14 @@ namespace AtariGo.Client.Features.Authentication.ViewModels
 
         private void ApplyLoginResponse(LoginAttemptResult response)
         {
-            LoginMessage = AuthenticationMessages.GetMessage(response);
+            if (response.Status == LoginAttemptStatus.Unconfirmed)
+            {
+                LoginMessage = AuthenticationMessages.GetText("Login_Err_Unconfirmed");
+            }
+            else
+            {
+                LoginMessage = AuthenticationMessages.GetMessage(response);
+            }
             if (response.Status is LoginAttemptStatus.ChallengeRequired
                 or LoginAttemptStatus.DeliveryFailed
                 && !string.IsNullOrWhiteSpace(response.ChallengeToken))
@@ -292,9 +299,14 @@ namespace AtariGo.Client.Features.Authentication.ViewModels
         {
             if (!_isDisposed)
             {
-                LoginMessage = GrpcClientFailures.IsServerFailure(exception)
-                    ? ClientFailureMessages.GetMessage(exception)
-                    : AuthenticationMessages.GetText("LoginVerification_Result_Unconfirmed");
+                if (GrpcClientFailures.IsServerFailure(exception))
+                {
+                    LoginMessage = ClientFailureMessages.GetMessage(exception);
+                }
+                else
+                {
+                    LoginMessage = AuthenticationMessages.GetText("Login_Err_Unconfirmed");
+                }
             }
         }
 

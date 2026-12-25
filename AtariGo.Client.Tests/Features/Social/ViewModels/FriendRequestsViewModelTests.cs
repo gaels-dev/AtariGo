@@ -108,7 +108,7 @@ public sealed class FriendRequestsViewModelTests
         Assert.AreEqual(7L, firstSentId);
         Assert.AreEqual(4L, viewModel.Requests.Single().RequestId);
         Assert.AreEqual(8L, viewModel.Sent.Requests.Single().RequestId);
-        CollectionAssert.AreEqual(new[] { string.Empty, string.Empty }, client.PageTokens);
+        Assert.AreEqual(2, client.SentRequestCalls);
         Assert.AreEqual(string.Empty, viewModel.StatusMessage);
         Assert.IsFalse(viewModel.IsLoading);
     }

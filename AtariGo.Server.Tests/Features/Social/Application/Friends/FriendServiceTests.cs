@@ -96,7 +96,7 @@ public sealed class FriendServiceTests
 
     [TestMethod]
     public async Task
-        ListFriendRequestsBySender_MultipleSenders_PagesOnlyOwnedPendingRequestsAsync()
+        ListFriendRequestsBySender_MultipleSenders_ReturnsOwnedPendingRequestsNewestFirstAsync()
     {
         // Arrange
         await using SocialTestDatabase database = await SocialTestDatabase.CreateAsync();
@@ -106,19 +106,45 @@ public sealed class FriendServiceTests
         FriendService service = CreateService(context, mutations);
 
         // Act
-        SentFriendRequestsPage? first = await service.ListFriendRequestsBySenderAsync(
-            "host", new SentFriendRequestsQuery(1, 0), CancellationToken.None);
-        SentFriendRequestsPage? second = await service.ListFriendRequestsBySenderAsync(
-            "host", new SentFriendRequestsQuery(1, first!.NextRequestId!.Value),
-            CancellationToken.None);
+        IReadOnlyList<OutgoingFriendRequestEntry>? requests =
+            await service.ListFriendRequestsBySenderAsync("host", CancellationToken.None);
 
         // Assert
-        Assert.HasCount(1, first.Requests);
-        Assert.AreEqual(1L, first.Requests[0].RequestId);
-        Assert.AreEqual("GuestPlayer", first.Requests[0].RecipientUserName);
-        Assert.HasCount(1, second!.Requests);
-        Assert.AreEqual(3L, second.Requests[0].RequestId);
-        Assert.IsNull(second.NextRequestId);
+        CollectionAssert.AreEqual(new[] { 3L, 1L },
+            requests!.Select(request => request.RequestId).ToArray());
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task ListPendingRequests_MoreThanTwenty_ReturnsAllNewestFirstAsync(bool sent)
+    {
+        // Arrange
+        await using SocialTestDatabase database = await SocialTestDatabase.CreateAsync();
+        await using AtariGoDbContext context = database.CreateContext();
+        await SeedManyPendingRequestsAsync(context, sent);
+        using FriendMutationCoordinator mutations = new FriendMutationCoordinator();
+        FriendService service = CreateService(context, mutations);
+        long[] expected = { 2, 1, 4, 3, 6, 5, 8, 7, 10, 9, 12, 11, 14,
+            13, 16, 15, 18, 17, 20, 19, 22, 21, 24, 23, 25 };
+
+        // Act
+        long[] identifiers;
+        if (sent)
+        {
+            IReadOnlyList<OutgoingFriendRequestEntry>? requests =
+                await service.ListFriendRequestsBySenderAsync("host", CancellationToken.None);
+            identifiers = requests!.Select(request => request.RequestId).ToArray();
+        }
+        else
+        {
+            IReadOnlyList<IncomingFriendRequestEntry>? requests =
+                await service.GetIncomingFriendRequestsAsync("host", CancellationToken.None);
+            identifiers = requests!.Select(request => request.RequestId).ToArray();
+        }
+
+        // Assert
+        CollectionAssert.AreEqual(expected, identifiers);
     }
 
     [TestMethod]
@@ -232,13 +258,13 @@ public sealed class FriendServiceTests
         FriendService service = CreateService(context, mutations);
 
         // Act
-        SentFriendRequestsPage? page = await service.ListFriendRequestsBySenderAsync(
-            "invalid", new SentFriendRequestsQuery(20, 0), CancellationToken.None);
+        IReadOnlyList<OutgoingFriendRequestEntry>? requests =
+            await service.ListFriendRequestsBySenderAsync("invalid", CancellationToken.None);
         CancelFriendRequestResult? cancelled = await service.CancelFriendRequestAsync(
             "invalid", 1, CancellationToken.None);
 
         // Assert
-        Assert.IsNull(page);
+        Assert.IsNull(requests);
         Assert.IsNull(cancelled);
         Assert.AreEqual(4, await context.FriendRequests.CountAsync());
     }
@@ -403,6 +429,33 @@ public sealed class FriendServiceTests
                 (3, 1, 3, 'Pending', '2026-01-01', NULL),
                 (4, 1, 2, 'Rejected', '2026-01-01', '2026-01-02');
             """);
+    }
+
+    private static async Task SeedManyPendingRequestsAsync(AtariGoDbContext context, bool sent)
+    {
+        int requestCount = 25;
+        DateTime newestDate = new DateTime(2026, 1, 20);
+        for (int index = 0; index < requestCount; index++)
+        {
+            int userId = index + 4;
+            string userName = $"Player{userId}";
+            string email = $"player{userId}@example.test";
+            int requesterId = 1;
+            int recipientId = userId;
+            if (!sent)
+            {
+                requesterId = userId;
+                recipientId = 1;
+            }
+            DateTime requestedAt = newestDate.AddDays(-(index / 2));
+            await context.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO Users
+                    (UserId, UserName, Email, State, RegistrationDate)
+                VALUES ({userId}, {userName}, {email}, 'Active', '2026-01-01');
+                INSERT INTO FriendRequests (RequesterId, RecipientId, State, RequestedAt)
+                VALUES ({requesterId}, {recipientId}, 'Pending', {requestedAt});
+                """);
+        }
     }
 
     private static Task<int> InstallAcceptanceFailureAsync(

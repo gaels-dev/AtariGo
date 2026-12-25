@@ -210,12 +210,6 @@
                                     </ListBox.ItemTemplate>
                                 </ListBox>
                             </Border>
-                            <Button Content="{Binding MoreLabel}" Command="{Binding LoadMoreCommand}"
-                                    IsEnabled="{Binding CanLoadMore}"
-                                    Style="{StaticResource RoundedButtonStyle}"
-                                    Background="#EAEAEA" Foreground="#2C2A29"
-                                    BorderBrush="#2C2A29" BorderThickness="1"
-                                    Margin="0,8,0,0" Height="32"/>
                         </StackPanel>
                     </TabItem>
                 </TabControl>
