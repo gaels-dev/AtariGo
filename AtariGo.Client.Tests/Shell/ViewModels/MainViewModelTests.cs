@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Reflection;
 
+using Grpc.Core;
+
 using AtariGo.Client.Features.Lobby.Models;
 using AtariGo.Client.Features.Lobby.ViewModels;
 using AtariGo.Client.Shell.ViewModels;
@@ -10,10 +12,12 @@ using AtariGo.Client.Tests.Features.Rooms.Support;
 using AtariGo.Client.Features.Rooms.Models;
 using AtariGo.Client.Features.Rooms.ViewModels;
 using AtariGo.Client.Tests.Shared.Services.Navigation;
+using AtariGo.Client.Tests.Shared.Commands;
 using AtariGo.Client.Shared.ViewModels;
 using AtariGo.Client.Shared.Models;
 using AtariGo.Client.Features.Leaderboard.Services;
 using AtariGo.Client.Shared.Services.Navigation;
+using AtariGo.Client.Shared.Services.Transport;
 using AtariGo.Client.Features.Sessions.Services;
 using AtariGo.Client.Shared.ViewModels.Dialogs;
 using AtariGo.Contracts;
@@ -287,39 +291,134 @@ public sealed partial class MainViewModelTests
         // Arrange
         INavigationService navigation =
             DispatchProxy.Create<INavigationService, RecordingNavigationProxy>();
-        var recorder = (RecordingNavigationProxy)navigation;
         var sessionClient = new RecordingSessionClient();
-        RegisteredLobbyContext? lobbyContext = null;
-        recorder.RegisteredLobbyFactory = context =>
-        {
-            lobbyContext = context;
-            return new RegisteredPlayerLobbyViewModel(navigation,
-                new PendingLeaderboardClient(), context);
-        };
-        using var model = new MainViewModel(
-            new ClientSessionContext
-            {
-                PlayerName = "PlayerOne",
-                SessionToken = "session-token"
-            }, navigation, new StubMainWindowComponentFactory
-            {
-                SessionClient = sessionClient,
-                RoomInvitations = new RoomInvitationsViewModel(navigation,
-                    new StubRoomInvitationsClient(), new RoomInvitationsNavigationContext(
-                        RoomInvitationsNavigationContext.IncomingRoomId))
-            });
-        Assert.IsNotNull(lobbyContext);
-        Assert.IsNotNull(lobbyContext.SignOutAsync);
+        using MainViewModel model = CreateRegisteredModel(navigation, sessionClient);
+        var lobby = (RegisteredPlayerLobbyViewModel)model.CurrentViewModel;
 
         // Act
-        await lobbyContext.SignOutAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        await CommandExecution.ExecuteAsync(lobby.SignOutCommand, null);
 
         // Assert
-        Assert.IsTrue(sessionClient.RealtimeToken.IsCancellationRequested);
-        Assert.IsTrue(sessionClient.LogoutCalled);
         Assert.IsTrue(sessionClient.RealtimeWasCancelledAtLogout);
-        CollectionAssert.Contains(recorder.Calls.ToList(),
-            nameof(INavigationService.SignOut));
+    }
+
+    [TestMethod]
+    [DataRow(StatusCode.OK, false)]
+    [DataRow(StatusCode.Unavailable, false)]
+    [DataRow(StatusCode.Unavailable, true)]
+    [DataRow(StatusCode.DeadlineExceeded, true)]
+    [DataRow(StatusCode.Unauthenticated, true)]
+    [DataRow(StatusCode.Cancelled, false)]
+    public async Task SignOutAsync_RemoteOutcome_ReturnsToLoginAsync(
+        StatusCode statusCode, bool useClientFailure)
+    {
+        // Arrange
+        INavigationService navigation = DispatchProxy.Create<INavigationService,
+            RecordingNavigationProxy>();
+        RecordingSessionClient sessionClient = new RecordingSessionClient
+        {
+            LogoutResponse = CreateLogoutResponse(statusCode, useClientFailure)
+        };
+        using MainViewModel model = CreateRegisteredModel(navigation, sessionClient);
+        var lobby = (RegisteredPlayerLobbyViewModel)model.CurrentViewModel;
+
+        // Act
+        await CommandExecution.ExecuteAsync(lobby.SignOutCommand, null);
+
+        // Assert
+        var recorder = (RecordingNavigationProxy)navigation;
+        Assert.AreEqual(1, recorder.Calls.Count(
+            call => call == nameof(INavigationService.SignOut)));
+    }
+
+    [TestMethod]
+    public async Task SignOutAsync_ServerUnavailable_DoesNotRestartRealtimeAsync()
+    {
+        // Arrange
+        INavigationService navigation = DispatchProxy.Create<INavigationService,
+            RecordingNavigationProxy>();
+        RecordingSessionClient sessionClient = new RecordingSessionClient
+        {
+            LogoutResponse = CreateLogoutResponse(StatusCode.Unavailable, true)
+        };
+        using MainViewModel model = CreateRegisteredModel(navigation, sessionClient);
+        var lobby = (RegisteredPlayerLobbyViewModel)model.CurrentViewModel;
+
+        // Act
+        await CommandExecution.ExecuteAsync(lobby.SignOutCommand, null);
+
+        // Assert
+        Assert.AreEqual(1, sessionClient.RealtimeStartCalls);
+    }
+
+    [TestMethod]
+    public async Task SignOutAsync_RequestCancelled_ReturnsToLoginAsync()
+    {
+        // Arrange
+        INavigationService navigation = DispatchProxy.Create<INavigationService,
+            RecordingNavigationProxy>();
+        RecordingSessionClient sessionClient = new RecordingSessionClient
+        {
+            LogoutResponse = Task.FromException(new OperationCanceledException())
+        };
+        using MainViewModel model = CreateRegisteredModel(navigation, sessionClient);
+        var lobby = (RegisteredPlayerLobbyViewModel)model.CurrentViewModel;
+
+        // Act
+        await CommandExecution.ExecuteAsync(lobby.SignOutCommand, null);
+
+        // Assert
+        var recorder = (RecordingNavigationProxy)navigation;
+        Assert.AreEqual(1, recorder.Calls.Count(
+            call => call == nameof(INavigationService.SignOut)));
+    }
+
+    [TestMethod]
+    public async Task SignOutAsync_ServerUnavailable_DisposesLobbyAsync()
+    {
+        // Arrange
+        INavigationService navigation = DispatchProxy.Create<INavigationService,
+            RecordingNavigationProxy>();
+        RecordingSessionClient sessionClient = new RecordingSessionClient
+        {
+            LogoutResponse = CreateLogoutResponse(StatusCode.Unavailable, true)
+        };
+        using MainViewModel model = CreateRegisteredModel(navigation, sessionClient);
+        var lobby = (RegisteredPlayerLobbyViewModel)model.CurrentViewModel;
+        Task initialization = lobby.InitializeAsync();
+
+        // Act
+        await CommandExecution.ExecuteAsync(lobby.SignOutCommand, null);
+        await initialization.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // Assert
+        Assert.IsFalse(lobby.IsRefreshEnabled);
+    }
+
+    [TestMethod]
+    public async Task SignOutAsync_WindowClosedDuringRequest_DoesNotOpenLoginAsync()
+    {
+        // Arrange
+        INavigationService navigation = DispatchProxy.Create<INavigationService,
+            RecordingNavigationProxy>();
+        TaskCompletionSource pendingLogout = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        RecordingSessionClient sessionClient = new RecordingSessionClient
+        {
+            LogoutResponse = pendingLogout.Task
+        };
+        using MainViewModel model = CreateRegisteredModel(navigation, sessionClient);
+        var lobby = (RegisteredPlayerLobbyViewModel)model.CurrentViewModel;
+        Task signingOut = CommandExecution.ExecuteAsync(lobby.SignOutCommand, null);
+        await sessionClient.LogoutStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // Act
+        model.Dispose();
+        await signingOut;
+
+        // Assert
+        var recorder = (RecordingNavigationProxy)navigation;
+        Assert.IsFalse(recorder.Calls.Contains(nameof(INavigationService.SignOut)));
     }
 
     [TestMethod]
@@ -402,6 +501,41 @@ public sealed partial class MainViewModelTests
         Assert.AreEqual("existing-credential", identityClient.RevokedCredential);
     }
 
+    private static MainViewModel CreateRegisteredModel(
+        INavigationService navigation, RecordingSessionClient sessionClient)
+    {
+        var recorder = (RecordingNavigationProxy)navigation;
+        recorder.RegisteredLobbyFactory = context => new RegisteredPlayerLobbyViewModel(
+            navigation, new PendingLeaderboardClient(), context);
+        return new MainViewModel(new ClientSessionContext
+        {
+            PlayerName = "PlayerOne",
+            SessionToken = "session-token"
+        }, navigation, new StubMainWindowComponentFactory
+        {
+            SessionClient = sessionClient,
+            RoomInvitations = new RoomInvitationsViewModel(navigation,
+                new StubRoomInvitationsClient(), new RoomInvitationsNavigationContext(
+                    RoomInvitationsNavigationContext.IncomingRoomId))
+        });
+    }
+
+    private static Task CreateLogoutResponse(StatusCode statusCode, bool useClientFailure)
+    {
+        if (statusCode == StatusCode.OK)
+        {
+            return Task.CompletedTask;
+        }
+
+        RpcException transportFailure = new RpcException(new Status(statusCode, "Server failure."));
+        if (useClientFailure)
+        {
+            return Task.FromException(new ClientRequestException(
+                GrpcClientFailures.GetReason(transportFailure), string.Empty, transportFailure));
+        }
+        return Task.FromException(transportFailure);
+    }
+
     private static MainViewModel CreateModel()
     {
         INavigationService navigation = DispatchProxy.Create<INavigationService,
@@ -433,15 +567,21 @@ public sealed partial class MainViewModelTests
 
     private sealed class RecordingSessionClient : ISessionClient
     {
-        public CancellationToken RealtimeToken { get; private set; }
+        public Task LogoutResponse { get; init; } = Task.CompletedTask;
 
-        public bool LogoutCalled { get; private set; }
+        public TaskCompletionSource LogoutStarted { get; } =
+            new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public int RealtimeStartCalls { get; private set; }
+
+        public CancellationToken RealtimeToken { get; private set; }
 
         public bool RealtimeWasCancelledAtLogout { get; private set; }
 
         public async Task RunRealtimeAsync(SessionRealtimeCallbacks callbacks,
             CancellationToken cancellationToken)
         {
+            RealtimeStartCalls++;
             RealtimeToken = cancellationToken;
             try
             {
@@ -454,9 +594,9 @@ public sealed partial class MainViewModelTests
 
         public Task LogoutAsync(CancellationToken cancellationToken = default)
         {
-            LogoutCalled = true;
             RealtimeWasCancelledAtLogout = RealtimeToken.IsCancellationRequested;
-            return Task.CompletedTask;
+            LogoutStarted.TrySetResult();
+            return LogoutResponse.WaitAsync(cancellationToken);
         }
     }
 }

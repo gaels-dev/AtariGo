@@ -289,8 +289,13 @@ si ya comenzó otra ejecución. La aplicación de eventos sigue realizándose en
 hasta terminar y liberar la cancelación. Por eso el cambio de idioma y el cierre de ventana
 siguen sin esperar síncronamente al transporte. La parada local no confirma que el servidor
 ya haya procesado la desconexión. `LogoutAsync` espera la parada antes de ejecutar el logout
-remoto; un fallo ya observado del dúplex no impide solicitarlo. `MainViewModel` conserva
-la navegación, los mensajes y la decisión de reiniciar la conexión si el logout no se confirma.
+remoto; un fallo ya observado del dúplex no impide solicitarlo. Al cerrar sesión explícitamente,
+`MainViewModel` impide nuevos inicios del dúplex, intenta el logout con el plazo finito de la
+política gRPC y libera sus componentes antes de volver al acceso, aunque falle la comunicación.
+El fallo se registra sin mostrar un aviso en el lobby ni reiniciar la conexión. Si la ventana
+ya se cerró durante la espera, no abre otra pantalla. El fin del stream permite al servidor
+retirar la presencia cuando detecta la desconexión; no confirma la revocación del token si
+el logout remoto no se procesó.
 
 La supervisión observa expresamente los fallos de las tareas antes de liberar sus recursos.
 Los fallos inesperados se registran sin contenido privado y notifican `RequestFailed`;

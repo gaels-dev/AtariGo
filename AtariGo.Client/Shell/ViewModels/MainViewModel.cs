@@ -4,6 +4,8 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Windows;
 
+using Grpc.Core;
+
 using AtariGo.Client.Features.Lobby.Models;
 using AtariGo.Client.Features.Lobby.ViewModels;
 using AtariGo.Client.Shared.ViewModels;
@@ -38,6 +40,7 @@ namespace AtariGo.Client.Shell.ViewModels
         private string _presenceFailureResourceKey = string.Empty;
         private bool _hasPresenceSnapshot;
         private bool _isDisposed;
+        private bool _isSigningOut;
         private bool _guestRevocationAttempted;
         private bool _isMusicEnabled = true;
         private bool _isSoundEffectsEnabled = true;
@@ -335,7 +338,7 @@ namespace AtariGo.Client.Shell.ViewModels
 
         private void StartRealtimeConnection()
         {
-            if (_isDisposed || _sessionConnection is null)
+            if (_isDisposed || _isSigningOut || _sessionConnection is null)
             {
                 return;
             }
@@ -482,50 +485,45 @@ namespace AtariGo.Client.Shell.ViewModels
 
         private async Task SignOutAsync()
         {
-            if (_isDisposed)
+            if (_isDisposed || _isSigningOut)
             {
                 return;
             }
 
-            if (_sessionConnection is null)
-            {
-                _navigationService.SignOut();
-                return;
-            }
-
+            _isSigningOut = true;
             CancellationToken cancellationToken = _lifetimeCancellation.Token;
             try
             {
-                await _sessionConnection.LogoutAsync(cancellationToken);
-                cancellationToken.ThrowIfCancellationRequested();
-                _navigationService.SignOut();
+                if (_sessionConnection is not null)
+                {
+                    await _sessionConnection.LogoutAsync(cancellationToken);
+                }
             }
             catch (OperationCanceledException)
                 when (cancellationToken.IsCancellationRequested)
             {
                 Trace.TraceInformation("Logout wait cancelled because its window was closed.");
             }
-            catch (Exception exception)
-                when (GrpcClientFailures.GetReason(exception) == ClientFailureReason.SessionExpired)
+            catch (OperationCanceledException exception)
             {
-                if (!_isDisposed)
+                ClientDiagnostics.ReportFailure(exception, "Notify server of sign-out");
+            }
+            catch (ClientRequestException exception)
+            {
+                ClientDiagnostics.ReportFailure(exception, "Notify server of sign-out");
+            }
+            catch (RpcException exception)
+            {
+                ClientDiagnostics.ReportFailure(exception, "Notify server of sign-out");
+            }
+            finally
+            {
+                if (!_isDisposed && !cancellationToken.IsCancellationRequested)
                 {
+                    Dispose();
                     _navigationService.SignOut();
                 }
             }
-            catch (Exception exception) when (GrpcClientFailures.IsTransportFailure(exception))
-            {
-                HandleLogoutFailure(exception);
-                StartRealtimeConnection();
-            }
-        }
-
-        private void HandleLogoutFailure(Exception exception)
-        {
-            Trace.TraceError(
-                "Session logout failed. Result: {0}.",
-                ClientDiagnostics.GetPublicResult(GrpcClientFailures.GetReason(exception)));
-            HandleRealtimeFailure(GrpcClientFailures.GetReason(exception));
         }
 
         private void ApplyLanguage(string cultureCode)

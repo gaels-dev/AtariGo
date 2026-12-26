@@ -299,9 +299,15 @@ namespace AtariGo.Client.Features.Lobby.ViewModels
             OptionsCommand = new RelayCommand(navigationService.OpenOptionsDialog);
             GameHistoryCommand = new RelayCommand(navigationService.NavigateToGameHistory);
             ExitCommand = new RelayCommand(navigationService.ExitApplication);
-            SignOutCommand = signOutAsync is null
-                ? new RelayCommand(navigationService.SignOut)
-                : new AsyncRelayCommand(_ => signOutAsync(), HandleSessionFailure);
+            if (signOutAsync is null)
+            {
+                SignOutCommand = new RelayCommand(navigationService.SignOut);
+            }
+            else
+            {
+                SignOutCommand = new AsyncRelayCommand(
+                    _ => ExecuteSignOutAsync(signOutAsync), HandleSignOutFailure, _lifetimeToken);
+            }
             CustomizeProfileCommand = new RelayCommand(
                 navigationService.NavigateToProfileCustomization);
             AddFriendCommand = new RelayCommand(navigationService.NavigateToFriendSearch);
@@ -423,9 +429,19 @@ namespace AtariGo.Client.Features.Lobby.ViewModels
             LeaderboardStatus = message;
         }
 
-        private void HandleSessionFailure(Exception exception)
+        private async Task ExecuteSignOutAsync(Func<Task> signOutAsync)
         {
-            PresenceStatus = ClientFailureMessages.GetMessage(exception);
+            if (_lifetimeToken.IsCancellationRequested)
+            {
+                return;
+            }
+
+            await signOutAsync();
+        }
+
+        private static void HandleSignOutFailure(Exception exception)
+        {
+            ClientDiagnostics.ReportFailure(exception, "Sign out");
         }
 
         private static string GetLocalizedMessage(
