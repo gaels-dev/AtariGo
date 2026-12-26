@@ -289,8 +289,16 @@ retira al cerrar, sustituir o liberar ese diálogo. El manejador identifica el d
 origen y descarta eventos de diálogos anteriores. Opciones utiliza ese mismo manejador,
 sin una suscripción adicional; el cierre se completa antes de aplicar audio e idioma.
 Tras `Dispose` no se abren diálogos y cualquier diálogo recibido que implemente
-`IDisposable` se libera. Sustituir una confirmación sigue sin emitir una respuesta ni
-cambiar el contrato de espera de sus consumidores.
+`IDisposable` se libera. `ConfirmActionDialogViewModel` resuelve una única respuesta;
+al liberarse sin respuesta, notifica `false` y descarta comandos y respuestas posteriores,
+incluso mediante una referencia a `DialogViewModelBase`. La implementación base de cierre
+permanece igual para los demás diálogos. Si el descarte abre otro diálogo desde un callback,
+se conserva ese diálogo sin sobrescribir su suscripción.
+
+Eliminar una amistad y confirmar la salida de la aplicación terminan sus esperas cuando
+se descarta la confirmación. Sus consumidores conservan la referencia a su propio diálogo
+y solo cierran ese diálogo durante la limpieza. Una partida terminada puede seguir
+autorizando el cierre pendiente mediante su regla existente; un descarte no lo autoriza.
 
 La salida explícita del invitado intenta revocar la credencial una sola vez y conserva el
 plazo de la política gRPC. Los fallos de transporte se registran mediante capturas de

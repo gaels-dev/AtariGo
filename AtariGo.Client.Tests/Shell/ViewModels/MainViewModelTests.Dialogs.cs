@@ -1,5 +1,6 @@
 using System.Globalization;
 
+using AtariGo.Client.Features.Games.ViewModels;
 using AtariGo.Client.Shared.ViewModels.Dialogs;
 using AtariGo.Client.Shell.ViewModels;
 
@@ -160,21 +161,57 @@ public sealed partial class MainViewModelTests
     }
 
     [TestMethod]
-    public void OpenDialog_ReplacingConfirmation_DoesNotPublishResponse()
+    public void OpenDialog_ReplacingConfirmation_ReportsNotConfirmed()
     {
         // Arrange
         using MainViewModel model = CreateModel();
         ConfirmActionDialogViewModel confirmation = new ConfirmActionDialogViewModel(
             "Confirmation", "Continue?");
-        int responses = 0;
-        confirmation.DialogClosed += _ => responses++;
+        List<bool?> responses = new List<bool?>();
+        confirmation.DialogClosed += responses.Add;
         model.OpenDialog(confirmation);
 
         // Act
         model.OpenDialog(new OptionsDialogViewModel());
 
         // Assert
+        CollectionAssert.AreEqual(new bool?[] { false }, responses);
+    }
+
+    [TestMethod]
+    public void OpenDialog_ReplacingResultDialog_DoesNotPublishResponse()
+    {
+        // Arrange
+        using MainViewModel model = CreateModel();
+        GameOverDialogViewModel resultDialog = new GameOverDialogViewModel(
+            "Result", "Game finished.", "Continue");
+        int responses = 0;
+        resultDialog.DialogClosed += _ => responses++;
+        model.OpenDialog(resultDialog);
+
+        // Act
+        model.OpenDialog(new OptionsDialogViewModel());
+
+        // Assert
         Assert.AreEqual(0, responses);
+    }
+
+    [TestMethod]
+    public void OpenDialog_DiscardCallbackOpensAnotherDialog_PreservesNewestDialog()
+    {
+        // Arrange
+        using MainViewModel model = CreateModel();
+        ConfirmActionDialogViewModel first = new ConfirmActionDialogViewModel(
+            "First", "Continue?");
+        OptionsDialogViewModel newest = new OptionsDialogViewModel();
+        first.DialogClosed += _ => model.OpenDialog(newest);
+        model.OpenDialog(first);
+
+        // Act
+        model.OpenDialog(new ConfirmActionDialogViewModel("Second", "Continue?"));
+
+        // Assert
+        Assert.AreSame(newest, model.CurrentDialogViewModel);
     }
 
     private sealed class DisposableDialogViewModel : DialogViewModelBase, IDisposable

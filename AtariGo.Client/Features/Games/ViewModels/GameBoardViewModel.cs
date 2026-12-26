@@ -329,6 +329,7 @@ namespace AtariGo.Client.Features.Games.ViewModels
 
             _isDisposed = true;
             _applicationExitConfirmation?.TrySetResult(false);
+            _applicationExitDialog?.Close(false);
             _clockTimer.Stop();
             _clockTimer.Tick -= OnClockTick;
             _lifetimeCancellation.Cancel();

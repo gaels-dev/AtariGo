@@ -7,6 +7,7 @@ namespace AtariGo.Client.Features.Games.ViewModels;
 public partial class GameBoardViewModel
 {
     private TaskCompletionSource<bool>? _applicationExitConfirmation;
+    private ConfirmActionDialogViewModel? _applicationExitDialog;
     private bool _isClosingApplication;
 
     public async Task<bool> RequestApplicationCloseAsync(CancellationToken cancellationToken)
@@ -70,6 +71,7 @@ public partial class GameBoardViewModel
         TaskCompletionSource<bool> confirmation = new TaskCompletionSource<bool>(
             TaskCreationOptions.RunContinuationsAsynchronously);
         _applicationExitConfirmation = confirmation;
+        _applicationExitDialog = dialog;
         dialog.DialogClosed += OnApplicationExitConfirmed;
         try
         {
@@ -80,6 +82,8 @@ public partial class GameBoardViewModel
         {
             dialog.DialogClosed -= OnApplicationExitConfirmed;
             _applicationExitConfirmation = null;
+            _applicationExitDialog = null;
+            dialog.Dispose();
         }
     }
 
@@ -98,7 +102,7 @@ public partial class GameBoardViewModel
         {
             return false;
         }
-        _navigationService.CloseDialog();
+        _applicationExitDialog?.Close(true);
         return true;
     }
 }

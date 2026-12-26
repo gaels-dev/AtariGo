@@ -27,7 +27,7 @@ namespace AtariGo.Client.Shared.ViewModels.Dialogs
             get;
         }
 
-        public void Close(bool? result = null)
+        public virtual void Close(bool? result = null)
         {
             DialogClosed?.Invoke(result);
         }

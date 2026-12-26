@@ -326,9 +326,12 @@ namespace AtariGo.Client.Shell.ViewModels
             }
 
             CloseDialog();
-            if (_isDisposed)
+            if (_isDisposed || CurrentDialogViewModel is not null)
             {
-                (dialog as IDisposable)?.Dispose();
+                if (!ReferenceEquals(CurrentDialogViewModel, dialog))
+                {
+                    (dialog as IDisposable)?.Dispose();
+                }
                 return;
             }
 

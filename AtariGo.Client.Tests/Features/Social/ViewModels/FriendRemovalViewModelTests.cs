@@ -8,6 +8,10 @@ using AtariGo.Client.Tests.Shared.Commands;
 using AtariGo.Client.Tests.Shared.Services.Navigation;
 using AtariGo.Client.Tests.Features.Social.Services;
 using AtariGo.Client.Features.Social.ViewModels;
+using AtariGo.Client.Shared.Models;
+using AtariGo.Client.Shared.ViewModels.Dialogs;
+using AtariGo.Client.Shell.ViewModels;
+using AtariGo.Client.Tests.Shell.Support;
 using AtariGo.Client.Properties;
 using AtariGo.Client.Shared.Services.Navigation;
 using AtariGo.Contracts;
@@ -110,6 +114,58 @@ public sealed class FriendRemovalViewModelTests
         Assert.IsTrue(client.RequestToken.IsCancellationRequested);
         Assert.HasCount(1, friends);
         Assert.AreEqual(previousStatus, viewModel.StatusMessage);
+    }
+
+    [TestMethod]
+    public async Task Remove_ReplacedConfirmation_CompletesWithoutCallingServerAsync()
+    {
+        // Arrange
+        INavigationService navigation = DispatchProxy.Create<INavigationService,
+            DialogHostingNavigationProxy>();
+        using MainViewModel host = new MainViewModel(new ClientSessionContext { IsGuest = true },
+            navigation, new StubMainWindowComponentFactory());
+        ((DialogHostingNavigationProxy)navigation).Host = host;
+        FriendItemViewModel friend = new FriendItemViewModel(2, "ActualFriend", true);
+        var friends = new ObservableCollection<FriendItemViewModel> { friend };
+        StubFriendshipsClient client = new StubFriendshipsClient();
+        using FriendRemovalViewModel model = new FriendRemovalViewModel(
+            navigation, friends, client);
+        Task removing = CommandExecution.ExecuteAsync(model.RemoveCommand, friend);
+        ConfirmActionDialogViewModel confirmation =
+            (ConfirmActionDialogViewModel)host.CurrentDialogViewModel!;
+
+        // Act
+        host.OpenDialog(new OptionsDialogViewModel());
+        await removing;
+        confirmation.ConfirmCommand.Execute(null);
+
+        // Assert
+        Assert.AreEqual(0, client.Calls);
+    }
+
+    [TestMethod]
+    public async Task Dispose_ReplacedConfirmation_DoesNotCloseReplacementAsync()
+    {
+        // Arrange
+        INavigationService navigation = DispatchProxy.Create<INavigationService,
+            DialogHostingNavigationProxy>();
+        using MainViewModel host = new MainViewModel(new ClientSessionContext { IsGuest = true },
+            navigation, new StubMainWindowComponentFactory());
+        ((DialogHostingNavigationProxy)navigation).Host = host;
+        FriendItemViewModel friend = new FriendItemViewModel(2, "ActualFriend", true);
+        var friends = new ObservableCollection<FriendItemViewModel> { friend };
+        using FriendRemovalViewModel model = new FriendRemovalViewModel(
+            navigation, friends, new StubFriendshipsClient());
+        Task removing = CommandExecution.ExecuteAsync(model.RemoveCommand, friend);
+        OptionsDialogViewModel replacement = new OptionsDialogViewModel();
+        host.OpenDialog(replacement);
+
+        // Act
+        model.Dispose();
+        await removing;
+
+        // Assert
+        Assert.AreSame(replacement, host.CurrentDialogViewModel);
     }
 
     [TestMethod]

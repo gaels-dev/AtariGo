@@ -167,6 +167,77 @@ public sealed partial class GameBoardViewModelTests
         Assert.IsTrue(game.CanSurrender);
     }
 
+    [TestMethod]
+    public async Task RequestApplicationCloseAsync_ReplacedConfirmation_DoesNotAuthorizeExitAsync()
+    {
+        // Arrange
+        INavigationService navigation = DispatchProxy.Create<INavigationService,
+            DialogHostingNavigationProxy>();
+        using MainViewModel host = new MainViewModel(new ClientSessionContext { IsGuest = true },
+            navigation, new StubMainWindowComponentFactory());
+        ((DialogHostingNavigationProxy)navigation).Host = host;
+        StubGameSessionStream stream = new StubGameSessionStream();
+        using GameBoardViewModel model = CreateModel(stream, navigation: navigation);
+        host.CurrentViewModel = model;
+        await WaitForTurnAsync(model);
+        Task<bool> closing = model.RequestApplicationCloseAsync(CancellationToken.None);
+
+        // Act
+        host.OpenDialog(new OptionsDialogViewModel());
+        bool allowed = await closing.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // Assert
+        Assert.IsFalse(allowed);
+    }
+
+    [TestMethod]
+    public async Task SurrenderCommand_ReplacedConfirmation_IgnoresLateConfirmationAsync()
+    {
+        // Arrange
+        INavigationService navigation = DispatchProxy.Create<INavigationService,
+            DialogHostingNavigationProxy>();
+        using MainViewModel host = new MainViewModel(new ClientSessionContext { IsGuest = true },
+            navigation, new StubMainWindowComponentFactory());
+        ((DialogHostingNavigationProxy)navigation).Host = host;
+        StubGameSessionStream stream = new StubGameSessionStream();
+        using GameBoardViewModel model = CreateModel(stream, navigation: navigation);
+        host.CurrentViewModel = model;
+        await WaitForTurnAsync(model);
+        model.SurrenderCommand.Execute(null);
+        ConfirmActionDialogViewModel confirmation =
+            (ConfirmActionDialogViewModel)host.CurrentDialogViewModel!;
+
+        // Act
+        host.OpenDialog(new OptionsDialogViewModel());
+        confirmation.ConfirmCommand.Execute(null);
+
+        // Assert
+        Assert.IsTrue(stream.Sent.IsEmpty);
+    }
+
+    [TestMethod]
+    public async Task RequestApplicationCloseAsync_HostedPrompt_GameEndStillAuthorizesExitAsync()
+    {
+        // Arrange
+        INavigationService navigation = DispatchProxy.Create<INavigationService,
+            DialogHostingNavigationProxy>();
+        using MainViewModel host = new MainViewModel(new ClientSessionContext { IsGuest = true },
+            navigation, new StubMainWindowComponentFactory());
+        ((DialogHostingNavigationProxy)navigation).Host = host;
+        StubGameSessionStream stream = new StubGameSessionStream();
+        using GameBoardViewModel model = CreateModel(stream, navigation: navigation);
+        host.CurrentViewModel = model;
+        await WaitForTurnAsync(model);
+        Task<bool> closing = model.RequestApplicationCloseAsync(CancellationToken.None);
+
+        // Act
+        stream.Publish(FinishedGame());
+        bool allowed = await closing.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // Assert
+        Assert.IsTrue(allowed);
+    }
+
     private static Task WaitForTurnAsync(GameBoardViewModel model)
     {
         bool HasTurn()

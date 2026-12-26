@@ -4,11 +4,12 @@ using AtariGo.Client.Shared.Commands;
 
 namespace AtariGo.Client.Shared.ViewModels.Dialogs
 {
-    public class ConfirmActionDialogViewModel : DialogViewModelBase
+    public class ConfirmActionDialogViewModel : DialogViewModelBase, IDisposable
     {
         private string _message;
         private string _confirmButtonText;
         private string _cancelButtonText;
+        private bool _isResolved;
 
         public ConfirmActionDialogViewModel(
             string title,
@@ -52,6 +53,22 @@ namespace AtariGo.Client.Shared.ViewModels.Dialogs
         public ICommand CancelCommand
         {
             get;
+        }
+
+        public void Dispose()
+        {
+            Close(false);
+        }
+
+        public override void Close(bool? result = null)
+        {
+            if (_isResolved)
+            {
+                return;
+            }
+
+            _isResolved = true;
+            base.Close(result == true);
         }
     }
 }

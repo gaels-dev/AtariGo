@@ -22,7 +22,7 @@ public sealed class FriendRemovalViewModel : ViewModelBase, IDisposable
     private readonly CancellationTokenSource _lifetime = new();
     private readonly CancellationToken _token;
     private bool _isDisposed;
-    private bool _isConfirming;
+    private ConfirmActionDialogViewModel? _confirmationDialog;
     private string _statusMessage = string.Empty;
 
     public FriendRemovalViewModel(
@@ -59,10 +59,7 @@ public sealed class FriendRemovalViewModel : ViewModelBase, IDisposable
 
         _isDisposed = true;
         _lifetime.Cancel();
-        if (_isConfirming)
-        {
-            _navigation.CloseDialog();
-        }
+        _confirmationDialog?.Close(false);
 
         _lifetime.Dispose();
     }
@@ -121,7 +118,7 @@ public sealed class FriendRemovalViewModel : ViewModelBase, IDisposable
         dialog.DialogClosed += HandleClosed;
         using CancellationTokenRegistration registration = _token.Register(
             () => completion.TrySetCanceled(_token));
-        _isConfirming = true;
+        _confirmationDialog = dialog;
         try
         {
             _navigation.OpenDialog(dialog);
@@ -129,8 +126,9 @@ public sealed class FriendRemovalViewModel : ViewModelBase, IDisposable
         }
         finally
         {
-            _isConfirming = false;
+            _confirmationDialog = null;
             dialog.DialogClosed -= HandleClosed;
+            dialog.Dispose();
         }
     }
 
