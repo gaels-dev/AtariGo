@@ -1,0 +1,136 @@
+<Window x:Class="AtariGo.Client.Shell.Views.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:behaviors="clr-namespace:AtariGo.Client.Shared.Behaviors"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:matchmakingVm="clr-namespace:AtariGo.Client.Features.Matchmaking.ViewModels"
+        xmlns:matchmakingViews="clr-namespace:AtariGo.Client.Features.Matchmaking.Views"
+        xmlns:authenticationVm="clr-namespace:AtariGo.Client.Features.Authentication.ViewModels"
+        xmlns:authenticationViews="clr-namespace:AtariGo.Client.Features.Authentication.Views"
+        xmlns:socialVm="clr-namespace:AtariGo.Client.Features.Social.ViewModels"
+        xmlns:socialViews="clr-namespace:AtariGo.Client.Features.Social.Views"
+        xmlns:gameVm="clr-namespace:AtariGo.Client.Features.Games.ViewModels"
+        xmlns:gameViews="clr-namespace:AtariGo.Client.Features.Games.Views"
+        xmlns:profilesVm="clr-namespace:AtariGo.Client.Features.Profiles.ViewModels"
+        xmlns:profilesViews="clr-namespace:AtariGo.Client.Features.Profiles.Views"
+        xmlns:moderationVm="clr-namespace:AtariGo.Client.Features.Moderation.ViewModels"
+        xmlns:moderationViews="clr-namespace:AtariGo.Client.Features.Moderation.Views"
+        xmlns:roomVm="clr-namespace:AtariGo.Client.Features.Rooms.ViewModels"
+        xmlns:roomViews="clr-namespace:AtariGo.Client.Features.Rooms.Views"
+        xmlns:lobbyVm="clr-namespace:AtariGo.Client.Features.Lobby.ViewModels"
+        xmlns:dialogVm="clr-namespace:AtariGo.Client.Shared.ViewModels.Dialogs"
+        xmlns:lobbyViews="clr-namespace:AtariGo.Client.Features.Lobby.Views"
+        xmlns:dialogViews="clr-namespace:AtariGo.Client.Shared.Views.Dialogs"
+        mc:Ignorable="d"
+        Title="Atari Go"
+        Height="720"
+        Width="1040"
+        WindowStartupLocation="CenterScreen">
+
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter"/>
+
+        <DataTemplate DataType="{x:Type lobbyVm:RegisteredPlayerLobbyViewModel}">
+            <lobbyViews:RegisteredPlayerLobbyView/>
+        </DataTemplate>
+
+        <DataTemplate DataType="{x:Type lobbyVm:GuestLobbyViewModel}">
+            <lobbyViews:GuestLobbyView/>
+        </DataTemplate>
+
+        <DataTemplate DataType="{x:Type matchmakingVm:SearchingOpponentViewModel}">
+            <matchmakingViews:SearchingOpponentView/>
+        </DataTemplate>
+
+        <DataTemplate DataType="{x:Type gameVm:GameBoardViewModel}">
+            <gameViews:GameBoardView/>
+        </DataTemplate>
+
+        <DataTemplate DataType="{x:Type profilesVm:ProfileCustomizationViewModel}">
+            <profilesViews:ProfileCustomizationView/>
+        </DataTemplate>
+
+        <DataTemplate DataType="{x:Type roomVm:CreatePrivateRoomViewModel}">
+            <roomViews:CreatePrivateRoomView/>
+        </DataTemplate>
+
+        <DataTemplate DataType="{x:Type roomVm:JoinPrivateRoomViewModel}">
+            <roomViews:JoinPrivateRoomView/>
+        </DataTemplate>
+
+        <DataTemplate DataType="{x:Type roomVm:PrivateRoomLobbyViewModel}">
+            <roomViews:PrivateRoomLobbyView/>
+        </DataTemplate>
+
+        <DataTemplate DataType="{x:Type socialVm:FriendSearchViewModel}">
+            <socialViews:FriendSearchView/>
+        </DataTemplate>
+
+        <DataTemplate DataType="{x:Type socialVm:FriendRequestsViewModel}">
+            <socialViews:FriendRequestsView/>
+        </DataTemplate>
+
+
+        <DataTemplate DataType="{x:Type gameVm:GameHistoryViewModel}">
+            <gameViews:GameHistoryView/>
+        </DataTemplate>
+
+        <DataTemplate DataType="{x:Type dialogVm:ConfirmActionDialogViewModel}">
+            <dialogViews:ConfirmActionDialogView/>
+        </DataTemplate>
+
+        <DataTemplate DataType="{x:Type moderationVm:ReportPlayerDialogViewModel}">
+            <moderationViews:ReportPlayerDialogView/>
+        </DataTemplate>
+
+        <DataTemplate DataType="{x:Type dialogVm:OptionsDialogViewModel}">
+            <dialogViews:OptionsDialogView/>
+        </DataTemplate>
+
+        <DataTemplate DataType="{x:Type authenticationVm:ChangePasswordDialogViewModel}">
+            <authenticationViews:ChangePasswordDialogView/>
+        </DataTemplate>
+
+        <DataTemplate DataType="{x:Type gameVm:GameOverDialogViewModel}">
+            <gameViews:GameOverDialogView/>
+        </DataTemplate>
+    </Window.Resources>
+
+    <Grid>
+        <ContentControl Content="{Binding CurrentViewModel}"
+                        HorizontalContentAlignment="Stretch"
+                        VerticalContentAlignment="Stretch"/>
+
+        <Grid Background="#99000000" Panel.ZIndex="90"
+              behaviors:ModalFocusScope.IsEnabled="True"
+              KeyboardNavigation.TabNavigation="Cycle"
+              KeyboardNavigation.ControlTabNavigation="Cycle"
+              Visibility="{Binding RoomInvitations.IsOpen, FallbackValue=Collapsed,
+                    Converter={StaticResource BooleanToVisibilityConverter}}">
+            <ScrollViewer Padding="20,24" VerticalScrollBarVisibility="Auto"
+                          Focusable="False"
+                          HorizontalScrollBarVisibility="Disabled"
+                          VerticalContentAlignment="Center">
+                <Border DataContext="{Binding RoomInvitations}" Background="White"
+                        MaxWidth="520" Padding="24" CornerRadius="8"
+                        BorderBrush="#2C2A29" BorderThickness="1.5"
+                        HorizontalAlignment="Stretch" VerticalAlignment="Center">
+                    <roomViews:RoomInvitationsView/>
+                </Border>
+            </ScrollViewer>
+        </Grid>
+
+        <Grid Background="#99000000"
+              behaviors:ModalFocusScope.IsEnabled="True"
+              KeyboardNavigation.TabNavigation="Cycle"
+              KeyboardNavigation.ControlTabNavigation="Cycle"
+              Visibility="{Binding IsDialogVisible,
+                           Converter={StaticResource BooleanToVisibilityConverter}}"
+              Panel.ZIndex="100">
+            <ContentControl Content="{Binding CurrentDialogViewModel}"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"/>
+        </Grid>
+    </Grid>
+</Window>
