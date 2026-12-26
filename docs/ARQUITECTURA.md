@@ -317,6 +317,17 @@ sin depender de `MainViewModel`. Crea los clientes de emparejamiento, juego y re
 que necesita cada pantalla y devuelve su ViewModel inicializada. No posee ni destruye
 el canal gRPC compartido.
 
+`Shared/Behaviors/ModalFocusScope` gestiona el foco de las superposiciones dentro de cada
+ventana. Las vistas delimitan su recorrido con `KeyboardNavigation.TabNavigation` y
+`ControlTabNavigation` en modo `Cycle`. Al abrirse una capa, el comportamiento conserva
+una referencia débil al foco anterior y solicita el foco de su contenido después de la
+carga visual. La capa visible superior se determina por el árbol visual y `Panel.ZIndex`;
+los intentos de enfocar controles ajenos a ella se rechazan. Al cerrar, se restaura el
+control anterior si sigue visible, habilitado y pertenece a la capa permitida; en otro
+caso se busca un destino válido. Los eventos se retiran al cerrar la ventana. Esta lógica
+permanece en WPF, sin trasladar navegación de teclado a los ViewModels. El contorno azul
+y halo de foco se definen globalmente en `App.xaml`.
+
 La búsqueda transfiere su sesión de juego mediante `PreparedSession`. La fábrica la
 reutiliza para el tablero público y solo crea una nueva cuando falta esa preparación.
 El tablero devuelto es propietario de la sesión; si su inicialización falla, la fábrica

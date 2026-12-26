@@ -14,7 +14,7 @@ namespace AtariGo.Client.Tests.Features.Profiles.ViewModels;
 public sealed class ProfileCustomizationViewModelTests
 {
     [TestMethod]
-    public async Task LoadAndUpdate_ValidProfile_ConfirmsPlayerNameAndAvatarAsync()
+    public async Task LoadAndSaveAndClose_ValidProfile_ConfirmsPlayerNameAndAvatarAsync()
     {
         // Arrange
         INavigationService navigation = DispatchProxy.Create<INavigationService,
@@ -28,7 +28,7 @@ public sealed class ProfileCustomizationViewModelTests
         await CommandExecution.ExecuteAsync(model.LoadCommand, null);
         model.PlayerName = "NewName";
         model.SelectedAvatarId = 4;
-        await CommandExecution.ExecuteAsync(model.UpdateProfileCommand, null);
+        await CommandExecution.ExecuteAsync(model.SaveAndCloseCommand, null);
 
         // Assert
         Assert.AreEqual("first@example.test", model.Email);
@@ -41,11 +41,12 @@ public sealed class ProfileCustomizationViewModelTests
         Assert.IsNotNull(client.LastRequest);
         Assert.AreEqual("NewName", client.LastRequest.UserName);
         Assert.AreEqual(4, client.LastRequest.AvatarId);
-        Assert.IsFalse(string.IsNullOrWhiteSpace(model.StatusMessage));
+        Assert.AreEqual(nameof(INavigationService.NavigateToMainMenu),
+            ((RecordingNavigationProxy)navigation).Calls.Single());
     }
 
     [TestMethod]
-    public async Task UpdateProfileCommand_RejectedUpdate_PreservesConfirmedNameAsync()
+    public async Task SaveAndCloseCommand_RejectedUpdate_PreservesConfirmedNameAsync()
     {
         // Arrange
         INavigationService navigation = DispatchProxy.Create<INavigationService,
@@ -64,7 +65,7 @@ public sealed class ProfileCustomizationViewModelTests
         model.PlayerName = "PlayerTwo";
 
         // Act
-        await CommandExecution.ExecuteAsync(model.UpdateProfileCommand, null);
+        await CommandExecution.ExecuteAsync(model.SaveAndCloseCommand, null);
 
         // Assert
         Assert.HasCount(1, confirmedProfiles);

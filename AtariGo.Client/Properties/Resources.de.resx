@@ -435,7 +435,7 @@
     <value>Die Passwörter stimmen nicht überein.</value>
   </data>
   <data name="FriendSearch_Lbl_Title" xml:space="preserve">
-    <value>Freunde suchen</value>
+    <value>Freund hinzufügen</value>
   </data>
   <data name="FriendSearch_Btn_Search" xml:space="preserve">
     <value>Suchen</value>
@@ -579,7 +579,7 @@
     <value>Benutzername</value>
   </data>
   <data name="ProfileCustomization_Lbl_Email" xml:space="preserve">
-    <value>E-Mail</value>
+    <value>E-Mail:</value>
   </data>
   <data name="ProfileCustomization_Btn_Update" xml:space="preserve">
     <value>Aktualisieren</value>
@@ -986,7 +986,7 @@
   <data name="LoginVerification_Lbl_Code" xml:space="preserve"><value>Code aus der E-Mail</value></data>
   <data name="LoginVerification_Btn_Confirm" xml:space="preserve"><value>Anmeldung bestätigen</value></data>
   <data name="LoginVerification_Btn_Resend" xml:space="preserve"><value>Code erneut senden</value></data>
-  <data name="LoginVerification_Btn_Cancel" xml:space="preserve"><value>Zurück zur Anmeldung</value></data>
+  <data name="LoginVerification_Btn_Cancel" xml:space="preserve"><value>Abbrechen</value></data>
   <data name="LoginVerification_Msg_ExpiresAt" xml:space="preserve"><value>Code gültig bis {0:t}.</value></data>
   <data name="LoginVerification_Msg_RetryAt" xml:space="preserve"><value>Erneut versuchen ab {0:g}.</value></data>
   <data name="LoginVerification_Result_Success" xml:space="preserve"><value>Anmeldung bestätigt.</value></data>
@@ -1100,5 +1100,8 @@
   </data>
   <data name="Login_Err_Unconfirmed" xml:space="preserve">
     <value>Die Anmeldung konnte nicht abgeschlossen werden. Prüfe die Verbindung zum Server und versuche es erneut.</value>
+  </data>
+  <data name="ProfileCustomization_Btn_SaveAndClose" xml:space="preserve">
+    <value>Speichern und Schließen</value>
   </data>
 </root>

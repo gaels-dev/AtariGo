@@ -282,6 +282,7 @@ namespace AtariGo.Client.Features.Authentication.ViewModels
             {
                 return;
             }
+            LoginMessage = string.Empty;
             CurrentDialogViewModel = null;
             if (response.Status == LoginAttemptStatus.Success
                 && !string.IsNullOrWhiteSpace(response.SessionToken))

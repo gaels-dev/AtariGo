@@ -113,7 +113,8 @@
                      Background="Transparent" BorderThickness="0"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                 <ListBox.Style>
-                    <Style TargetType="ListBox">
+                    <Style TargetType="ListBox"
+                           BasedOn="{StaticResource {x:Type ListBox}}">
                         <Style.Triggers>
                             <Trigger Property="HasItems" Value="False">
                                 <Setter Property="Visibility" Value="Collapsed"/>
@@ -122,7 +123,8 @@
                     </Style>
                 </ListBox.Style>
                 <ListBox.ItemContainerStyle>
-                    <Style TargetType="ListBoxItem">
+                    <Style TargetType="ListBoxItem"
+                           BasedOn="{StaticResource {x:Type ListBoxItem}}">
                         <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
                         <Setter Property="Padding" Value="12"/>
                         <Setter Property="Margin" Value="0,0,0,8"/>

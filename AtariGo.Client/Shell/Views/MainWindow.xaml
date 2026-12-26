@@ -1,6 +1,7 @@
 <Window x:Class="AtariGo.Client.Shell.Views.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:behaviors="clr-namespace:AtariGo.Client.Shared.Behaviors"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:matchmakingVm="clr-namespace:AtariGo.Client.Features.Matchmaking.ViewModels"
@@ -102,9 +103,13 @@
                         VerticalContentAlignment="Stretch"/>
 
         <Grid Background="#99000000" Panel.ZIndex="90"
+              behaviors:ModalFocusScope.IsEnabled="True"
+              KeyboardNavigation.TabNavigation="Cycle"
+              KeyboardNavigation.ControlTabNavigation="Cycle"
               Visibility="{Binding RoomInvitations.IsOpen, FallbackValue=Collapsed,
                     Converter={StaticResource BooleanToVisibilityConverter}}">
             <ScrollViewer Padding="20,24" VerticalScrollBarVisibility="Auto"
+                          Focusable="False"
                           HorizontalScrollBarVisibility="Disabled"
                           VerticalContentAlignment="Center">
                 <Border DataContext="{Binding RoomInvitations}" Background="White"
@@ -117,6 +122,9 @@
         </Grid>
 
         <Grid Background="#99000000"
+              behaviors:ModalFocusScope.IsEnabled="True"
+              KeyboardNavigation.TabNavigation="Cycle"
+              KeyboardNavigation.ControlTabNavigation="Cycle"
               Visibility="{Binding IsDialogVisible,
                            Converter={StaticResource BooleanToVisibilityConverter}}"
               Panel.ZIndex="100">

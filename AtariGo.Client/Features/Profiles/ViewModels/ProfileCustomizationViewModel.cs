@@ -36,6 +36,7 @@ public sealed class ProfileCustomizationViewModel : ViewModelBase, IDisposable
         Array.Empty<AvatarOptionViewModel>();
     private bool _isAvatarPickerOpen;
     private bool _isLoaded;
+    private bool _isSaving;
     private bool _isDisposed;
 
     public ProfileCustomizationViewModel(INavigationService navigationService,
@@ -50,12 +51,11 @@ public sealed class ProfileCustomizationViewModel : ViewModelBase, IDisposable
         _token = _lifetime.Token;
         RefreshAvatarOptions();
         LoadCommand = new AsyncRelayCommand(LoadProfileAsync, HandleFailure, _token);
-        UpdateProfileCommand = new AsyncRelayCommand(UpdateProfileAsync, HandleFailure, _token);
+        SaveAndCloseCommand = new AsyncRelayCommand(SaveAndCloseAsync, HandleFailure, _token);
         ChangePasswordCommand = new RelayCommand(ChangePassword);
         SelectAvatarCommand = new RelayCommand(SelectAvatar);
         OpenAvatarPickerCommand = new RelayCommand(OpenAvatarPicker);
         CloseAvatarPickerCommand = new RelayCommand(CloseAvatarPicker);
-        BackCommand = new RelayCommand(_navigationService.NavigateToMainMenu);
     }
 
     public IReadOnlyList<AvatarOptionViewModel> AvailableAvatars
@@ -104,10 +104,20 @@ public sealed class ProfileCustomizationViewModel : ViewModelBase, IDisposable
 
     public string WinsLabel => Localize("ProfileCustomization_Lbl_Wins");
 
+    public string SaveAndCloseLabel => Localize("ProfileCustomization_Btn_SaveAndClose");
+
+    public bool CanEdit => IsLoaded && !_isSaving && !_isDisposed;
+
     public bool IsLoaded
     {
         get => _isLoaded;
-        private set => SetProperty(ref _isLoaded, value);
+        private set
+        {
+            if (SetProperty(ref _isLoaded, value))
+            {
+                OnPropertyChanged(nameof(CanEdit));
+            }
+        }
     }
 
     public int SelectedAvatarId
@@ -139,7 +149,7 @@ public sealed class ProfileCustomizationViewModel : ViewModelBase, IDisposable
         get;
     }
 
-    public ICommand UpdateProfileCommand
+    public ICommand SaveAndCloseCommand
     {
         get;
     }
@@ -160,11 +170,6 @@ public sealed class ProfileCustomizationViewModel : ViewModelBase, IDisposable
     }
 
     public ICommand CloseAvatarPickerCommand
-    {
-        get;
-    }
-
-    public ICommand BackCommand
     {
         get;
     }
@@ -195,27 +200,35 @@ public sealed class ProfileCustomizationViewModel : ViewModelBase, IDisposable
         }
     }
 
-    private async Task UpdateProfileAsync(object? parameter)
+    private async Task SaveAndCloseAsync(object? parameter)
     {
-        if (!IsLoaded)
+        if (!CanEdit)
         {
             return;
         }
-        UpdateProfileRequest request = new UpdateProfileRequest
+        UpdateProfileRequest profileUpdate = new UpdateProfileRequest
         {
             UserName = PlayerName,
             AvatarId = SelectedAvatarId
         };
+        SetSaving(true);
         try
         {
             UpdateProfileResponse response = await _profileClient.UpdateProfileAsync(
-                request, _token);
+                profileUpdate, _token);
             _token.ThrowIfCancellationRequested();
             ApplyUpdateResponse(response);
         }
         catch (Exception exception) when (GrpcClientFailures.IsTransportFailure(exception))
         {
             HandleRequestFailure(exception);
+        }
+        finally
+        {
+            if (!_isDisposed)
+            {
+                SetSaving(false);
+            }
         }
     }
 
@@ -255,7 +268,14 @@ public sealed class ProfileCustomizationViewModel : ViewModelBase, IDisposable
             return;
         }
         ApplyProfile(profile);
-        StatusMessage = Localize("ProfileCustomization_Msg_Updated");
+        _token.ThrowIfCancellationRequested();
+        _navigationService.NavigateToMainMenu();
+    }
+
+    private void SetSaving(bool isSaving)
+    {
+        _isSaving = isSaving;
+        OnPropertyChanged(nameof(CanEdit));
     }
 
     private void ApplyProfile(UserProfile profile)
@@ -293,12 +313,15 @@ public sealed class ProfileCustomizationViewModel : ViewModelBase, IDisposable
 
     private void ChangePassword()
     {
-        _navigationService.OpenChangePasswordDialog();
+        if (CanEdit)
+        {
+            _navigationService.OpenChangePasswordDialog();
+        }
     }
 
     private void SelectAvatar(object? parameter)
     {
-        if (!IsLoaded || parameter is not AvatarOptionViewModel option
+        if (!CanEdit || parameter is not AvatarOptionViewModel option
             || !option.IsUnlocked)
         {
             return;
@@ -309,7 +332,7 @@ public sealed class ProfileCustomizationViewModel : ViewModelBase, IDisposable
 
     private void OpenAvatarPicker()
     {
-        if (IsLoaded)
+        if (CanEdit)
         {
             IsAvatarPickerOpen = true;
         }
