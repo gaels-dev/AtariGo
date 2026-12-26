@@ -278,6 +278,14 @@ destruye la ViewModel. `Dispose` no revoca la identidad invitada: la revocación
 mantiene en los flujos actuales de salida y cierre. El orden de apertura del lobby e inicio
 de presencia se conserva.
 
+`MainViewModel` conserva un único manejador propio para el cierre del diálogo activo y lo
+retira al cerrar, sustituir o liberar ese diálogo. El manejador identifica el diálogo de
+origen y descarta eventos de diálogos anteriores. Opciones utiliza ese mismo manejador,
+sin una suscripción adicional; el cierre se completa antes de aplicar audio e idioma.
+Tras `Dispose` no se abren diálogos y cualquier diálogo recibido que implemente
+`IDisposable` se libera. Sustituir una confirmación sigue sin emitir una respuesta ni
+cambiar el contrato de espera de sus consumidores.
+
 La salida explícita del invitado intenta revocar la credencial una sola vez y conserva el
 plazo de la política gRPC. Los fallos de transporte se registran mediante capturas de
 `RpcException`, `ClientRequestException` y `OperationCanceledException`. Antes de volver

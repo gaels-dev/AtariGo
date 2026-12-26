@@ -34,6 +34,7 @@ namespace AtariGo.Client.Shell.ViewModels
             new CancellationTokenSource();
         private ViewModelBase _currentViewModel = null!;
         private DialogViewModelBase? _currentDialogViewModel;
+        private Action<bool?>? _dialogClosedHandler;
         private readonly bool _isGuest;
         private string _playerName;
         private int? _playerAvatarId;
@@ -287,48 +288,79 @@ namespace AtariGo.Client.Shell.ViewModels
 
         public void OpenOptionsDialog()
         {
-            var dialog = new OptionsDialogViewModel(_isMusicEnabled, _isSoundEffectsEnabled);
-            dialog.DialogClosed += result => ApplyOptions(dialog, result);
+            if (_isDisposed)
+            {
+                return;
+            }
+
+            OptionsDialogViewModel dialog = new OptionsDialogViewModel(
+                _isMusicEnabled, _isSoundEffectsEnabled);
             OpenDialog(dialog);
         }
 
         public void OpenDialog(DialogViewModelBase dialog)
         {
             ArgumentNullException.ThrowIfNull(dialog);
+            if (_isDisposed)
+            {
+                (dialog as IDisposable)?.Dispose();
+                return;
+            }
+            if (ReferenceEquals(CurrentDialogViewModel, dialog))
+            {
+                return;
+            }
+
             CloseDialog();
-            dialog.DialogClosed += OnDialogClosed;
+            if (_isDisposed)
+            {
+                (dialog as IDisposable)?.Dispose();
+                return;
+            }
+
+            _dialogClosedHandler = result => OnDialogClosed(dialog, result);
+            dialog.DialogClosed += _dialogClosedHandler;
             CurrentDialogViewModel = dialog;
         }
 
         public void CloseDialog()
         {
             DialogViewModelBase? dialog = CurrentDialogViewModel;
-            CurrentDialogViewModel = null;
-            if (dialog is not null)
+            Action<bool?>? closedHandler = _dialogClosedHandler;
+            _dialogClosedHandler = null;
+            if (dialog is not null && closedHandler is not null)
             {
-                dialog.DialogClosed -= OnDialogClosed;
-                (dialog as IDisposable)?.Dispose();
+                dialog.DialogClosed -= closedHandler;
             }
+            CurrentDialogViewModel = null;
+            (dialog as IDisposable)?.Dispose();
         }
 
         private void ApplyOptions(OptionsDialogViewModel dialog, bool? result)
         {
-            if (result == true)
+            if (result == true && !_isDisposed)
             {
                 SetAudioOptions(dialog.IsMusicEnabled, dialog.IsSoundEffectsEnabled);
-                if (dialog.SelectedCultureCode
-                    == CultureInfo.CurrentUICulture.TwoLetterISOLanguageName)
+                if (!_isDisposed && dialog.SelectedCultureCode
+                    != CultureInfo.CurrentUICulture.TwoLetterISOLanguageName)
                 {
-                    CloseDialog();
-                    return;
+                    ApplyLanguage(dialog.SelectedCultureCode);
                 }
-                ApplyLanguage(dialog.SelectedCultureCode);
             }
         }
 
-        private void OnDialogClosed(bool? result)
+        private void OnDialogClosed(DialogViewModelBase dialog, bool? result)
         {
+            if (_isDisposed || !ReferenceEquals(CurrentDialogViewModel, dialog))
+            {
+                return;
+            }
+
             CloseDialog();
+            if (dialog is OptionsDialogViewModel options)
+            {
+                ApplyOptions(options, result);
+            }
         }
 
         private void UpdatePlayerAvatarId(int avatarId)
@@ -565,7 +597,6 @@ namespace AtariGo.Client.Shell.ViewModels
             CultureInfo.DefaultThreadCurrentCulture = culture;
             CultureInfo.DefaultThreadCurrentUICulture = culture;
 
-            CloseDialog();
             LanguageChanged?.Invoke();
         }
     }
