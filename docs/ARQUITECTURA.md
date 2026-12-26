@@ -278,6 +278,14 @@ destruye la ViewModel. `Dispose` no revoca la identidad invitada: la revocación
 mantiene en los flujos actuales de salida y cierre. El orden de apertura del lobby e inicio
 de presencia se conserva.
 
+La salida explícita del invitado intenta revocar la credencial una sola vez y conserva el
+plazo de la política gRPC. Los fallos de transporte se registran mediante capturas de
+`RpcException`, `ClientRequestException` y `OperationCanceledException`. Antes de volver
+al acceso, `MainViewModel` libera sus componentes; si ya se cerró durante la espera,
+descarta la navegación tardía. La revocación sigue permitida después de `Dispose`, porque
+el cierre de ventana también la solicita. No se vincula al token de vida ya cancelado ni
+se reintenta automáticamente cuando falla.
+
 `Features/Sessions/Services/SessionConnectionController` recibe `ISessionClient` y posee una
 sola ejecución del dúplex, su cancelación y su supervisión. `Cancel` invalida los callbacks
 pendientes y solicita cancelación; `StopAsync` espera la terminación local y la liberación

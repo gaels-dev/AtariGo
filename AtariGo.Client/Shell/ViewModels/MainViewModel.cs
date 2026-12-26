@@ -264,11 +264,17 @@ namespace AtariGo.Client.Shell.ViewModels
                     GuestCredential,
                     CancellationToken.None);
             }
-            catch (Exception exception) when (GrpcClientFailures.IsTransportFailure(exception))
+            catch (RpcException exception)
             {
-                Trace.TraceWarning(
-                    "Guest identity revocation failed with status {0}.",
-                    ClientDiagnostics.GetPublicResult(GrpcClientFailures.GetReason(exception)));
+                ReportGuestRevocationFailure(exception);
+            }
+            catch (ClientRequestException exception)
+            {
+                ReportGuestRevocationFailure(exception);
+            }
+            catch (OperationCanceledException exception)
+            {
+                ReportGuestRevocationFailure(exception);
             }
         }
 
@@ -330,10 +336,33 @@ namespace AtariGo.Client.Shell.ViewModels
             PlayerAvatarId = avatarId;
         }
 
+        private static void ReportGuestRevocationFailure(Exception exception)
+        {
+            Trace.TraceWarning(
+                "Guest identity revocation failed with status {0}.",
+                ClientDiagnostics.GetPublicResult(GrpcClientFailures.GetReason(exception)));
+        }
+
         private async Task SignOutGuestAsync()
         {
-            await RevokeGuestIdentityAsync();
-            _navigationService.SignOut();
+            if (_isDisposed || _isSigningOut)
+            {
+                return;
+            }
+
+            _isSigningOut = true;
+            try
+            {
+                await RevokeGuestIdentityAsync();
+            }
+            finally
+            {
+                if (!_isDisposed)
+                {
+                    Dispose();
+                    _navigationService.SignOut();
+                }
+            }
         }
 
         private void StartRealtimeConnection()

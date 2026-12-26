@@ -501,6 +501,165 @@ public sealed partial class MainViewModelTests
         Assert.AreEqual("existing-credential", identityClient.RevokedCredential);
     }
 
+    [TestMethod]
+    [DataRow(ClientFailureReason.None)]
+    [DataRow(ClientFailureReason.Unavailable)]
+    [DataRow(ClientFailureReason.ServerUnavailable)]
+    [DataRow(ClientFailureReason.Timeout)]
+    public async Task SignOutGuestAsync_RevocationOutcome_ReturnsToLoginAsync(
+        ClientFailureReason failureReason)
+    {
+        // Arrange
+        INavigationService navigation = DispatchProxy.Create<INavigationService,
+            RecordingNavigationProxy>();
+        StubGuestIdentityClient identityClient = new StubGuestIdentityClient
+        {
+            RevocationResponse = CreateGuestRevocationResponse(failureReason)
+        };
+        using MainViewModel model = CreateGuestModel(navigation, identityClient);
+        var lobby = (GuestLobbyViewModel)model.CurrentViewModel;
+
+        // Act
+        await CommandExecution.ExecuteAsync(lobby.SignOutCommand, null);
+
+        // Assert
+        var recorder = (RecordingNavigationProxy)navigation;
+        Assert.AreEqual(1, recorder.Calls.Count(
+            call => call == nameof(INavigationService.SignOut)));
+    }
+
+    [TestMethod]
+    public async Task SignOutGuestAsync_CompletedRevocation_ClosesActiveDialogAsync()
+    {
+        // Arrange
+        INavigationService navigation = DispatchProxy.Create<INavigationService,
+            RecordingNavigationProxy>();
+        using MainViewModel model = CreateGuestModel(navigation, new StubGuestIdentityClient());
+        var lobby = (GuestLobbyViewModel)model.CurrentViewModel;
+        model.OpenOptionsDialog();
+
+        // Act
+        await CommandExecution.ExecuteAsync(lobby.SignOutCommand, null);
+
+        // Assert
+        Assert.IsNull(model.CurrentDialogViewModel);
+    }
+
+    [TestMethod]
+    public async Task SignOutGuestAsync_WindowAlreadyClosed_DoesNotOpenLoginAsync()
+    {
+        // Arrange
+        INavigationService navigation = DispatchProxy.Create<INavigationService,
+            RecordingNavigationProxy>();
+        using MainViewModel model = CreateGuestModel(navigation, new StubGuestIdentityClient());
+        var lobby = (GuestLobbyViewModel)model.CurrentViewModel;
+        model.Dispose();
+
+        // Act
+        await CommandExecution.ExecuteAsync(lobby.SignOutCommand, null);
+
+        // Assert
+        var recorder = (RecordingNavigationProxy)navigation;
+        Assert.IsFalse(recorder.Calls.Contains(nameof(INavigationService.SignOut)));
+    }
+
+    [TestMethod]
+    public async Task SignOutGuestAsync_WindowClosedDuringRevocation_DoesNotOpenLoginAsync()
+    {
+        // Arrange
+        INavigationService navigation = DispatchProxy.Create<INavigationService,
+            RecordingNavigationProxy>();
+        TaskCompletionSource pendingRevocation = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        StubGuestIdentityClient identityClient = new StubGuestIdentityClient
+        {
+            RevocationResponse = pendingRevocation.Task
+        };
+        using MainViewModel model = CreateGuestModel(navigation, identityClient);
+        var lobby = (GuestLobbyViewModel)model.CurrentViewModel;
+        Task signingOut = CommandExecution.ExecuteAsync(lobby.SignOutCommand, null);
+
+        // Act
+        model.Dispose();
+        pendingRevocation.SetResult();
+        await signingOut;
+
+        // Assert
+        var recorder = (RecordingNavigationProxy)navigation;
+        Assert.IsFalse(recorder.Calls.Contains(nameof(INavigationService.SignOut)));
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task RevokeGuestIdentityAsync_RepeatedCalls_AttemptsRevocationOnceAsync(
+        bool serverFails)
+    {
+        // Arrange
+        INavigationService navigation = DispatchProxy.Create<INavigationService,
+            RecordingNavigationProxy>();
+        TaskCompletionSource pendingRevocation = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        StubGuestIdentityClient identityClient = new StubGuestIdentityClient
+        {
+            RevocationResponse = pendingRevocation.Task
+        };
+        using MainViewModel model = CreateGuestModel(navigation, identityClient);
+
+        // Act
+        Task firstAttempt = model.RevokeGuestIdentityAsync();
+        await model.RevokeGuestIdentityAsync();
+        if (serverFails)
+        {
+            pendingRevocation.SetException(new RpcException(
+                new Status(StatusCode.Unavailable, "Server unavailable.")));
+        }
+        else
+        {
+            pendingRevocation.SetResult();
+        }
+        await firstAttempt.WaitAsync(TimeSpan.FromSeconds(5));
+        await model.RevokeGuestIdentityAsync();
+
+        // Assert
+        Assert.AreEqual(1, identityClient.RevocationCalls);
+    }
+
+    private static MainViewModel CreateGuestModel(
+        INavigationService navigation, StubGuestIdentityClient identityClient)
+    {
+        return new MainViewModel(new ClientSessionContext
+        {
+            IsGuest = true,
+            PlayerName = "GuestOne",
+            GuestCredential = "existing-credential"
+        }, navigation, new StubMainWindowComponentFactory
+        {
+            GuestIdentityClient = identityClient
+        });
+    }
+
+    private static Task CreateGuestRevocationResponse(ClientFailureReason failureReason)
+    {
+        if (failureReason == ClientFailureReason.None)
+        {
+            return Task.CompletedTask;
+        }
+        if (failureReason == ClientFailureReason.Timeout)
+        {
+            return Task.FromException(new OperationCanceledException());
+        }
+
+        RpcException transportFailure = new RpcException(
+            new Status(StatusCode.Unavailable, "Server unavailable."));
+        if (failureReason == ClientFailureReason.ServerUnavailable)
+        {
+            return Task.FromException(new ClientRequestException(failureReason,
+                string.Empty, transportFailure));
+        }
+        return Task.FromException(transportFailure);
+    }
+
     private static MainViewModel CreateRegisteredModel(
         INavigationService navigation, RecordingSessionClient sessionClient)
     {
