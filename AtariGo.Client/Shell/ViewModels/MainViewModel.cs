@@ -101,6 +101,15 @@ namespace AtariGo.Client.Shell.ViewModels
             }
             set
             {
+                if (_isDisposed)
+                {
+                    if (!ReferenceEquals(_currentViewModel, value))
+                    {
+                        (value as IDisposable)?.Dispose();
+                    }
+                    return;
+                }
+
                 ViewModelBase? previousViewModel = _currentViewModel;
                 if (SetProperty(ref _currentViewModel, value))
                 {
@@ -220,6 +229,11 @@ namespace AtariGo.Client.Shell.ViewModels
 
         public void NavigateToMainMenu()
         {
+            if (_isDisposed)
+            {
+                return;
+            }
+
             if (_isGuest)
             {
                 CurrentViewModel = new GuestLobbyViewModel(

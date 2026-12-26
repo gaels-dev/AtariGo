@@ -323,7 +323,10 @@ namespace AtariGo.Client.Shared.Services.Navigation
             ProfileCustomizationViewModel profile = new ProfileCustomizationViewModel(
                 this, client, mainViewModel.UpdatePlayerProfile);
             mainViewModel.CurrentViewModel = profile;
-            profile.LoadCommand.Execute(null);
+            if (ReferenceEquals(mainViewModel.CurrentViewModel, profile))
+            {
+                profile.LoadCommand.Execute(null);
+            }
         }
 
         private void ShowChangePasswordDialog()
@@ -396,7 +399,10 @@ namespace AtariGo.Client.Shared.Services.Navigation
             }
 
             mainViewModel.CurrentViewModel = lobby;
-            _ = lobby.WatchRoomAsync();
+            if (ReferenceEquals(mainViewModel.CurrentViewModel, lobby))
+            {
+                _ = lobby.WatchRoomAsync();
+            }
         }
 
         private void ShowFriendSearch()
@@ -436,7 +442,10 @@ namespace AtariGo.Client.Shared.Services.Navigation
             var client = new GrpcGameHistoryClient(mainViewModel.SessionToken);
             var history = new GameHistoryViewModel(this, client);
             mainViewModel.CurrentViewModel = history;
-            history.RefreshCommand.Execute(null);
+            if (ReferenceEquals(mainViewModel.CurrentViewModel, history))
+            {
+                history.RefreshCommand.Execute(null);
+            }
         }
 
         private void ReplaceMainWindowWithLogin(ClientFailureReason reason)

@@ -278,6 +278,12 @@ destruye la ViewModel. `Dispose` no revoca la identidad invitada: la revocación
 mantiene en los flujos actuales de salida y cierre. El orden de apertura del lobby e inicio
 de presencia se conserva.
 
+Después de `Dispose`, `CurrentViewModel` conserva la última pantalla y libera cualquier
+pantalla distinta que reciba si implementa `IDisposable`, sin publicar un cambio ni volver
+a liberar la última pantalla. `NavigateToMainMenu` descarta llamadas posteriores a la
+liberación antes de crear un lobby. Navegación solo inicia la carga de perfil, la observación
+de sala y la consulta de historial si la pantalla asignada quedó activa.
+
 `MainViewModel` conserva un único manejador propio para el cierre del diálogo activo y lo
 retira al cerrar, sustituir o liberar ese diálogo. El manejador identifica el diálogo de
 origen y descarta eventos de diálogos anteriores. Opciones utiliza ese mismo manejador,
