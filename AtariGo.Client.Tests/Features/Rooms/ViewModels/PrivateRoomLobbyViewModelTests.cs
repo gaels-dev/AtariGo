@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using Grpc.Core;
 
 using AtariGo.Client.Tests.Features.Rooms.Support;
+using AtariGo.Client.Tests.Shared.Services.Transport;
 using AtariGo.Client.Tests.Shared.ViewModels;
 using AtariGo.Client.Tests.Shared.Commands;
 using AtariGo.Client.Tests.Shared.Services.Navigation;
@@ -327,6 +328,84 @@ public sealed class PrivateRoomLobbyViewModelTests
         Assert.AreEqual(client.Room.RoomId, client.LeftRoomId);
         CollectionAssert.AreEqual(new[] { nameof(INavigationService.NavigateToMainMenu) },
             ((RecordingNavigationProxy)navigation).Calls.ToArray());
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task LeaveRoomCommand_ServerUnavailable_ReturnsLocallyAsync(bool isHost)
+    {
+        // Arrange
+        StubRoomsClient client = CreateWaitingClient();
+        client.LeaveHandler = _ => Task.FromException(new RpcException(
+            new Status(StatusCode.Unavailable, "Server unavailable.")));
+        INavigationService navigation = DispatchProxy.Create<INavigationService,
+            RecordingNavigationProxy>();
+        using PrivateRoomLobbyViewModel model = new PrivateRoomLobbyViewModel(navigation,
+            new PrivateRoomSession(client, client.Room),
+            new PrivateRoomNavigationContext(client.Room, isHost));
+
+        // Act
+        await CommandExecution.ExecuteAsync(model.LeaveRoomCommand, null);
+
+        // Assert
+        Assert.AreEqual(1, ((RecordingNavigationProxy)navigation).Calls.Count(
+            call => call == nameof(INavigationService.NavigateToMainMenu)));
+    }
+
+    [TestMethod]
+    public async Task LeaveRoomCommand_Disconnected_DoesNotWaitForAnotherRemoteLeaveAsync()
+    {
+        // Arrange
+        StubRoomsClient client = CreateWaitingClient();
+        client.WatchHandler = (_, _) => FailedStream();
+        using PrivateRoomSession session = new PrivateRoomSession(client, client.Room);
+        INavigationService navigation = DispatchProxy.Create<INavigationService,
+            RecordingNavigationProxy>();
+        using PrivateRoomLobbyViewModel model = new PrivateRoomLobbyViewModel(navigation,
+            session, new PrivateRoomNavigationContext(client.Room, true));
+        TaskCompletionSource disconnected = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        session.Updated += update =>
+        {
+            if (!update.IsSynchronized)
+            {
+                disconnected.TrySetResult();
+            }
+        };
+        Task observing = model.WatchRoomAsync();
+        await disconnected.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // Act
+        await CommandExecution.ExecuteAsync(model.LeaveRoomCommand, null);
+        await observing.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // Assert
+        Assert.AreEqual(0, client.LeftRoomId);
+    }
+
+    [TestMethod]
+    public async Task WatchRoomAsync_RecoveryExpired_ReturnsToLobbyAsync()
+    {
+        // Arrange
+        StubRoomsClient client = CreateWaitingClient();
+        client.WatchHandler = (_, _) => FailedStream();
+        RecoveryTimeProvider clock = new RecoveryTimeProvider();
+        using PrivateRoomSession session = new PrivateRoomSession(client, client.Room, clock);
+        INavigationService navigation = DispatchProxy.Create<INavigationService,
+            RecordingNavigationProxy>();
+        using PrivateRoomLobbyViewModel model = new PrivateRoomLobbyViewModel(navigation,
+            session, new PrivateRoomNavigationContext(client.Room, true));
+        Task observing = model.WatchRoomAsync();
+        await clock.RecoveryStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // Act
+        clock.Advance(TimeSpan.FromSeconds(30));
+        await observing.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // Assert
+        Assert.AreEqual(1, ((RecordingNavigationProxy)navigation).Calls.Count(
+            call => call == nameof(INavigationService.NavigateToMainMenu)));
     }
 
     private static StubRoomsClient CreateWaitingClient()

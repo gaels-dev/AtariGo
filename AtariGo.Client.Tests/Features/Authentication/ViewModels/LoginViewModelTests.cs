@@ -351,6 +351,7 @@ namespace AtariGo.Client.Tests.Features.Authentication.ViewModels
         [TestMethod]
         [DataRow(ClientFailureReason.SessionExpired, "Connection_Err_SessionExpired")]
         [DataRow(ClientFailureReason.CredentialRevoked, "Connection_Err_CredentialRevoked")]
+        [DataRow(ClientFailureReason.GuestIdentityInvalid, "Connection_Err_GuestIdentityInvalid")]
         public void ShowSessionExpiredMessage_ConfirmedReason_PreservesSpecificMessage(
             ClientFailureReason reason, string resourceKey)
         {

@@ -101,7 +101,23 @@ public sealed class PrivateRoomLobbyViewModel : ViewModelBase, IDisposable
         && PrivateRoomCaptureGoalRules.IsValid(SelectedCaptureGoal)
         && _room.Participants.Any(participant => !participant.IsHost);
 
-    public bool CanLeaveRoom => !_isBusy && !_isDisposed;
+    public bool CanLeaveRoom => !_isDisposed && !_hasNavigated && (!_isBusy || !_isSynchronized);
+
+    public string LeaveRoomLabel
+    {
+        get
+        {
+            if (!_isSynchronized)
+            {
+                return GetMessage("PrivateRoom_Btn_ReturnToLobby");
+            }
+            if (IsHost)
+            {
+                return GetMessage("PrivateRoom_Btn_Disband");
+            }
+            return GetMessage("PrivateRoom_Btn_Leave");
+        }
+    }
 
     public string CaptureGoalLabel => GetMessage("PrivateRoom_Lbl_CaptureGoal");
 
@@ -188,10 +204,27 @@ public sealed class PrivateRoomLobbyViewModel : ViewModelBase, IDisposable
         {
             return;
         }
-        bool left = await _session.LeaveAsync(_lifetimeCancellation.Token);
-        if (left && !_isDisposed)
+        _hasNavigated = true;
+        NotifyConfigurationState();
+        bool left = false;
+        try
         {
-            _navigationService.NavigateToMainMenu();
+            if (_isSynchronized)
+            {
+                left = await _session.LeaveAsync(_lifetimeCancellation.Token);
+            }
+        }
+        finally
+        {
+            if (!_isDisposed)
+            {
+                string message = string.Empty;
+                if (!left)
+                {
+                    message = GetMessage("PrivateRoom_Msg_LocalLeave");
+                }
+                ReturnToLobby(message);
+            }
         }
     }
 
@@ -256,6 +289,7 @@ public sealed class PrivateRoomLobbyViewModel : ViewModelBase, IDisposable
 
     private void ReturnToLobby(string message)
     {
+        Dispose();
         _navigationService.NavigateToMainMenu();
         if (message.Length != 0)
         {
@@ -269,7 +303,7 @@ public sealed class PrivateRoomLobbyViewModel : ViewModelBase, IDisposable
     {
         if (update.ReturnToLobby)
         {
-            return GetMessage("Connection_Err_Unavailable");
+            return GetMessage("PrivateRoom_Msg_ConnectionLost");
         }
         string? notice = GetRoomNoticeKey(update.Room.Notice);
         if (notice is not null)
@@ -350,6 +384,7 @@ public sealed class PrivateRoomLobbyViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(CanEditConfiguration));
         OnPropertyChanged(nameof(CanStartGame));
         OnPropertyChanged(nameof(CanLeaveRoom));
+        OnPropertyChanged(nameof(LeaveRoomLabel));
         UpdateInvitationAvailability();
     }
 

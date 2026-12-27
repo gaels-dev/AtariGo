@@ -5,6 +5,8 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
+using Grpc.Core;
+
 using AtariGo.Client.Tests.Shared.Commands;
 using AtariGo.Client.Tests.Shared.Services.Navigation;
 using AtariGo.Client.Tests.Features.Profiles.Services;
@@ -136,6 +138,33 @@ public sealed class ProfileCustomizationViewTests
         // Assert
         Assert.IsGreaterThan(0, image.PixelWidth);
         StringAssert.EndsWith(image.UriSource.AbsoluteUri, "avatar_1.png");
+    }
+
+    [STATestMethod]
+    public async Task View_LoadFailure_DisplaysLocalReturnAsync()
+    {
+        // Arrange
+        INavigationService navigation = DispatchProxy.Create<INavigationService,
+            RecordingNavigationProxy>();
+        StubProfileClient client = new StubProfileClient
+        {
+            ProfileResponse = Task.FromException<UserProfile>(new RpcException(
+                new Status(StatusCode.Unavailable, "Server unavailable.")))
+        };
+        using ProfileCustomizationViewModel model = new ProfileCustomizationViewModel(
+            navigation, client, IgnoreProfile);
+        ProfileCustomizationView view = new ProfileCustomizationView { DataContext = model };
+
+        // Act
+        await CommandExecution.ExecuteAsync(model.LoadCommand, null);
+        view.Measure(new Size(1000, 700));
+        view.Arrange(new Rect(0, 0, 1000, 700));
+        view.UpdateLayout();
+        Button returnButton = FindButtons(view).Single(
+            button => ReferenceEquals(button.Command, model.ReturnToLobbyCommand));
+
+        // Assert
+        Assert.AreEqual(Visibility.Visible, returnButton.Visibility);
     }
 
     private static IReadOnlyList<Image> FindImages(DependencyObject parent)

@@ -204,7 +204,7 @@
                     </Border>
 
                     <TextBlock Text="{Binding StatusMessage}"
-                               Foreground="#2E7D32"
+                               Foreground="#D9534F"
                                FontWeight="SemiBold"
                                TextAlignment="Center"
                                TextWrapping="Wrap"
@@ -234,6 +234,18 @@
                         Foreground="White"
                         FontWeight="Bold"
                         BorderBrush="#2C2A29"/>
+                    <Button Content="{Binding ReturnToLobbyLabel}"
+                            Command="{Binding ReturnToLobbyCommand}"
+                            Style="{DynamicResource RoundedButtonStyle}"
+                            Visibility="{Binding CanReturnToLobby,
+                                Converter={StaticResource VisibilityConverter}}"
+                            IsEnabled="{Binding CanReturnToLobby}"
+                            Height="40"
+                            Margin="0,10,0,0"
+                            Background="#DCDCDC"
+                            Foreground="#2C2A29"
+                            FontWeight="Bold"
+                            BorderBrush="#2C2A29"/>
                 </StackPanel>
             </Border>
         </Grid>

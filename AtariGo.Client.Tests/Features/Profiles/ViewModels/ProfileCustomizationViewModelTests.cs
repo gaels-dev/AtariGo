@@ -1,10 +1,14 @@
 using System.Reflection;
+using System.Windows.Input;
+
+using Grpc.Core;
 
 using AtariGo.Client.Tests.Shared.Commands;
 using AtariGo.Client.Tests.Shared.Services.Navigation;
 using AtariGo.Client.Tests.Features.Profiles.Services;
 using AtariGo.Client.Features.Profiles.ViewModels;
 using AtariGo.Client.Shared.Services.Navigation;
+using AtariGo.Client.Shared.Models;
 using AtariGo.Contracts;
 
 namespace AtariGo.Client.Tests.Features.Profiles.ViewModels;
@@ -114,6 +118,130 @@ public sealed class ProfileCustomizationViewModelTests
         Assert.AreEqual(6, model.SelectedAvatarId);
         Assert.IsTrue(unlocked.IsSelected);
         Assert.IsFalse(model.IsAvatarPickerOpen);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task RequestFailure_LoadOrSave_EnablesLocalReturnAsync(bool saving)
+    {
+        // Arrange
+        INavigationService navigation = DispatchProxy.Create<INavigationService,
+            RecordingNavigationProxy>();
+        StubProfileClient client = new StubProfileClient();
+        using ProfileCustomizationViewModel model = new ProfileCustomizationViewModel(
+            navigation, client, IgnoreProfile);
+        ICommand failingCommand = model.LoadCommand;
+        if (saving)
+        {
+            await CommandExecution.ExecuteAsync(model.LoadCommand, null);
+            client.UpdateResponseTask = Task.FromException<UpdateProfileResponse>(
+                CreateConnectionFailure());
+            failingCommand = model.SaveAndCloseCommand;
+        }
+        else
+        {
+            client.ProfileResponse = Task.FromException<UserProfile>(CreateConnectionFailure());
+        }
+
+        // Act
+        await CommandExecution.ExecuteAsync(failingCommand, null);
+
+        // Assert
+        Assert.IsTrue(model.CanReturnToLobby);
+    }
+
+    [TestMethod]
+    public async Task ReturnToLobbyCommand_LoadFailed_NavigatesLocallyAsync()
+    {
+        // Arrange
+        INavigationService navigation = DispatchProxy.Create<INavigationService,
+            RecordingNavigationProxy>();
+        StubProfileClient client = new StubProfileClient
+        {
+            ProfileResponse = Task.FromException<UserProfile>(CreateConnectionFailure())
+        };
+        using ProfileCustomizationViewModel model = new ProfileCustomizationViewModel(
+            navigation, client, IgnoreProfile);
+        await CommandExecution.ExecuteAsync(model.LoadCommand, null);
+
+        // Act
+        model.ReturnToLobbyCommand.Execute(null);
+
+        // Assert
+        Assert.AreEqual(nameof(INavigationService.NavigateToMainMenu),
+            ((RecordingNavigationProxy)navigation).Calls.Single());
+    }
+
+    [TestMethod]
+    public async Task ReturnToLobbyCommand_LoadFailed_CancelsScreenLifetimeAsync()
+    {
+        // Arrange
+        INavigationService navigation = DispatchProxy.Create<INavigationService,
+            RecordingNavigationProxy>();
+        StubProfileClient client = new StubProfileClient
+        {
+            ProfileResponse = Task.FromException<UserProfile>(CreateConnectionFailure())
+        };
+        using ProfileCustomizationViewModel model = new ProfileCustomizationViewModel(
+            navigation, client, IgnoreProfile);
+        await CommandExecution.ExecuteAsync(model.LoadCommand, null);
+
+        // Act
+        model.ReturnToLobbyCommand.Execute(null);
+
+        // Assert
+        Assert.IsTrue(client.ProfileRequestToken.IsCancellationRequested);
+    }
+
+    [TestMethod]
+    public async Task ReturnToLobbyCommand_DisposedScreen_DoesNotNavigateAsync()
+    {
+        // Arrange
+        INavigationService navigation = DispatchProxy.Create<INavigationService,
+            RecordingNavigationProxy>();
+        StubProfileClient client = new StubProfileClient
+        {
+            ProfileResponse = Task.FromException<UserProfile>(CreateConnectionFailure())
+        };
+        using ProfileCustomizationViewModel model = new ProfileCustomizationViewModel(
+            navigation, client, IgnoreProfile);
+        await CommandExecution.ExecuteAsync(model.LoadCommand, null);
+        model.Dispose();
+
+        // Act
+        model.ReturnToLobbyCommand.Execute(null);
+
+        // Assert
+        Assert.HasCount(0, ((RecordingNavigationProxy)navigation).Calls);
+    }
+
+    [TestMethod]
+    public async Task LoadCommand_SuccessfulRetry_HidesLocalReturnAsync()
+    {
+        // Arrange
+        INavigationService navigation = DispatchProxy.Create<INavigationService,
+            RecordingNavigationProxy>();
+        StubProfileClient client = new StubProfileClient
+        {
+            ProfileResponse = Task.FromException<UserProfile>(CreateConnectionFailure())
+        };
+        using ProfileCustomizationViewModel model = new ProfileCustomizationViewModel(
+            navigation, client, IgnoreProfile);
+        await CommandExecution.ExecuteAsync(model.LoadCommand, null);
+        client.ProfileResponse = null;
+
+        // Act
+        await CommandExecution.ExecuteAsync(model.LoadCommand, null);
+
+        // Assert
+        Assert.IsFalse(model.CanReturnToLobby);
+    }
+
+    private static ClientRequestException CreateConnectionFailure()
+    {
+        return new ClientRequestException(ClientFailureReason.Unavailable, string.Empty,
+            new RpcException(new Status(StatusCode.Unavailable, "Server unavailable.")));
     }
 
     private static void IgnoreProfile(UserProfile profile)

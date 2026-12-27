@@ -328,7 +328,6 @@ public sealed partial class GameBoardViewModelTests
     }
 
     [TestMethod]
-    [DataRow(StatusCode.Unauthenticated)]
     [DataRow(StatusCode.PermissionDenied)]
     [DataRow(StatusCode.InvalidArgument)]
     [DataRow(StatusCode.AlreadyExists)]
@@ -824,6 +823,7 @@ public sealed partial class GameBoardViewModelTests
         public Task<bool> SendResult { get; set; } = Task.FromResult(false);
         public string SentText { get; private set; } = string.Empty;
         public int SendCount { get; private set; }
+        public int DisposeCalls { get; private set; }
 
         public void PublishSnapshot()
         {
@@ -878,6 +878,7 @@ public sealed partial class GameBoardViewModelTests
 
         public void Dispose()
         {
+            DisposeCalls++;
         }
     }
 }

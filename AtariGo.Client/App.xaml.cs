@@ -15,6 +15,7 @@ namespace AtariGo.Client
 
         private ClientDiagnostics? _diagnostics;
         private GrpcClientConnection? _grpcConnection;
+        private readonly UnhandledFailureHandler _unhandledFailureHandler = new();
 
         public AudioPlaybackService AudioPlayback { get; } = new AudioPlaybackService();
 
@@ -71,10 +72,18 @@ namespace AtariGo.Client
             DispatcherUnhandledExceptionEventArgs eventArgs)
         {
             eventArgs.Handled = true;
-            ClientDiagnostics.ReportFailure(eventArgs.Exception,
-                "Execute user interface operation");
+            _unhandledFailureHandler.Handle(eventArgs.Exception, ShowUnexpectedFailure,
+                ShutdownAfterUnexpectedFailure);
+        }
+
+        private void ShowUnexpectedFailure()
+        {
             MessageBox.Show(GetLocalizedMessage("Connection_Err_RequestFailed"), "Atari Go",
                 MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+
+        private void ShutdownAfterUnexpectedFailure()
+        {
             Shutdown(UnexpectedFailureExitCode);
         }
     }

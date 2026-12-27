@@ -18,5 +18,7 @@ public enum ClientFailureReason
     DatabaseUnavailable,
     DatabaseSchemaMissing,
     ServerUnavailable,
-    CredentialRevoked
+    CredentialRevoked,
+    ConnectionRecoveryTimeout,
+    GuestIdentityInvalid
 }

@@ -11,6 +11,18 @@
 
     <UserControl.Resources>
         <converters:AvatarIdToImageConverter x:Key="AvatarImageConverter"/>
+        <Style x:Key="FriendListStatusTextStyle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#666666"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Text, RelativeSource={RelativeSource Self}}"
+                             Value="">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
     </UserControl.Resources>
 
     <Grid>
@@ -313,7 +325,6 @@
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
 
@@ -360,97 +371,78 @@
                             FontWeight="Bold" FontSize="12"
                             BorderBrush="#2C2A29" BorderThickness="1" Margin="0,0,0,12"/>
 
-                    <Border Grid.Row="4"
-                            BorderBrush="#2C2A29"
-                            BorderThickness="1.5"
-                            CornerRadius="6"
-                            Padding="10,6"
-                            Margin="0,0,0,12">
-                        <TextBox Text="{Binding FriendSearchText,
-                                        UpdateSourceTrigger=PropertyChanged}"
-                                 MaxLength="15"
-                                 BorderThickness="0"
-                                 Background="Transparent"
-                                 FontSize="12">
-                            <TextBox.Style>
-                                <Style TargetType="TextBox"
-                                       BasedOn="{StaticResource {x:Type TextBox}}">
-                                    <Setter Property="Template">
-                                        <Setter.Value>
-                                            <ControlTemplate TargetType="TextBox">
-                                                <Grid>
-                                                    <TextBlock Foreground="#999999"
-                                                               FontSize="12"
-                                                               VerticalAlignment="Center"
-                                                               IsHitTestVisible="False">
-                    <TextBlock.Text>
-                        <x:Static
-                            Member="properties:Resources.RegisterPlayerLobby_Txt_SearchFriendPlaceholder"/>
-                    </TextBlock.Text>
-                                                        <TextBlock.Style>
-                                                            <Style TargetType="TextBlock">
-                                                                <Setter Property="Visibility"
-                                                                        Value="Collapsed"/>
-                                                                <Style.Triggers>
-                                                                    <DataTrigger Value=""
-                                                                        Binding="{Binding
-                                                                            Text,
-                                                                            RelativeSource={
-                                                                            RelativeSource
-                                                                            TemplatedParent}}">
-                                                                        <Setter
-                                                                            Property="Visibility"
-                                                                            Value="Visible"/>
-                                                                    </DataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </TextBlock.Style>
-                                                    </TextBlock>
-                                                    <ScrollViewer x:Name="PART_ContentHost"
-                                                                  VerticalAlignment="Center"/>
-                                                </Grid>
-                                            </ControlTemplate>
-                                        </Setter.Value>
-                                    </Setter>
-                                </Style>
-                            </TextBox.Style>
-                        </TextBox>
-                    </Border>
-
-                    <Grid Grid.Row="5">
+                    <Grid Grid.Row="4" Margin="0,8,0,0">
                         <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
                         <TextBlock Grid.Row="0" Text="{Binding PresenceStatus}"
-                                   Foreground="#666666"
-                                   FontSize="11"
-                                   TextWrapping="Wrap"
-                                   Margin="0,0,0,6"/>
+                                   Style="{StaticResource FriendListStatusTextStyle}"/>
                         <TextBlock Grid.Row="1" Text="{Binding FriendRemoval.StatusMessage}"
-                                   TextWrapping="Wrap" Foreground="#666666" Margin="0,0,0,6"/>
-                        <TextBlock Grid.Row="2" Text="{Binding FriendSearchStatus}"
-                                   Foreground="#666666"
-                                   FontSize="11"
-                                   TextWrapping="Wrap"
-                                   Margin="0,0,0,6">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock">
-                                    <Setter Property="Visibility"
-                                            Value="Visible"/>
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding FriendSearchStatus}"
-                                                     Value="">
-                                            <Setter Property="Visibility"
-                                                    Value="Collapsed"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
-                        <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto">
+                                   Style="{StaticResource FriendListStatusTextStyle}"/>
+                        <Border Grid.Row="2"
+                            BorderBrush="#2C2A29"
+                            BorderThickness="1.5"
+                            CornerRadius="6"
+                            Padding="10,6"
+                            Margin="0,0,0,8">
+                            <TextBox Text="{Binding FriendSearchText,
+                                            UpdateSourceTrigger=PropertyChanged}"
+                                     MaxLength="15"
+                                     BorderThickness="0"
+                                     Background="Transparent"
+                                     FontSize="12">
+                                <TextBox.Style>
+                                    <Style TargetType="TextBox"
+                                           BasedOn="{StaticResource {x:Type TextBox}}">
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="TextBox">
+                                                    <Grid>
+                                                        <TextBlock Foreground="#999999"
+                                                                   FontSize="12"
+                                                                   VerticalAlignment="Center"
+                                                                   IsHitTestVisible="False">
+                                                            <TextBlock.Text>
+                                                                <x:Static
+                                                                    Member="properties:Resources.RegisterPlayerLobby_Txt_SearchFriendPlaceholder"/>
+                                                            </TextBlock.Text>
+                                                            <TextBlock.Style>
+                                                                <Style TargetType="TextBlock">
+                                                                    <Setter Property="Visibility"
+                                                                            Value="Collapsed"/>
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Value=""
+                                                                            Binding="{Binding
+                                                                                Text,
+                                                                                RelativeSource={
+                                                                                RelativeSource
+                                                                                TemplatedParent}}">
+                                                                            <Setter
+                                                                                Property="Visibility"
+                                                                                Value="Visible"/>
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </TextBlock.Style>
+                                                        </TextBlock>
+                                                        <ScrollViewer x:Name="PART_ContentHost"
+                                                                      VerticalAlignment="Center"/>
+                                                    </Grid>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </Style>
+                                </TextBox.Style>
+                            </TextBox>
+                        </Border>
+
+                        <TextBlock Grid.Row="3" Text="{Binding FriendSearchStatus}"
+                                   Style="{StaticResource FriendListStatusTextStyle}"/>
+                        <ScrollViewer Grid.Row="4" VerticalScrollBarVisibility="Auto">
                             <ItemsControl ItemsSource="{Binding FilteredFriends}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>

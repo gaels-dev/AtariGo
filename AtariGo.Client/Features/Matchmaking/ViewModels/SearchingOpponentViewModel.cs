@@ -282,6 +282,13 @@ public sealed class SearchingOpponentViewModel : ViewModelBase, IDisposable
     private void HandleSearchFailure(Exception exception)
     {
         ClientFailureReason reason = GrpcClientFailures.GetReason(exception);
+        if (_isGuest && reason is ClientFailureReason.SessionExpired
+            or ClientFailureReason.CredentialRevoked)
+        {
+            Dispose();
+            _navigationService.SignOutAfterSessionExpired(ClientFailureReason.GuestIdentityInvalid);
+            return;
+        }
         string? resourceKey = reason switch
         {
             ClientFailureReason.Unavailable or ClientFailureReason.Timeout =>

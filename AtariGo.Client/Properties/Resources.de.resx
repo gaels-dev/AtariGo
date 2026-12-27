@@ -609,7 +609,7 @@
     <value>Du hast noch nicht genug Siege für diesen Avatar.</value>
   </data>
   <data name="ProfileCustomization_Err_Unavailable" xml:space="preserve">
-    <value>Das Profil konnte nicht geladen oder gespeichert werden. Versuche es erneut.</value>
+    <value>Auf das Profil konnte nicht zugegriffen werden. Versuche es erneut.</value>
   </data>
   <data name="PrivateRoom_Lbl_Title" xml:space="preserve">
     <value>Privater Raum</value>
@@ -927,7 +927,7 @@
   <data name="ChangePassword_Result_CredentialChanged" xml:space="preserve"><value>Dein Passwort wurde während dieser Anfrage geändert. Gib dein aktuelles Passwort erneut ein.</value></data>
   <data name="ChangePassword_Result_SessionExpired" xml:space="preserve"><value>Deine Sitzung ist ungültig oder abgelaufen. Melde dich erneut an, um dein Passwort zu ändern.</value></data>
   <data name="ChangePassword_Result_AccountUnavailable" xml:space="preserve"><value>Die Zugangsdaten deines Kontos sind nicht verfügbar. Melde dich erneut an und versuche es später.</value></data>
-  <data name="ChangePassword_Result_Unconfirmed" xml:space="preserve"><value>Die Änderung konnte nicht bestätigt werden. Dein Passwort könnte geändert worden sein. Die Anfrage wurde nicht automatisch wiederholt.</value></data>
+  <data name="ChangePassword_Result_Unconfirmed" xml:space="preserve"><value>Die Passwortänderung konnte nicht bestätigt werden. Prüfe deine Verbindung und versuche es erneut.</value></data>
   <data name="Recovery_Lbl_Title" xml:space="preserve">
     <value>Passwort zurücksetzen</value>
   </data>
@@ -1103,5 +1103,26 @@
   </data>
   <data name="ProfileCustomization_Btn_SaveAndClose" xml:space="preserve">
     <value>Speichern und Schließen</value>
+  </data>
+  <data name="ProfileCustomization_Btn_ReturnToLobby" xml:space="preserve">
+    <value>Zurück zur Lobby</value>
+  </data>
+  <data name="PrivateRoom_Btn_ReturnToLobby" xml:space="preserve">
+    <value>Zurück zur Lobby</value>
+  </data>
+  <data name="PrivateRoom_Msg_LocalLeave" xml:space="preserve">
+    <value>Du bist zur Lobby zurückgekehrt. Der Server konnte das Verlassen oder Schließen des Raums nicht bestätigen.</value>
+  </data>
+  <data name="PrivateRoom_Msg_ConnectionLost" xml:space="preserve">
+    <value>Die Verbindung zum Raum konnte nicht wiederhergestellt werden. Du bist zur Lobby zurückgekehrt.</value>
+  </data>
+  <data name="GameBoard_Result_ServerRestart" xml:space="preserve">
+    <value>Die Partie wurde wegen eines Serverneustarts abgebrochen. Es gab keinen Gewinner.</value>
+  </data>
+  <data name="GameBoard_Connection_RecoveryTimeout" xml:space="preserve">
+    <value>Die Verbindung zum Server konnte nicht wiederhergestellt werden. Du bist zur Lobby zurückgekehrt.</value>
+  </data>
+  <data name="Connection_Err_GuestIdentityInvalid" xml:space="preserve">
+    <value>Deine Gastsitzung ist beendet. Melde dich erneut als Gast an, um weiterzuspielen.</value>
   </data>
 </root>

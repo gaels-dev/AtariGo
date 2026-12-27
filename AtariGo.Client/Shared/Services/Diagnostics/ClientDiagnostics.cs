@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.IO;
+using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Text;
 
 using AtariGo.Client.Shared.Models;
 using AtariGo.Client.Shared.Services.Transport;
@@ -54,13 +56,56 @@ public sealed class ClientDiagnostics : IDisposable
             return;
         }
 
-        string result = GetPublicResult(GrpcClientFailures.GetReason(exception));
+        ClientFailureReason reason = GrpcClientFailures.GetReason(exception);
+        string result = GetPublicResult(reason);
         string message = $"Operation: {operation}{Environment.NewLine}  Result: {result}";
         if (traceId is ActivityTraceId id)
         {
             message += $"{Environment.NewLine}  TraceId: {id.ToHexString()}";
         }
+        if (reason == ClientFailureReason.RequestFailed
+            && !GrpcClientFailures.IsTransportFailure(exception))
+        {
+            var details = new StringBuilder(message);
+            AppendExceptionChain(details, exception);
+            message = details.ToString();
+        }
         Trace.TraceError(message);
+    }
+
+    public static void ReportUnexpectedFailure(Exception exception)
+    {
+        ArgumentNullException.ThrowIfNull(exception);
+        var details = new StringBuilder("Operation: Execute user interface operation");
+        details.AppendLine().Append("  Result: RequestFailed");
+        AppendExceptionChain(details, exception);
+        Trace.TraceError(details.ToString());
+    }
+
+    private static void AppendExceptionChain(StringBuilder details, Exception exception)
+    {
+        Exception? currentException = exception;
+        while (currentException is not null)
+        {
+            AppendExceptionDetails(details, currentException);
+            currentException = currentException.InnerException;
+        }
+    }
+
+    private static void AppendExceptionDetails(StringBuilder details, Exception exception)
+    {
+        details.AppendLine().Append("  Exception type: ").Append(exception.GetType().FullName);
+        details.AppendLine().Append("  Stack trace:");
+        var stackTrace = new StackTrace(exception, fNeedFileInfo: false);
+        foreach (StackFrame frame in stackTrace.GetFrames())
+        {
+            MethodBase? method = frame.GetMethod();
+            if (method is not null)
+            {
+                details.AppendLine().Append("    at ").Append(method.DeclaringType?.FullName)
+                    .Append('.').Append(method.Name);
+            }
+        }
     }
 
     internal static string GetPublicResult(ClientFailureReason reason)

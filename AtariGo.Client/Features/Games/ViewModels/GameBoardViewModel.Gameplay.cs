@@ -218,6 +218,12 @@ public partial class GameBoardViewModel
 
     private void ShowGameEndDialog(GameSessionSnapshot snapshot)
     {
+        if (snapshot.Status == "Cancelled" && snapshot.EndReason == "ServerRestart")
+        {
+            ReturnToLobbyAfterInterruption("GameBoard_Result_ServerRestart");
+            return;
+        }
+
         string title = GetLocalizedMessage("GameBoard_GameOver_Title");
         if (snapshot.Status == "Cancelled")
         {
@@ -504,6 +510,19 @@ public partial class GameBoardViewModel
     private void ApplyClosedSession(ClientFailureReason failure)
     {
         IsConnectionAlertVisible = false;
+        if (_isGuest && failure is ClientFailureReason.SessionExpired
+            or ClientFailureReason.CredentialRevoked)
+        {
+            _isLeaving = true;
+            Dispose();
+            _navigationService.SignOutAfterSessionExpired(ClientFailureReason.GuestIdentityInvalid);
+            return;
+        }
+        if (failure == ClientFailureReason.ConnectionRecoveryTimeout)
+        {
+            ReturnToLobbyAfterInterruption("GameBoard_Connection_RecoveryTimeout");
+            return;
+        }
         if (failure == ClientFailureReason.ReconnectionExpired)
         {
             _isFinished = true;
@@ -536,5 +555,21 @@ public partial class GameBoardViewModel
             ShowResultDialog(GetLocalizedMessage("GameBoard_Connection_ClosedTitle"),
                 SessionStatusMessage);
         }
+    }
+
+    private void ReturnToLobbyAfterInterruption(string messageKey)
+    {
+        if (_isDisposed || _isLeaving || _isClosingApplication)
+        {
+            return;
+        }
+        _isLeaving = true;
+        IsChatEnabled = false;
+        Dispose();
+        _navigationService.NavigateToMainMenu();
+        GameOverDialogViewModel notice = new GameOverDialogViewModel(
+            GetLocalizedMessage("GameBoard_Connection_ClosedTitle"),
+            GetLocalizedMessage(messageKey), GetLocalizedMessage("ReportPlayer_Btn_Close"));
+        _navigationService.OpenDialog(notice);
     }
 }

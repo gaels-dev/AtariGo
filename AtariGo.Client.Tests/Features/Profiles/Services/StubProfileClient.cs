@@ -41,6 +41,8 @@ internal sealed class StubProfileClient : IProfileClient
         get; set;
     }
 
+    public Task<UpdateProfileResponse>? UpdateResponseTask { get; set; }
+
     public int ProfileRequests { get; private set; }
 
     public CancellationToken ProfileRequestToken { get; private set; }
@@ -56,6 +58,6 @@ internal sealed class StubProfileClient : IProfileClient
         UpdateProfileRequest request, CancellationToken cancellationToken)
     {
         LastRequest = request;
-        return Task.FromResult(UpdateResponse);
+        return UpdateResponseTask ?? Task.FromResult(UpdateResponse);
     }
 }

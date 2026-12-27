@@ -450,6 +450,16 @@ namespace AtariGo.Client.Shared.Services.Navigation
 
         private void ReplaceMainWindowWithLogin(ClientFailureReason reason)
         {
+            if (reason == ClientFailureReason.GuestIdentityInvalid)
+            {
+                MainViewModel? mainViewModel = GetMainViewModel();
+                if (mainViewModel is null || !mainViewModel.IsGuest
+                    || mainViewModel.GuestCredential is null)
+                {
+                    return;
+                }
+                mainViewModel.InvalidateGuestIdentity();
+            }
             (Application.Current as App)?.AudioPlayback.SetGameMusic(isInGame: false);
             LoginView loginView = new LoginView();
             if (reason != ClientFailureReason.None

@@ -180,6 +180,7 @@ namespace AtariGo.Client.Shell.ViewModels
         public string? GuestCredential
         {
             get;
+            private set;
         }
 
         public ObservableCollection<FriendItemViewModel> Friends
@@ -225,6 +226,17 @@ namespace AtariGo.Client.Shell.ViewModels
             CloseDialog();
             (CurrentViewModel as IDisposable)?.Dispose();
             _lifetimeCancellation.Dispose();
+        }
+
+        public void InvalidateGuestIdentity()
+        {
+            if (!_isGuest)
+            {
+                return;
+            }
+
+            GuestCredential = null;
+            Dispose();
         }
 
         public void NavigateToMainMenu()

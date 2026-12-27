@@ -4,6 +4,7 @@ using System.Threading.Channels;
 using Grpc.Core;
 
 using AtariGo.Client.Tests.Features.Rooms.Support;
+using AtariGo.Client.Tests.Shared.Services.Transport;
 using AtariGo.Client.Features.Rooms.Models;
 using AtariGo.Client.Features.Rooms.Services;
 using AtariGo.Client.Shared.Models;
@@ -297,6 +298,89 @@ public sealed class PrivateRoomSessionTests
         // Assert
         Assert.AreEqual(ClientFailureReason.None, failure);
         Assert.HasCount(1, client.Observations);
+    }
+
+    [TestMethod]
+    public async Task WatchAsync_RecoveryExpires_CancelsBlockedRetryAndReturnsToLobbyAsync()
+    {
+        // Arrange
+        StubRoomsClient client = CreateClient();
+        RecoveryTimeProvider clock = new RecoveryTimeProvider();
+        Channel<RoomSnapshot> snapshots = Channel.CreateUnbounded<RoomSnapshot>();
+        TaskCompletionSource retryStarted = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        client.WatchHandler = (_, token) =>
+        {
+            if (client.Observations.Count == 1)
+            {
+                return FailedStream(StatusCode.Unavailable, token);
+            }
+            retryStarted.TrySetResult();
+            return snapshots.Reader.ReadAllAsync(token);
+        };
+        using PrivateRoomSession session = new PrivateRoomSession(client, client.Room, clock);
+        PrivateRoomSessionUpdate? last = null;
+        session.Updated += update => last = update;
+        Task observing = session.WatchAsync(CancellationToken.None);
+        await retryStarted.Task.WaitAsync(completionTimeout);
+
+        // Act
+        clock.Advance(TimeSpan.FromSeconds(30));
+        await observing.WaitAsync(completionTimeout);
+
+        // Assert
+        Assert.IsTrue(last!.ReturnToLobby);
+    }
+
+    [TestMethod]
+    public async Task WatchAsync_RecoveryBeforeDeadline_DoesNotReturnEarlyAsync()
+    {
+        // Arrange
+        StubRoomsClient client = CreateClient();
+        client.WatchHandler = (_, token) => FailedStream(StatusCode.Unavailable, token);
+        RecoveryTimeProvider clock = new RecoveryTimeProvider();
+        using PrivateRoomSession session = new PrivateRoomSession(client, client.Room, clock);
+        bool returned = false;
+        session.Updated += update => returned |= update.ReturnToLobby;
+        Task observing = session.WatchAsync(CancellationToken.None);
+        await clock.RecoveryStarted.Task.WaitAsync(completionTimeout);
+
+        // Act
+        clock.Advance(TimeSpan.FromSeconds(29));
+        bool returnedBeforeDeadline = returned;
+        session.Dispose();
+        await observing.WaitAsync(completionTimeout);
+
+        // Assert
+        Assert.IsFalse(returnedBeforeDeadline);
+    }
+
+    [TestMethod]
+    public async Task WatchAsync_RepeatedFailures_DoesNotRestartRecoveryDeadlineAsync()
+    {
+        // Arrange
+        StubRoomsClient client = CreateClient();
+        TaskCompletionSource retried = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        client.WatchHandler = (_, token) =>
+        {
+            if (client.Observations.Count >= 3)
+            {
+                retried.TrySetResult();
+            }
+            return FailedStream(StatusCode.Unavailable, token);
+        };
+        RecoveryTimeProvider clock = new RecoveryTimeProvider();
+        using PrivateRoomSession session = new PrivateRoomSession(client, client.Room, clock);
+        Task observing = session.WatchAsync(CancellationToken.None);
+        await retried.Task.WaitAsync(completionTimeout);
+
+        // Act
+        clock.Advance(TimeSpan.FromSeconds(30));
+        await observing.WaitAsync(completionTimeout);
+
+        // Assert
+        Assert.AreEqual(1, clock.ScheduledTimers);
     }
 
     private static StubRoomsClient CreateClient()

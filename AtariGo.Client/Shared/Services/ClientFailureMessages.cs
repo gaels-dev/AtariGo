@@ -76,6 +76,7 @@ namespace AtariGo.Client.Shared.Services
                 ClientFailureReason.Unavailable => "Connection_Err_Unavailable",
                 ClientFailureReason.SessionExpired => "Connection_Err_SessionExpired",
                 ClientFailureReason.CredentialRevoked => "Connection_Err_CredentialRevoked",
+                ClientFailureReason.GuestIdentityInvalid => "Connection_Err_GuestIdentityInvalid",
                 ClientFailureReason.Cancelled => "Connection_Err_Cancelled",
                 ClientFailureReason.DatabaseUnavailable => "Database_Err_Unavailable",
                 ClientFailureReason.DatabaseSchemaMissing => "Database_Err_SchemaMissing",

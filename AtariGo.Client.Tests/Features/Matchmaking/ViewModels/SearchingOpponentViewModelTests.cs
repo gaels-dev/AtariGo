@@ -225,6 +225,40 @@ public sealed class SearchingOpponentViewModelTests
         Assert.AreEqual(GetLocalizedMessage("SearchingOpponent_Err_ConnectionClosed"), dialog?.Message);
     }
 
+    [TestMethod]
+    public async Task SearchTask_InvalidGuestIdentity_ReturnsToLoginAsync()
+    {
+        // Arrange
+        using GameplaySession prepared = CreateGameplaySession();
+        await using SearchScenario scenario = new SearchScenario(
+            CreateGuestSearchContext(prepared));
+
+        // Act
+        scenario.Matchmaking.Fail(StatusCode.Unauthenticated);
+        await scenario.ViewModel.SearchTask.WaitAsync(completionTimeout);
+
+        // Assert
+        CollectionAssert.AreEqual(new[] { nameof(INavigationService.SignOutAfterSessionExpired) },
+            scenario.Navigation.Calls.ToArray());
+    }
+
+    [TestMethod]
+    public async Task SearchTask_InvalidGuestIdentity_CancelsSearchAsync()
+    {
+        // Arrange
+        using GameplaySession prepared = CreateGameplaySession();
+        await using SearchScenario scenario = new SearchScenario(
+            CreateGuestSearchContext(prepared));
+        await scenario.Matchmaking.PublishAsync(CreateCountdown());
+
+        // Act
+        scenario.Matchmaking.Fail(StatusCode.Unauthenticated);
+        await scenario.ViewModel.SearchTask.WaitAsync(completionTimeout);
+
+        // Assert
+        Assert.IsTrue(scenario.Matchmaking.ReadCancellation.IsCancellationRequested);
+    }
+
     private static MatchmakingEvent CreateCountdown()
     {
         return new MatchmakingEvent

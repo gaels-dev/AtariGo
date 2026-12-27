@@ -609,7 +609,7 @@
     <value>Aún no tienes suficientes victorias para usar este avatar.</value>
   </data>
   <data name="ProfileCustomization_Err_Unavailable" xml:space="preserve">
-    <value>No se pudo cargar o guardar el perfil. Inténtalo de nuevo.</value>
+    <value>No se pudo acceder al perfil. Inténtalo de nuevo.</value>
   </data>
   <data name="PrivateRoom_Lbl_Title" xml:space="preserve">
     <value>Sala Privada</value>
@@ -927,7 +927,7 @@
   <data name="ChangePassword_Result_CredentialChanged" xml:space="preserve"><value>Tu contraseña cambió durante esta solicitud. Vuelve a introducir la contraseña vigente.</value></data>
   <data name="ChangePassword_Result_SessionExpired" xml:space="preserve"><value>Tu sesión no es válida o venció. Inicia sesión nuevamente para cambiar tu contraseña.</value></data>
   <data name="ChangePassword_Result_AccountUnavailable" xml:space="preserve"><value>Las credenciales de tu cuenta no están disponibles. Inicia sesión nuevamente e intenta más tarde.</value></data>
-  <data name="ChangePassword_Result_Unconfirmed" xml:space="preserve"><value>No pudimos confirmar el cambio. Tu contraseña podría haber cambiado. No se repitió el envío automáticamente.</value></data>
+  <data name="ChangePassword_Result_Unconfirmed" xml:space="preserve"><value>No se pudo confirmar el cambio de contraseña. Comprueba tu conexión e inténtalo de nuevo.</value></data>
   <data name="Recovery_Lbl_Title" xml:space="preserve">
     <value>Restablecer contraseña</value>
   </data>
@@ -1103,5 +1103,26 @@
   </data>
   <data name="ProfileCustomization_Btn_SaveAndClose" xml:space="preserve">
     <value>Guardar y Cerrar</value>
+  </data>
+  <data name="ProfileCustomization_Btn_ReturnToLobby" xml:space="preserve">
+    <value>Volver al lobby</value>
+  </data>
+  <data name="PrivateRoom_Btn_ReturnToLobby" xml:space="preserve">
+    <value>Volver al lobby</value>
+  </data>
+  <data name="PrivateRoom_Msg_LocalLeave" xml:space="preserve">
+    <value>Volviste al lobby. No se pudo confirmar con el servidor la salida o el cierre de la sala.</value>
+  </data>
+  <data name="PrivateRoom_Msg_ConnectionLost" xml:space="preserve">
+    <value>No se pudo recuperar la conexión con la sala. Volviste al lobby.</value>
+  </data>
+  <data name="GameBoard_Result_ServerRestart" xml:space="preserve">
+    <value>La partida se canceló por un reinicio del servidor. No hubo ganador.</value>
+  </data>
+  <data name="GameBoard_Connection_RecoveryTimeout" xml:space="preserve">
+    <value>No se pudo recuperar la conexión con el servidor. Volviste al lobby.</value>
+  </data>
+  <data name="Connection_Err_GuestIdentityInvalid" xml:space="preserve">
+    <value>Tu sesión de invitado terminó. Vuelve a entrar como invitado para seguir jugando.</value>
   </data>
 </root>

@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.IO;
 
+using Grpc.Core;
+
 using AtariGo.Client.Features.Rooms.Models;
 using AtariGo.Client.Shared.Models;
 using AtariGo.Client.Shared.Services;
@@ -13,8 +15,10 @@ namespace AtariGo.Client.Features.Rooms.Services;
 public sealed class PrivateRoomSession : IPrivateRoomSession
 {
     private static readonly TimeSpan reconnectDelay = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan recoveryTimeout = TimeSpan.FromSeconds(30);
 
     private readonly IRoomsClient _client;
+    private readonly TimeProvider _timeProvider;
     private readonly object _sync = new object();
     private readonly CancellationTokenSource _lifetimeCancellation = new CancellationTokenSource();
     private readonly CancellationToken _lifetimeToken;
@@ -27,11 +31,13 @@ public sealed class PrivateRoomSession : IPrivateRoomSession
     private bool _roomConnectionLost;
     private bool _isStartRecovery;
 
-    public PrivateRoomSession(IRoomsClient client, RoomSnapshot room)
+    public PrivateRoomSession(IRoomsClient client, RoomSnapshot room,
+        TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(client);
         ArgumentNullException.ThrowIfNull(room);
         _client = client;
+        _timeProvider = timeProvider ?? TimeProvider.System;
         _room = room.Clone();
         _roomId = room.RoomId;
         _lifetimeToken = _lifetimeCancellation.Token;
@@ -114,16 +120,17 @@ public sealed class PrivateRoomSession : IPrivateRoomSession
             await _client.LeaveRoomAsync(_roomId, token).ConfigureAwait(false);
             left = true;
         }
-        catch (Exception exception)
-            when (GrpcClientFailures.GetReason(exception) == ClientFailureReason.NotFound)
+        catch (RpcException exception)
         {
-            left = true;
+            left = HandleLeaveFailure(exception);
         }
-        catch (Exception exception)
-            when (GrpcClientFailures.IsTransportFailure(exception)
-                && !GrpcCallPolicy.IsRequestedCancellation(exception, token))
+        catch (ClientRequestException exception)
         {
-            ReportFailure(GrpcClientFailures.GetReason(exception), false, false);
+            left = HandleLeaveFailure(exception);
+        }
+        catch (OperationCanceledException exception) when (!token.IsCancellationRequested)
+        {
+            left = HandleLeaveFailure(exception);
         }
         catch (IOException)
         {
@@ -163,6 +170,17 @@ public sealed class PrivateRoomSession : IPrivateRoomSession
         }
     }
 
+    private bool HandleLeaveFailure(Exception exception)
+    {
+        ClientFailureReason reason = GrpcClientFailures.GetReason(exception);
+        if (reason == ClientFailureReason.NotFound)
+        {
+            return true;
+        }
+        ReportFailure(reason, false, false);
+        return false;
+    }
+
     private async Task ObserveAsync(CancellationToken cancellationToken)
     {
         await Task.Yield();
@@ -173,15 +191,13 @@ public sealed class PrivateRoomSession : IPrivateRoomSession
             bool fullSnapshot = false;
             bool finished = IsFinished(Room);
             PublishCurrent();
-            while (!finished)
+            if (!finished)
             {
                 token.ThrowIfCancellationRequested();
                 finished = await TryObserveAsync(fullSnapshot, token).ConfigureAwait(false);
                 if (!finished)
                 {
-                    ReportDisconnected();
-                    await Task.Delay(reconnectDelay, token).ConfigureAwait(false);
-                    fullSnapshot = true;
+                    await RecoverObservationAsync(token).ConfigureAwait(false);
                 }
             }
         }
@@ -195,6 +211,45 @@ public sealed class PrivateRoomSession : IPrivateRoomSession
             Trace.TraceWarning("Room observation failed.");
             ReportFailure(GrpcClientFailures.GetReason(exception), false, true);
         }
+    }
+
+    private async Task RecoverObservationAsync(CancellationToken cancellationToken)
+    {
+        using CancellationTokenSource timeout = new CancellationTokenSource(
+            recoveryTimeout, _timeProvider);
+        using CancellationTokenSource recovery = CancellationTokenSource.CreateLinkedTokenSource(
+            cancellationToken, timeout.Token);
+        try
+        {
+            bool finished = false;
+            while (!finished)
+            {
+                ReportDisconnected();
+                await Task.Delay(reconnectDelay, recovery.Token).ConfigureAwait(false);
+                finished = await TryObserveAsync(true, recovery.Token).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) when (timeout.IsCancellationRequested
+            && !cancellationToken.IsCancellationRequested)
+        {
+            FinishRecovery();
+        }
+        catch (RpcException) when (timeout.IsCancellationRequested
+            && !cancellationToken.IsCancellationRequested)
+        {
+            FinishRecovery();
+        }
+        catch (ClientRequestException) when (timeout.IsCancellationRequested
+            && !cancellationToken.IsCancellationRequested)
+        {
+            FinishRecovery();
+        }
+    }
+
+    private void FinishRecovery()
+    {
+        ReportFailure(ClientFailureReason.Timeout, false, true);
+        PublishCurrent(returnToLobby: true);
     }
 
     private async Task<bool> TryObserveAsync(bool fullSnapshot, CancellationToken token)
@@ -218,16 +273,19 @@ public sealed class PrivateRoomSession : IPrivateRoomSession
                 }
             }
         }
-        catch (Exception exception)
-            when (GrpcClientFailures.IsTransportFailure(exception)
-                && !GrpcCallPolicy.IsRequestedCancellation(exception, token))
+        catch (RpcException exception)
+            when (!GrpcCallPolicy.IsRequestedCancellation(exception, token))
         {
-            ClientFailureReason reason = GrpcClientFailures.GetReason(exception);
-            _roomConnectionLost |= reason is ClientFailureReason.Unavailable
-                or ClientFailureReason.Timeout or ClientFailureReason.Cancelled;
-            ReportFailure(reason, false, true);
-            finished = reason is ClientFailureReason.SessionExpired
-                or ClientFailureReason.PermissionDenied or ClientFailureReason.NotFound;
+            finished = HandleObservationFailure(exception);
+        }
+        catch (ClientRequestException exception)
+            when (!GrpcCallPolicy.IsRequestedCancellation(exception, token))
+        {
+            finished = HandleObservationFailure(exception);
+        }
+        catch (OperationCanceledException exception) when (!token.IsCancellationRequested)
+        {
+            finished = HandleObservationFailure(exception);
         }
         catch (IOException)
         {
@@ -235,6 +293,16 @@ public sealed class PrivateRoomSession : IPrivateRoomSession
             ReportFailure(ClientFailureReason.RequestFailed, false, true);
         }
         return finished;
+    }
+
+    private bool HandleObservationFailure(Exception exception)
+    {
+        ClientFailureReason reason = GrpcClientFailures.GetReason(exception);
+        _roomConnectionLost |= reason is ClientFailureReason.Unavailable
+            or ClientFailureReason.Timeout or ClientFailureReason.Cancelled;
+        ReportFailure(reason, false, true);
+        return reason is ClientFailureReason.SessionExpired
+            or ClientFailureReason.PermissionDenied or ClientFailureReason.NotFound;
     }
 
     private async Task<bool> ApplyObservedRoomAsync(RoomSnapshot room, CancellationToken token)

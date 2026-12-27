@@ -11,7 +11,7 @@ namespace AtariGo.Client.Tests.Features.Games.Services;
 
 [TestClass]
 [TestCategory("Unit")]
-public sealed class GameplaySessionTests
+public sealed partial class GameplaySessionTests
 {
     [TestMethod]
     public async Task SubmitMoveAsync_DatabaseFailure_DoesNotReconnectOrReplayPendingMoveAsync()

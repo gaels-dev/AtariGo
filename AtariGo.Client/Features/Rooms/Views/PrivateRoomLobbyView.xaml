@@ -221,7 +221,7 @@
                             Converter={StaticResource BooleanToVisibilityConverter}}"/>
 
                     <Button Style="{StaticResource RoomLeaveButtonStyle}"
-                        Content="{x:Static properties:Resources.PrivateRoom_Btn_Disband}"
+                        Content="{Binding LeaveRoomLabel}"
                         Command="{Binding LeaveRoomCommand}"
                         IsEnabled="{Binding CanLeaveRoom}"
                         Visibility="{Binding IsHost,
@@ -229,7 +229,7 @@
                                 StaticResource BooleanToVisibilityConverter}}"/>
 
                     <Button Style="{StaticResource RoomLeaveButtonStyle}"
-                        Content="{x:Static properties:Resources.PrivateRoom_Btn_Leave}"
+                        Content="{Binding LeaveRoomLabel}"
                         Command="{Binding LeaveRoomCommand}"
                         IsEnabled="{Binding CanLeaveRoom}"
                         Visibility="{Binding IsGuest,

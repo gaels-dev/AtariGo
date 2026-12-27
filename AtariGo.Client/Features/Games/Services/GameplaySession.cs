@@ -21,8 +21,10 @@ public sealed partial class GameplaySession : IGameplaySession
     private const int FailureLogInterval = 10;
 
     private static readonly TimeSpan reconnectDelay = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan recoveryTimeout = TimeSpan.FromSeconds(30);
 
     private readonly IGameSessionClient _client;
+    private readonly TimeProvider _timeProvider;
     private readonly bool _monitorNetworkAvailability;
     private readonly object _sync = new object();
     private readonly CancellationTokenSource _lifetimeCancellation = new CancellationTokenSource();
@@ -40,13 +42,17 @@ public sealed partial class GameplaySession : IGameplaySession
     private int _sentAttempt = UnsentAttempt;
     private bool _isDisposed;
     private bool _isFinished;
+    private ITimer? _recoveryTimer;
+    private long _recoveryVersion;
     private GameplayConnectionState _state = GameplayConnectionState.Connecting;
     private ClientFailureReason _failure;
 
-    public GameplaySession(IGameSessionClient client, bool monitorNetworkAvailability = false)
+    public GameplaySession(IGameSessionClient client, bool monitorNetworkAvailability = false,
+        TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(client);
         _client = client;
+        _timeProvider = timeProvider ?? TimeProvider.System;
         _monitorNetworkAvailability = monitorNetworkAvailability;
         _lifetimeToken = _lifetimeCancellation.Token;
     }
@@ -175,6 +181,7 @@ public sealed partial class GameplaySession : IGameplaySession
                 return;
             }
             _isDisposed = true;
+            ClearRecoveryDeadline();
             _pendingAction = null;
             SignalExitStateChanged();
         }
@@ -236,7 +243,7 @@ public sealed partial class GameplaySession : IGameplaySession
             using CancellationTokenSource lifetime = CreateCancellation(cancellationToken);
             CancellationToken token = lifetime.Token;
             bool retry = true;
-            while (retry && !token.IsCancellationRequested)
+            while (retry && !token.IsCancellationRequested && CanContinueConnection())
             {
                 retry = await TryReadAsync(token).ConfigureAwait(false);
                 if (retry)
@@ -266,6 +273,14 @@ public sealed partial class GameplaySession : IGameplaySession
             {
                 NetworkChange.NetworkAvailabilityChanged -= OnNetworkAvailabilityChanged;
             }
+        }
+    }
+
+    private bool CanContinueConnection()
+    {
+        lock (_sync)
+        {
+            return !_isDisposed && !_isClosing && _state != GameplayConnectionState.Closed;
         }
     }
 
@@ -315,7 +330,10 @@ public sealed partial class GameplaySession : IGameplaySession
     {
         using CancellationTokenSource attempt =
             CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        StartConnectionAttempt(attempt);
+        if (!StartConnectionAttempt(attempt))
+        {
+            return false;
+        }
         try
         {
             await ReadEventsAsync(attempt.Token).ConfigureAwait(false);
@@ -324,7 +342,15 @@ public sealed partial class GameplaySession : IGameplaySession
         {
             Trace.TraceInformation("Gameplay connection attempt stopped.");
         }
-        catch (Exception exception) when (IsTransportFailure(exception))
+        catch (RpcException exception)
+        {
+            HandleFailure(attempt, exception, false);
+        }
+        catch (IOException exception)
+        {
+            HandleFailure(attempt, exception, false);
+        }
+        catch (ObjectDisposedException exception)
         {
             HandleFailure(attempt, exception, false);
         }
@@ -339,10 +365,14 @@ public sealed partial class GameplaySession : IGameplaySession
         }
     }
 
-    private void StartConnectionAttempt(CancellationTokenSource attempt)
+    private bool StartConnectionAttempt(CancellationTokenSource attempt)
     {
         lock (_sync)
         {
+            if (_isDisposed || _isClosing || _state == GameplayConnectionState.Closed)
+            {
+                return false;
+            }
             _attempt = attempt;
             _attemptNumber++;
             _state = GameplayConnectionState.Connecting;
@@ -353,6 +383,7 @@ public sealed partial class GameplaySession : IGameplaySession
             }
         }
         PublishCurrent(connectionStarted: true);
+        return true;
     }
 
     private void FinishConnectionAttempt()
@@ -492,6 +523,7 @@ public sealed partial class GameplaySession : IGameplaySession
 
     private void ApplySnapshotState(GameSessionSnapshot snapshot)
     {
+        ClearRecoveryDeadline();
         if (_state != GameplayConnectionState.Connected && _attemptNumber > 1)
         {
             Trace.TraceInformation("Game stream restored.");
@@ -582,7 +614,8 @@ public sealed partial class GameplaySession : IGameplaySession
         bool shouldLog;
         lock (_sync)
         {
-            if (_isDisposed || !ReferenceEquals(attempt, _attempt))
+            if (_isDisposed || _state == GameplayConnectionState.Closed
+                || !ReferenceEquals(attempt, _attempt))
             {
                 return;
             }
@@ -591,7 +624,12 @@ public sealed partial class GameplaySession : IGameplaySession
             _state = GameplayConnectionState.Recovering;
             if (isPermanent)
             {
+                ClearRecoveryDeadline();
                 _state = GameplayConnectionState.Closed;
+            }
+            else if (!_isFinished)
+            {
+                StartRecoveryDeadline();
             }
             shouldLog = isPermanent || ShouldLogAttempt(InitialAttemptNumber);
             SignalExitStateChanged();
@@ -606,6 +644,52 @@ public sealed partial class GameplaySession : IGameplaySession
             if (ReferenceEquals(attempt, _attempt))
             {
                 attempt.Cancel();
+            }
+        }
+    }
+
+    private void StartRecoveryDeadline()
+    {
+        if (_recoveryTimer is not null)
+        {
+            return;
+        }
+        long version = ++_recoveryVersion;
+        _recoveryTimer = _timeProvider.CreateTimer(_ => ExpireRecovery(version), null,
+            recoveryTimeout, Timeout.InfiniteTimeSpan);
+    }
+
+    private void ClearRecoveryDeadline()
+    {
+        _recoveryVersion++;
+        _recoveryTimer?.Dispose();
+        _recoveryTimer = null;
+    }
+
+    private void ExpireRecovery(long version)
+    {
+        CancellationTokenSource? attempt;
+        lock (_sync)
+        {
+            if (_isDisposed || _isClosing || _isFinished || _recoveryTimer is null
+                || version != _recoveryVersion || _state == GameplayConnectionState.Closed)
+            {
+                return;
+            }
+            _state = GameplayConnectionState.Closed;
+            _failure = ClientFailureReason.ConnectionRecoveryTimeout;
+            _pendingAction = null;
+            attempt = _attempt;
+            _retrySignal.TrySetResult();
+            ClearRecoveryDeadline();
+            SignalExitStateChanged();
+        }
+        PublishCurrent();
+        lock (_sync)
+        {
+            if (ReferenceEquals(attempt, _attempt))
+            {
+                attempt?.Cancel();
             }
         }
     }

@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Windows.Input;
 
+using Grpc.Core;
+
 using AtariGo.Client.Shared.ViewModels;
 using AtariGo.Client.Shared.Models;
 using AtariGo.Client.Shared.Commands;
@@ -38,6 +40,7 @@ public sealed class ProfileCustomizationViewModel : ViewModelBase, IDisposable
     private bool _isLoaded;
     private bool _isSaving;
     private bool _isDisposed;
+    private bool _hasError;
 
     public ProfileCustomizationViewModel(INavigationService navigationService,
         IProfileClient profileClient, Action<UserProfile> onProfileConfirmed)
@@ -52,6 +55,7 @@ public sealed class ProfileCustomizationViewModel : ViewModelBase, IDisposable
         RefreshAvatarOptions();
         LoadCommand = new AsyncRelayCommand(LoadProfileAsync, HandleFailure, _token);
         SaveAndCloseCommand = new AsyncRelayCommand(SaveAndCloseAsync, HandleFailure, _token);
+        ReturnToLobbyCommand = new RelayCommand(ReturnToLobby);
         ChangePasswordCommand = new RelayCommand(ChangePassword);
         SelectAvatarCommand = new RelayCommand(SelectAvatar);
         OpenAvatarPickerCommand = new RelayCommand(OpenAvatarPicker);
@@ -106,7 +110,11 @@ public sealed class ProfileCustomizationViewModel : ViewModelBase, IDisposable
 
     public string SaveAndCloseLabel => Localize("ProfileCustomization_Btn_SaveAndClose");
 
+    public string ReturnToLobbyLabel => Localize("ProfileCustomization_Btn_ReturnToLobby");
+
     public bool CanEdit => IsLoaded && !_isSaving && !_isDisposed;
+
+    public bool CanReturnToLobby => _hasError && !_isSaving && !_isDisposed;
 
     public bool IsLoaded
     {
@@ -154,6 +162,11 @@ public sealed class ProfileCustomizationViewModel : ViewModelBase, IDisposable
         get;
     }
 
+    public ICommand ReturnToLobbyCommand
+    {
+        get;
+    }
+
     public ICommand ChangePasswordCommand
     {
         get;
@@ -183,10 +196,18 @@ public sealed class ProfileCustomizationViewModel : ViewModelBase, IDisposable
         _isDisposed = true;
         _lifetime.Cancel();
         _lifetime.Dispose();
+        OnPropertyChanged(nameof(CanEdit));
+        OnPropertyChanged(nameof(CanReturnToLobby));
     }
 
     private async Task LoadProfileAsync(object? parameter)
     {
+        if (_isDisposed)
+        {
+            return;
+        }
+
+        ClearError();
         try
         {
             UserProfile profile = await _profileClient.GetProfileAsync(_token);
@@ -194,7 +215,15 @@ public sealed class ProfileCustomizationViewModel : ViewModelBase, IDisposable
             ApplyProfile(profile);
             IsLoaded = true;
         }
-        catch (Exception exception) when (GrpcClientFailures.IsTransportFailure(exception))
+        catch (RpcException exception)
+        {
+            HandleRequestFailure(exception);
+        }
+        catch (ClientRequestException exception)
+        {
+            HandleRequestFailure(exception);
+        }
+        catch (OperationCanceledException exception)
         {
             HandleRequestFailure(exception);
         }
@@ -212,6 +241,7 @@ public sealed class ProfileCustomizationViewModel : ViewModelBase, IDisposable
             AvatarId = SelectedAvatarId
         };
         SetSaving(true);
+        ClearError();
         try
         {
             UpdateProfileResponse response = await _profileClient.UpdateProfileAsync(
@@ -219,7 +249,15 @@ public sealed class ProfileCustomizationViewModel : ViewModelBase, IDisposable
             _token.ThrowIfCancellationRequested();
             ApplyUpdateResponse(response);
         }
-        catch (Exception exception) when (GrpcClientFailures.IsTransportFailure(exception))
+        catch (RpcException exception)
+        {
+            HandleRequestFailure(exception);
+        }
+        catch (ClientRequestException exception)
+        {
+            HandleRequestFailure(exception);
+        }
+        catch (OperationCanceledException exception)
         {
             HandleRequestFailure(exception);
         }
@@ -240,22 +278,22 @@ public sealed class ProfileCustomizationViewModel : ViewModelBase, IDisposable
                 ApplySuccessfulUpdate(response.Profile);
                 break;
             case AtariGo.Contracts.ProfileUpdateStatus.InvalidUserName:
-                StatusMessage = Localize("ProfileCustomization_Err_InvalidUserName");
+                ShowError("ProfileCustomization_Err_InvalidUserName");
                 break;
             case AtariGo.Contracts.ProfileUpdateStatus.UserNameTaken:
-                StatusMessage = Localize("ProfileCustomization_Err_UserNameTaken");
+                ShowError("ProfileCustomization_Err_UserNameTaken");
                 break;
             case AtariGo.Contracts.ProfileUpdateStatus.InvalidAvatar:
-                StatusMessage = Localize("ProfileCustomization_Err_InvalidAvatar");
+                ShowError("ProfileCustomization_Err_InvalidAvatar");
                 break;
             case AtariGo.Contracts.ProfileUpdateStatus.AvatarLocked:
-                StatusMessage = Localize("ProfileCustomization_Err_AvatarLocked");
+                ShowError("ProfileCustomization_Err_AvatarLocked");
                 break;
             case AtariGo.Contracts.ProfileUpdateStatus.AccountUnavailable:
-                StatusMessage = Localize("Connection_Err_SessionExpired");
+                ShowError("Connection_Err_SessionExpired");
                 break;
             default:
-                StatusMessage = Localize("ProfileCustomization_Err_Unavailable");
+                ShowError("ProfileCustomization_Err_Unavailable");
                 break;
         }
     }
@@ -264,7 +302,7 @@ public sealed class ProfileCustomizationViewModel : ViewModelBase, IDisposable
     {
         if (profile is null)
         {
-            StatusMessage = Localize("ProfileCustomization_Err_Unavailable");
+            ShowError("ProfileCustomization_Err_Unavailable");
             return;
         }
         ApplyProfile(profile);
@@ -276,6 +314,7 @@ public sealed class ProfileCustomizationViewModel : ViewModelBase, IDisposable
     {
         _isSaving = isSaving;
         OnPropertyChanged(nameof(CanEdit));
+        OnPropertyChanged(nameof(CanReturnToLobby));
     }
 
     private void ApplyProfile(UserProfile profile)
@@ -298,7 +337,7 @@ public sealed class ProfileCustomizationViewModel : ViewModelBase, IDisposable
             ClientDiagnostics.GetPublicResult(reason));
         string key = reason == ClientFailureReason.SessionExpired
             ? "Connection_Err_SessionExpired" : "ProfileCustomization_Err_Unavailable";
-        StatusMessage = Localize(key);
+        ShowError(key);
     }
 
     private void HandleFailure(Exception exception)
@@ -308,7 +347,30 @@ public sealed class ProfileCustomizationViewModel : ViewModelBase, IDisposable
             return;
         }
         Trace.TraceWarning("Profile presentation failed.");
-        StatusMessage = Localize("ProfileCustomization_Err_Unavailable");
+        ShowError("ProfileCustomization_Err_Unavailable");
+    }
+
+    private void ShowError(string resourceKey)
+    {
+        StatusMessage = Localize(resourceKey);
+        _hasError = true;
+        OnPropertyChanged(nameof(CanReturnToLobby));
+    }
+
+    private void ClearError()
+    {
+        StatusMessage = string.Empty;
+        _hasError = false;
+        OnPropertyChanged(nameof(CanReturnToLobby));
+    }
+
+    private void ReturnToLobby()
+    {
+        if (CanReturnToLobby)
+        {
+            Dispose();
+            _navigationService.NavigateToMainMenu();
+        }
     }
 
     private void ChangePassword()

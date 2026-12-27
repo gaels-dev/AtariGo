@@ -200,6 +200,10 @@ Las pruebas directas siguen `Application/Reports` y `Transport` en el servidor y
 `Profiles` agrupa la consulta y la edición del perfil con su pantalla de personalización.
 La actualización del nombre conserva la notificación a `Sessions`. Los recursos de avatar y
 `AvatarIdToImageConverter` siguen compartidos porque también los usa el lobby.
+Si falla la carga o el guardado, personalización muestra el error en rojo y habilita
+«Volver al lobby», independiente de la carga del perfil. El retorno libera la pantalla
+y cancela su vida local sin enviar otro guardado. El aviso y esa salida se limpian al
+reintentar la operación; se conserva el plazo gRPC existente.
 `Leaderboard` conserva su consulta independiente; el lobby utiliza su cliente gRPC sin
 cambiar de ubicación. No se crean pantallas ni modelos adicionales para uniformar carpetas.
 
@@ -339,6 +343,14 @@ desconexión de red que deba reintentarse.
 Las reglas de presencia, actualización de amigos e invitaciones permanecen en sus
 componentes actuales; no se incorpora heartbeat de aplicación.
 
+`GameplaySession` limita cada episodio de recuperación a 30 segundos desde el primer
+fallo detectado. Los reintentos no renuevan el plazo; solo un snapshot válido y aceptado
+lo limpia. Al vencer, detiene los intentos, descarta acciones pendientes y notifica
+`ConnectionRecoveryTimeout`. El tablero libera su sesión y vuelve al lobby con un aviso,
+sin enviar una rendición ni decidir el resultado. Una cancelación confirmada por
+`ServerRestart` también vuelve al lobby y muestra el texto localizado de partida cancelada
+sin ganador. Se conserva la decisión del servidor para cualquier resultado de partida.
+
 `MainViewModel` calcula el mensaje de presencia con prioridad para el fallo de conexión,
 seguido de la carga inicial y de la lista confirmada vacía. Solo un snapshot nuevo limpia
 el fallo vigente. Observa `Friends.CollectionChanged` para mantener el mensaje también
@@ -386,6 +398,13 @@ en `Models` porque transporta los datos y dependencias existentes de esa composi
 y hay un token de sesión. `MainViewModel` entrega los amigos, avatar, invitaciones y callbacks
 compartidos sin construir el adaptador de perfil. La copia del contexto conserva esas referencias.
 El lobby privado sigue en Rooms: representa una sala concreta y su preparación de partida.
+Su salida no depende de confirmar el cierre remoto: si falla, libera la sesión local y
+regresa al lobby con un aviso. Cuando ya perdió sincronización, ofrece «Volver al lobby»
+sin enviar otra salida remota. `PrivateRoomSession` mantiene un único plazo de recuperación
+de 30 segundos desde la primera interrupción detectada; cancela los intentos pendientes al
+vencer y solicita volver al lobby. El plazo no se reinicia con cada reintento. Las respuestas
+tardías se descartan mediante cancelación y liberación del propietario. La salida remota
+conserva el plazo gRPC existente y no se presenta como confirmada cuando falla.
 
 `Shared/Services/Navigation` conserva la navegación y consume tanto Shell como Lobby.
 Las plantillas XAML de la ventana apuntan a `Features/Lobby`; el cierre, el audio y los

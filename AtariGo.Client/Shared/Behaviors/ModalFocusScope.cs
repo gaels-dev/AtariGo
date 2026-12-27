@@ -299,16 +299,20 @@ public static class ModalFocusScope
                 && CanFocus(focused) && IsWithin(focused, _window);
         }
 
-        private FrameworkElement? FindTopScope(DependencyObject parent)
+        private FrameworkElement? FindTopScope(DependencyObject? parent)
         {
-            if (_scopes.Count == 0 || parent is UIElement { IsVisible: false })
+            if (parent is null || _scopes.Count == 0 || parent is UIElement { IsVisible: false })
             {
                 return null;
             }
             List<DependencyObject> children = new List<DependencyObject>();
             for (int index = VisualTreeHelper.GetChildrenCount(parent) - 1; index >= 0; index--)
             {
-                children.Add(VisualTreeHelper.GetChild(parent, index));
+                DependencyObject? child = VisualTreeHelper.GetChild(parent, index);
+                if (child is not null)
+                {
+                    children.Add(child);
+                }
             }
             foreach (DependencyObject child in children.OrderByDescending(GetDrawingOrder))
             {
