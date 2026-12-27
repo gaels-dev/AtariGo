@@ -24,5 +24,5 @@ public interface ISessionConnectionRegistry : IRoomInvitationNotifier
 
     bool Remove(SessionConnectionLease connection);
 
-    void DisconnectSession(long sessionId);
+    void DisconnectSession(long sessionId, bool passwordChanged = false);
 }

@@ -27,7 +27,18 @@
                     </Hyperlink>
                 </TextBlock>
                 <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Margin="0,0,0,16"
-                           AutomationProperties.LiveSetting="Polite"/>
+                           FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Foreground" Value="#2C2A29"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsStatusError}" Value="True">
+                                    <Setter Property="Foreground" Value="#B3261E"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>

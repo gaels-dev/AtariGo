@@ -85,6 +85,7 @@
                             Margin="0,0,0,18"/>
 
                     <TextBlock Text="{Binding LoginMessage}"
+                               FontWeight="SemiBold"
                                TextWrapping="Wrap"
                                Foreground="#B3261E"
                                HorizontalAlignment="Center"
@@ -130,6 +131,7 @@
                     </ComboBox>
 
                     <TextBlock Text="{Binding LanguageErrorMessage}" TextWrapping="Wrap"
+                               FontWeight="SemiBold"
                                Foreground="#C0392B" Margin="0,0,0,10"
                                AutomationProperties.LiveSetting="Polite"/>
 
@@ -137,8 +139,8 @@
                         <Button Style="{StaticResource RoundedButtonStyle}"
                                 Content="{x:Static properties:Resources.Lang_Btn_Cancel}"
                                 Width="100" Height="35" Margin="0,0,10,0"
-                                Background="#DCDCDC" Foreground="#2C2A29" FontWeight="Bold"
-                                BorderBrush="#2C2A29" BorderThickness="1"
+                                Background="#D9534F" Foreground="White" FontWeight="Bold"
+                                BorderBrush="#B52B27" BorderThickness="1"
                                 Command="{Binding CancelLanguageCommand}"/>
 
                         <Button Style="{StaticResource RoundedButtonStyle}"

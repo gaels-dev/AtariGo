@@ -25,6 +25,7 @@ public sealed class LoginVerificationDialogViewModel : ViewModelBase, IDisposabl
     private bool _isDisposed;
     private bool _isBusy;
     private bool _isFinished;
+    private bool _isStatusError;
 
     public LoginVerificationDialogViewModel(IAuthenticationClient client,
         LoginAttemptResult pending, Action<LoginAttemptResult> complete)
@@ -52,6 +53,12 @@ public sealed class LoginVerificationDialogViewModel : ViewModelBase, IDisposabl
     {
         get => _message;
         private set => SetProperty(ref _message, value);
+    }
+
+    public bool IsStatusError
+    {
+        get => _isStatusError;
+        private set => SetProperty(ref _isStatusError, value);
     }
 
     public string Destination => _destination;
@@ -106,6 +113,7 @@ public sealed class LoginVerificationDialogViewModel : ViewModelBase, IDisposabl
         }
         if (!VerificationCodeRules.IsValid(Code))
         {
+            IsStatusError = true;
             Message = AuthenticationMessages.GetText("LoginVerification_Result_InvalidCode");
             return;
         }
@@ -168,6 +176,8 @@ public sealed class LoginVerificationDialogViewModel : ViewModelBase, IDisposabl
 
     private void ApplyResult(LoginAttemptResult result, bool isConfirmation = false)
     {
+        IsStatusError = result.Status is not (LoginAttemptStatus.Success
+            or LoginAttemptStatus.ChallengeRequired);
         Message = AuthenticationMessages.GetMessage(result);
         _isFinished = result.Status is LoginAttemptStatus.Success
             or LoginAttemptStatus.InvalidChallenge or LoginAttemptStatus.TemporarilyLocked
@@ -197,6 +207,7 @@ public sealed class LoginVerificationDialogViewModel : ViewModelBase, IDisposabl
     {
         if (!_isDisposed)
         {
+            IsStatusError = true;
             _isFinished = true;
             Code = string.Empty;
             Message = GrpcClientFailures.IsServerFailure(exception)

@@ -1,5 +1,7 @@
 using Grpc.Core;
 
+using AtariGo.Contracts;
+
 namespace AtariGo.Server.Infrastructure.Grpc;
 
 internal static class SessionRequestAuthentication
@@ -40,9 +42,17 @@ internal static class SessionRequestAuthentication
             AccessFailureMessage));
     }
 
-    public static RpcException CreateRevokedException()
+    public static RpcException CreateRevokedException(bool passwordChanged = false)
     {
-        return CreateUnauthenticatedException();
+        if (!passwordChanged)
+        {
+            return CreateUnauthenticatedException();
+        }
+        return new RpcException(new Status(StatusCode.Unauthenticated, AccessFailureMessage),
+            new Metadata
+            {
+                { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.CredentialRevoked }
+            });
     }
 
     private static string? ReadCredential(ServerCallContext context, string header, ILogger logger)

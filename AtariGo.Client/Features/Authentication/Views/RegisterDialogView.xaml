@@ -18,7 +18,7 @@
             CornerRadius="12"
             Padding="30">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
-            <StackPanel>
+            <StackPanel Margin="8">
                 <TextBlock FontSize="24"
                            FontWeight="Bold"
                            FontFamily="Georgia"
@@ -80,8 +80,6 @@
                                  MaxLength="{x:Static validation:PasswordPolicy.MaximumPasswordLength}" IsEnabled="{Binding CanEdit}"
                                  Height="38" Padding="10,8" VerticalContentAlignment="Center"
                                  BorderBrush="#2C2A29" BorderThickness="1" Margin="0,0,0,10"/>
-
-                    <TextBlock Text="{Binding PolicyLabel}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                 </StackPanel>
 
                 <StackPanel IsEnabled="{Binding CanVerify}"
@@ -97,16 +95,12 @@
                             <Run Text="{Binding ResendCodeLabel, Mode=OneWay}"/>
                         </Hyperlink>
                     </TextBlock>
-                    <Button Style="{StaticResource RoundedButtonStyle}"
-                            Content="{Binding ConfirmCodeLabel}" Command="{Binding ConfirmCodeCommand}"
-                            Height="42" Background="#4A90E2" Foreground="White"
-                            FontWeight="Bold" Margin="0,0,0,12"/>
                 </StackPanel>
 
                 <TextBlock Text="{Binding ErrorMessage}"
                            FontWeight="SemiBold"
                            TextWrapping="Wrap"
-                           HorizontalAlignment="Center"
+                           TextAlignment="Left"
                            Margin="0,0,0,10">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock">
@@ -120,35 +114,52 @@
                     </TextBlock.Style>
                 </TextBlock>
 
-                <Button
-                        Click="OnRegisterButtonClick"
-                        IsEnabled="{Binding CanEdit}"
-                        Height="42" Background="#4A90E2" Foreground="White"
-                        FontWeight="Bold" FontSize="14"
-                        BorderBrush="#2C2A29" BorderThickness="1" Margin="0,0,0,10">
-                    <Button.Content>
-                        <x:Static Member="properties:Resources.Register_Btn_Register"/>
-                    </Button.Content>
-                    <Button.Style>
-                        <Style TargetType="Button" BasedOn="{StaticResource RoundedButtonStyle}">
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding IsVerificationStage}" Value="True">
-                                    <Setter Property="Visibility" Value="Collapsed"/>
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </Button.Style>
-                </Button>
-
-                <Button Style="{StaticResource RoundedButtonStyle}"
-                        Command="{Binding CancelCommand}"
-                        Height="42" Background="#DCDCDC" Foreground="#2C2A29"
-                        FontWeight="Bold" FontSize="14"
-                        BorderBrush="#2C2A29" BorderThickness="1">
-                    <Button.Content>
-                        <x:Static Member="properties:Resources.Register_Btn_Back"/>
-                    </Button.Content>
-                </Button>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Button Grid.Column="0" Style="{StaticResource RoundedButtonStyle}"
+                            Command="{Binding CancelCommand}"
+                            MinHeight="42" Padding="8,6" Background="#D9534F" Foreground="White"
+                            FontWeight="Bold" FontSize="14"
+                            BorderBrush="#B52B27" BorderThickness="1">
+                        <Button.Content>
+                            <x:Static Member="properties:Resources.Register_Btn_Back"/>
+                        </Button.Content>
+                    </Button>
+                    <Button Grid.Column="2" Click="OnRegisterButtonClick"
+                            IsEnabled="{Binding CanEdit}"
+                            MinHeight="42" Padding="8,6" Background="#4A90E2" Foreground="White"
+                            FontWeight="Bold" FontSize="14"
+                            BorderBrush="#2C2A29" BorderThickness="1">
+                        <Button.Content>
+                            <x:Static Member="properties:Resources.Register_Btn_Register"/>
+                        </Button.Content>
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource RoundedButtonStyle}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsVerificationStage}" Value="True">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+                    <Button Grid.Column="2" Style="{StaticResource RoundedButtonStyle}"
+                            Command="{Binding ConfirmCodeCommand}" IsEnabled="{Binding CanVerify}"
+                            MinHeight="42" Padding="8,6" Background="#4A90E2" Foreground="White"
+                            FontWeight="Bold" FontSize="14"
+                            BorderBrush="#2C2A29" BorderThickness="1">
+                        <Button.Visibility>
+                            <Binding Path="IsVerificationStage"
+                                     Converter="{StaticResource StageVisibility}"/>
+                        </Button.Visibility>
+                        <TextBlock Text="{Binding ConfirmCodeLabel}" TextWrapping="Wrap"
+                                   TextAlignment="Center"/>
+                    </Button>
+                </Grid>
             </StackPanel>
         </ScrollViewer>
     </Border>

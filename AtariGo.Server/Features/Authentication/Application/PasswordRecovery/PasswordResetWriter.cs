@@ -84,7 +84,7 @@ public sealed class PasswordResetWriter
             return RecoveryResult.NotSaved;
         }
         await transaction.CommitAsync(cancellationToken);
-        await _revoker.DisconnectAsync(user.UserId, sessionIds);
+        await _revoker.DisconnectAsync(user.UserId, sessionIds, passwordChanged: true);
         return RecoveryResult.Reset;
     }
 

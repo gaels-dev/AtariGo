@@ -168,7 +168,7 @@ public sealed class SessionConnectionRegistry : ISessionConnectionRegistry, IDis
         return true;
     }
 
-    public void DisconnectSession(long sessionId)
+    public void DisconnectSession(long sessionId, bool passwordChanged = false)
     {
         int userId;
         lock (_registryLock)
@@ -183,7 +183,7 @@ public sealed class SessionConnectionRegistry : ISessionConnectionRegistry, IDis
 
             userId = connection.ConnectionInfo.UserId;
             _connections.TryRemove(userId, out _);
-            connection.Revoke();
+            connection.Revoke(passwordChanged);
             NotifyFriends(connection, isOnline: false);
         }
         PlayerDisconnected?.Invoke(userId);

@@ -39,12 +39,13 @@ public sealed class RecoverySessionRevoker
         return ids;
     }
 
-    public async Task DisconnectAsync(int userId, IReadOnlyList<long> sessionIds)
+    public async Task DisconnectAsync(int userId, IReadOnlyList<long> sessionIds,
+        bool passwordChanged = false)
     {
         ArgumentNullException.ThrowIfNull(sessionIds);
         foreach (long sessionId in sessionIds)
         {
-            _sessions.DisconnectSession(sessionId);
+            _sessions.DisconnectSession(sessionId, passwordChanged);
         }
         await _games.DisconnectUserAsync(userId);
     }

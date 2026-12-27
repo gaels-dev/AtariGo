@@ -71,7 +71,7 @@ public sealed class CredentialsService : ICredentialsService
         List<long> sessionIds = await _revoker.RevokeSessionsAsync(_dbContext, identity.UserId,
             cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        await _revoker.DisconnectAsync(identity.UserId, sessionIds);
+        await _revoker.DisconnectAsync(identity.UserId, sessionIds, passwordChanged: true);
         return result;
     }
 

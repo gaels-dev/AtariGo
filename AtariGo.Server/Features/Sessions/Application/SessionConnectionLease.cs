@@ -36,8 +36,11 @@ public sealed class SessionConnectionLease : IDisposable
 
     public bool IsRevoked { get; private set; }
 
-    internal void Revoke()
+    public bool WasPasswordChanged { get; private set; }
+
+    internal void Revoke(bool passwordChanged = false)
     {
+        WasPasswordChanged = passwordChanged;
         IsRevoked = true;
         Stop();
     }

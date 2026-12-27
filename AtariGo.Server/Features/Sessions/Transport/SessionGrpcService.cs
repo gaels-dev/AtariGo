@@ -264,7 +264,8 @@ public sealed class SessionGrpcService : Session.SessionBase
                     context.CancellationToken);
                 if (connection.IsRevoked)
                 {
-                    throw SessionRequestAuthentication.CreateRevokedException();
+                    throw SessionRequestAuthentication.CreateRevokedException(
+                        connection.WasPasswordChanged);
                 }
                 completed = true;
             }
@@ -273,7 +274,8 @@ public sealed class SessionGrpcService : Session.SessionBase
             {
                 _logger.LogInformation("Real-time access revoked. UserId: {UserId}.",
                     connection.ConnectionInfo.UserId);
-                throw SessionRequestAuthentication.CreateRevokedException();
+                throw SessionRequestAuthentication.CreateRevokedException(
+                    connection.WasPasswordChanged);
             }
             finally
             {
