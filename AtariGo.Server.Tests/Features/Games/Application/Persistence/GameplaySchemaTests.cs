@@ -1,5 +1,6 @@
 using System.Diagnostics;
 
+using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -12,6 +13,10 @@ using AtariGo.Contracts;
 using AtariGo.Contracts.Validation;
 using AtariGo.Server.Infrastructure.Configuration;
 using AtariGo.Server.Data;
+using AtariGo.Server.Infrastructure.Security;
+
+using Credential = AtariGo.Server.Data.Entities.Credential;
+using User = AtariGo.Server.Data.Entities.User;
 
 namespace AtariGo.Server.Tests.Features.Games.Application.Persistence;
 
@@ -24,6 +29,7 @@ public sealed class GameplaySchemaTests
     public async Task Runtime_DatabaseRemoved_ReturnsControlledFailureWithoutStoppingAsync()
     {
         await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
+        string sessionToken = await SeedRuntimeProfileAsync(database);
         (Process server, Uri address, List<string> _) =
             await StartDatabaseServerAsync(database.ConnectionString);
         using (server)
@@ -35,7 +41,7 @@ public sealed class GameplaySchemaTests
                 var ranking = new Leaderboard.LeaderboardClient(channel);
                 await ranking.GetTopPlayersAsync(new GetTopPlayersRequest());
                 await database.DisposeAsync();
-                await AssertRuntimeDatabaseRejectedAsync(channel);
+                await AssertRuntimeDatabaseRejectedAsync(channel, sessionToken);
                 await AssertRuntimeStreamsRejectedAsync(channel);
                 Assert.IsFalse(server.HasExited);
             }
@@ -49,7 +55,7 @@ public sealed class GameplaySchemaTests
             }
             string log = await output;
             Assert.IsTrue(log.Contains("Database operation failed", StringComparison.Ordinal));
-            Assert.IsFalse(log.Contains("DoNotLogPassword9", StringComparison.Ordinal));
+            Assert.IsFalse(log.Contains(sessionToken, StringComparison.Ordinal));
         }
     }
 
@@ -91,6 +97,7 @@ public sealed class GameplaySchemaTests
         string breakSql, string repairSql, int sqlError)
     {
         await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
+        string sessionToken = await SeedRuntimeProfileAsync(database);
         await using AtariGoDbContext context = database.CreateContext();
         (Process server, Uri address, List<string> _) =
             await StartDatabaseServerAsync(database.ConnectionString);
@@ -103,7 +110,7 @@ public sealed class GameplaySchemaTests
                 var ranking = new Leaderboard.LeaderboardClient(channel);
                 await ranking.GetTopPlayersAsync(new GetTopPlayersRequest());
                 await context.Database.ExecuteSqlRawAsync(breakSql);
-                await AssertRuntimeDatabaseRejectedAsync(channel);
+                await AssertRuntimeDatabaseRejectedAsync(channel, sessionToken);
                 foreach (string statement in repairSql.Split(';',
                     StringSplitOptions.RemoveEmptyEntries))
                 {
@@ -111,8 +118,9 @@ public sealed class GameplaySchemaTests
                 }
                 GetTopPlayersResponse recovered = await ranking.GetTopPlayersAsync(
                     new GetTopPlayersRequest());
+                await AssertRuntimeProfileRecoveredAsync(channel, sessionToken);
                 Assert.AreEqual(0, recovered.Entries.Count);
-                Assert.AreEqual(0, await context.Users.CountAsync());
+                Assert.AreEqual(1, await context.Users.CountAsync());
                 Assert.IsFalse(server.HasExited);
             }
             finally
@@ -130,7 +138,7 @@ public sealed class GameplaySchemaTests
             Assert.IsTrue(log.Contains("SQL error: " + sqlError, StringComparison.Ordinal));
             Assert.IsTrue(log.Contains(sqlError == 208 ? "Profiles" : "AvatarId",
                 StringComparison.Ordinal));
-            Assert.IsFalse(log.Contains("DoNotLogPassword9", StringComparison.Ordinal));
+            Assert.IsFalse(log.Contains(sessionToken, StringComparison.Ordinal));
         }
     }
 
@@ -577,6 +585,7 @@ public sealed class GameplaySchemaTests
     private static async Task AssertRuntimePermissionRecoveryAsync(
         SqlServerTestDatabase database, string login)
     {
+        string sessionToken = await SeedRuntimeProfileAsync(database);
         var settings = new SqlConnectionStringBuilder(database.ConnectionString)
         {
             IntegratedSecurity = false,
@@ -594,12 +603,13 @@ public sealed class GameplaySchemaTests
                 using GrpcChannel channel = GrpcChannel.ForAddress(address);
                 await ExecuteLoginSqlAsync(owner,
                     "DENY SELECT, INSERT ON OBJECT::dbo.Profiles TO {login}", login);
-                await AssertRuntimeDatabaseRejectedAsync(channel);
+                await AssertRuntimeDatabaseRejectedAsync(channel, sessionToken);
                 await ExecuteLoginSqlAsync(owner,
                     "REVOKE SELECT, INSERT ON OBJECT::dbo.Profiles FROM {login}", login);
                 var ranking = new Leaderboard.LeaderboardClient(channel);
                 GetTopPlayersResponse recovered = await ranking.GetTopPlayersAsync(
                     new GetTopPlayersRequest());
+                await AssertRuntimeProfileRecoveredAsync(channel, sessionToken);
                 Assert.AreEqual(0, recovered.Entries.Count);
                 Assert.IsFalse(server.HasExited);
             }
@@ -615,24 +625,22 @@ public sealed class GameplaySchemaTests
             Assert.IsTrue(log.Contains("lacks a required database permission",
                 StringComparison.Ordinal));
             Assert.IsFalse(log.Contains("IsolatedTestPassword9!", StringComparison.Ordinal));
+            Assert.IsFalse(log.Contains(sessionToken, StringComparison.Ordinal));
         }
     }
 
-    private static async Task AssertRuntimeDatabaseRejectedAsync(GrpcChannel channel)
+    private static async Task AssertRuntimeDatabaseRejectedAsync(GrpcChannel channel,
+        string sessionToken)
     {
         var ranking = new Leaderboard.LeaderboardClient(channel);
-        var registration = new Registration.RegistrationClient(channel);
+        var profile = new AtariGo.Contracts.Profile.ProfileClient(channel);
         DateTime deadline = DateTime.UtcNow.AddSeconds(15);
         RpcException read = await Assert.ThrowsAsync<RpcException>(() => ranking
             .GetTopPlayersAsync(new GetTopPlayersRequest(), deadline: deadline).ResponseAsync);
-        RpcException write = await Assert.ThrowsAsync<RpcException>(() => registration
-            .RegisterAccountAsync(new RegisterAccountRequest
-            {
-                UserName = "RuntimePlayer",
-                Email = "runtime@example.test",
-                Password = "DoNotLogPassword9",
-                PasswordConfirmation = "DoNotLogPassword9"
-            }, deadline: deadline).ResponseAsync);
+        var update = new UpdateProfileRequest { UserName = "UpdatedPlayer", AvatarId = 1 };
+        var headers = new Metadata { { "authorization", $"Bearer {sessionToken}" } };
+        RpcException write = await Assert.ThrowsAsync<RpcException>(() => profile
+            .UpdateProfileAsync(update, headers: headers, deadline: deadline).ResponseAsync);
         foreach (RpcException failure in new[] { read, write })
         {
             Assert.AreEqual(StatusCode.Unavailable, failure.StatusCode);
@@ -641,6 +649,50 @@ public sealed class GameplaySchemaTests
             Assert.AreEqual(DatabaseConnectionSettings.OperationFailureMessage,
                 failure.Status.Detail);
         }
+    }
+
+    private static async Task<string> SeedRuntimeProfileAsync(SqlServerTestDatabase database)
+    {
+        await using AtariGoDbContext context = database.CreateContext();
+        IssuedSessionToken token = new SessionTokenProvider().Create();
+        DateTime now = DateTime.UtcNow;
+        var user = new User
+        {
+            UserName = "RuntimePlayer",
+            Email = "runtime@example.test",
+            State = DatabaseValues.AccountStates.Active,
+            RegistrationDate = now
+        };
+        user.Credential = new Credential
+        {
+            PasswordHash = new PasswordHasher<User>().HashPassword(user, "RuntimePassword9")
+        };
+        user.Profile = new AtariGo.Server.Data.Entities.Profile
+        {
+            AvatarId = DatabaseValues.AvatarIds.Default
+        };
+        user.Sessions.Add(new AtariGo.Server.Data.Entities.Session
+        {
+            SessionTokenHash = token.Hash,
+            State = DatabaseValues.SessionStates.Active,
+            StartedAt = now,
+            LastActivityAt = now,
+            ExpiresAt = now.AddHours(1)
+        });
+        context.Users.Add(user);
+        await context.SaveChangesAsync();
+        return token.Value;
+    }
+
+    private static async Task AssertRuntimeProfileRecoveredAsync(GrpcChannel channel,
+        string sessionToken)
+    {
+        var profile = new AtariGo.Contracts.Profile.ProfileClient(channel);
+        var update = new UpdateProfileRequest { UserName = "UpdatedPlayer", AvatarId = 1 };
+        var headers = new Metadata { { "authorization", $"Bearer {sessionToken}" } };
+        UpdateProfileResponse response = await profile.UpdateProfileAsync(update, headers: headers,
+            deadline: DateTime.UtcNow.AddSeconds(15));
+        Assert.AreEqual(AtariGo.Contracts.ProfileUpdateStatus.Updated, response.Status);
     }
 
     private static async Task AssertEmptyDatabaseUsableAsync(GrpcChannel channel,

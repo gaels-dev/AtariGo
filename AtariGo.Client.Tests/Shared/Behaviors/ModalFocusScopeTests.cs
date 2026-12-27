@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
 
 using AtariGo.Client.Shared.Behaviors;
 
@@ -10,21 +11,23 @@ namespace AtariGo.Client.Tests.Shared.Behaviors;
 [TestCategory("Integration")]
 public sealed class ModalFocusScopeTests
 {
+    private const int VisibleWindowStyle = 0x10000000;
+
     [STATestMethod]
     public void FindTopScope_NullChildBeforeModal_FindsActiveModal()
     {
         // Arrange
         Border modal = new Border();
-        Window window = new Window
+        Window window = new Window();
+        using var source = new HwndSource(new HwndSourceParameters("Modal scope test")
         {
-            Content = modal,
             Width = 100,
             Height = 100,
-            ShowInTaskbar = false
-        };
+            WindowStyle = VisibleWindowStyle
+        });
+        source.RootVisual = modal;
         try
         {
-            window.Show();
             object state = CreateFocusState(window, modal);
             MethodInfo findScope = state.GetType().GetMethod("FindTopScope",
                 BindingFlags.Instance | BindingFlags.NonPublic)!;
