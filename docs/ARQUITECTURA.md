@@ -663,6 +663,25 @@ del servidor o continuidad tras reinicios.
 
 ## Organización de los adaptadores gRPC del servidor
 
+El registro de cuentas verifica el correo antes de crear filas de usuario, credenciales y
+perfil. `RegistrationGrpcService` inicia, confirma, reenvía o cancela la verificación mediante
+`RegistrationVerificationService`. `PendingRegistrationStore` conserva en RAM los intentos,
+sus límites de envío y resultados recientes; `RegistrationCodeService` prepara el código
+protegido y utiliza el transporte de correo existente. `RegistrationService` valida los datos,
+prepara el hash de contraseña y guarda el grafo completo mediante un único `SaveChangesAsync`.
+`RegistrationPreparation` utiliza `Prepared` cuando los datos están preparados y comienza en
+`Error` por omisión. `Success` se reserva para el guardado confirmado de la cuenta;
+`Prepared` es un estado interno y no se publica como resultado exitoso por gRPC.
+Las restricciones únicas de la BD resuelven los conflictos concurrentes. No hay tablas,
+columnas ni migraciones nuevas. Un reinicio elimina los pendientes; si el guardado ya terminó,
+la cuenta queda completa aunque se pierda la respuesta y deba intentarse el inicio de sesión.
+
+En el cliente, `RegisterDialogViewModel` conserva las etapas de formulario y confirmación,
+limpia contraseñas tras preparar el intento y utiliza `VerificationCodeInput` para el código.
+El éxito confirmado de registro o recuperación sustituye el formulario por
+`AuthenticationResultDialogViewModel`; su botón Aceptar devuelve al inicio de sesión.
+Una respuesta no confirmada no se presenta como éxito ni se repite automáticamente.
+
 `Features/Games/Transport` agrupa los adaptadores de partida, el contexto del stream y su mapeador.
 `Features/Rooms/Transport` agrupa los adaptadores de salas e invitaciones y su mapeador compartido.
 `Features/Matchmaking/Transport` contiene el adaptador de búsqueda pública e identidad invitada.

@@ -185,7 +185,14 @@ public sealed class PasswordRecoveryDialogViewModel : ViewModelBase, IDisposable
             _token.ThrowIfCancellationRequested();
             _isFinished = result is PasswordRecoveryResult.Reset
                 or PasswordRecoveryResult.Unconfirmed;
-            ShowResult(result);
+            if (result == PasswordRecoveryResult.Reset)
+            {
+                _navigation.ShowPasswordRecoverySuccess();
+            }
+            else
+            {
+                ShowResult(result);
+            }
         }
         finally
         {

@@ -8,4 +8,11 @@ public interface IRegistrationClient
     Task<RegisterAccountResponse> RegisterAccountAsync(
         RegistrationDraft registrationDraft,
         CancellationToken cancellationToken = default);
+
+    Task<RegisterAccountResponse> ConfirmAsync(string token, string code,
+        CancellationToken cancellationToken);
+
+    Task<RegisterAccountResponse> ResendAsync(string token, CancellationToken cancellationToken);
+
+    Task CancelAsync(string token, CancellationToken cancellationToken);
 }

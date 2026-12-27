@@ -10,6 +10,7 @@ public sealed class AuthenticationRequestLimiter : IDisposable
 {
     private readonly PartitionedRateLimiter<string> _login;
     private readonly PartitionedRateLimiter<string> _recovery;
+    private readonly PartitionedRateLimiter<string> _registration;
 
     public AuthenticationRequestLimiter(IOptions<LoginVerificationOptions> login,
         IOptions<PasswordRecoveryOptions> recovery)
@@ -18,6 +19,7 @@ public sealed class AuthenticationRequestLimiter : IDisposable
         ArgumentNullException.ThrowIfNull(recovery);
         _login = CreateLimiter(login.Value.IpRequestsPerHour);
         _recovery = CreateLimiter(recovery.Value.IpRequestsPerHour);
+        _registration = CreateLimiter(login.Value.IpRequestsPerHour);
     }
 
     public bool TryAcquireLogin(string address)
@@ -34,6 +36,12 @@ public sealed class AuthenticationRequestLimiter : IDisposable
     {
         _login.Dispose();
         _recovery.Dispose();
+        _registration.Dispose();
+    }
+
+    public bool TryAcquireRegistration(string address)
+    {
+        return TryAcquire(_registration, address);
     }
 
     private static PartitionedRateLimiter<string> CreateLimiter(int limit)

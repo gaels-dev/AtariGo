@@ -7,5 +7,6 @@ public partial class LoginVerificationDialogView : UserControl
     public LoginVerificationDialogView()
     {
         InitializeComponent();
+        VerificationCodeInput.Attach(CodeTextBox);
     }
 }

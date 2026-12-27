@@ -184,9 +184,21 @@ namespace AtariGo.Client.Features.Authentication.ViewModels
             {
                 Identifier = registration.UserName.Trim();
             }
-            CurrentDialogViewModel = new RegistrationResultDialogViewModel(
+            CurrentDialogViewModel = new AuthenticationResultDialogViewModel(
+                AuthenticationMessages.GetText("AuthenticationResult_Title_AccountCreated"),
                 AuthenticationMessages.GetText("RegistrationResult_Msg_Success"),
-                AuthenticationMessages.GetText("RegistrationResult_Btn_Close"), CloseDialog);
+                CloseDialog);
+        }
+
+        public void ShowPasswordRecoverySuccess()
+        {
+            if (CurrentDialogViewModel is PasswordRecoveryDialogViewModel recovery)
+            {
+                Identifier = recovery.Identifier.Trim();
+            }
+            CurrentDialogViewModel = new AuthenticationResultDialogViewModel(
+                AuthenticationMessages.GetText("AuthenticationResult_Title_PasswordReset"),
+                AuthenticationMessages.GetText("Recovery_Result_Reset"), CloseDialog);
         }
 
         public void OpenForgotPasswordDialog()

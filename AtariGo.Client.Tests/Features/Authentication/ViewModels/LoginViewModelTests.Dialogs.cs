@@ -19,7 +19,11 @@ public sealed partial class LoginViewModelTests
         INavigationService navigation = DispatchProxy.Create<INavigationService,
             RecordingNavigationProxy>();
         StubRegistrationClient registration = new StubRegistrationClient(_ => Task.FromResult(
-            new RegisterAccountResponse { Result = RegistrationResult.Success }));
+            new RegisterAccountResponse
+            {
+                Result = RegistrationResult.VerificationRequired,
+                RegistrationToken = "pending"
+            }));
         LoginDialogFactory dialogs = new LoginDialogFactory(registration,
             new StubPasswordRecoveryClient(), new StubGuestIdentityClient());
         using LoginViewModel model = CreateDialogModel(navigation, dialogs);
@@ -32,6 +36,8 @@ public sealed partial class LoginViewModelTests
         dialog.PasswordConfirmation = "Password9";
 
         await CommandExecution.ExecuteAsync(dialog.RegisterCommand, null);
+        dialog.Code = "012345";
+        await CommandExecution.ExecuteAsync(dialog.ConfirmCodeCommand, null);
 
         Assert.AreEqual(1, registration.Calls);
         Assert.AreEqual("Player", registration.LastDraft?.UserName);
@@ -63,7 +69,8 @@ public sealed partial class LoginViewModelTests
         Assert.AreEqual(1, recovery.ResetCalls);
         Assert.IsFalse(dialog.CanReset);
         Assert.IsFalse(dialog.CanEdit);
-        Assert.AreEqual(0, ((RecordingNavigationProxy)navigation).Calls.Count);
+        CollectionAssert.AreEqual(new[] { nameof(INavigationService.ShowPasswordRecoverySuccess) },
+            ((RecordingNavigationProxy)navigation).Calls.ToArray());
     }
 
     [TestMethod]
@@ -107,6 +114,29 @@ public sealed partial class LoginViewModelTests
             (PasswordRecoveryDialogViewModel)model.CurrentDialogViewModel;
         Assert.AreEqual(string.Empty, replacement.Identifier);
         Assert.IsTrue(replacement.CanEdit);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void ShowCompletion_AcceptedResult_ReturnsToLogin(bool passwordRecovery)
+    {
+        INavigationService navigation = DispatchProxy.Create<INavigationService,
+            RecordingNavigationProxy>();
+        using LoginViewModel model = CreateLanguageModel(navigation);
+
+        if (passwordRecovery)
+        {
+            model.ShowPasswordRecoverySuccess();
+        }
+        else
+        {
+            model.ShowRegistrationSuccess();
+        }
+        var result = (AuthenticationResultDialogViewModel)model.CurrentDialogViewModel!;
+        result.CloseCommand.Execute(null);
+
+        Assert.IsNull(model.CurrentDialogViewModel);
     }
 
     private static LoginViewModel CreateDialogModel(INavigationService navigation,

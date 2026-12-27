@@ -40,7 +40,7 @@ public sealed class RegistrationService : IRegistrationService
         _timeProvider = timeProvider;
     }
 
-    public async Task<RegistrationStatus> RegisterAccountAsync(
+    public async Task<RegistrationPreparation> PrepareAsync(
         RegisterAccountCommand command,
         CancellationToken cancellationToken)
     {
@@ -48,11 +48,11 @@ public sealed class RegistrationService : IRegistrationService
         string userName = command.UserName?.Trim() ?? string.Empty;
         if (UserNameRules.IsReserved(userName))
         {
-            return RegistrationStatus.ReservedUserName;
+            return new RegistrationPreparation { Status = RegistrationStatus.ReservedUserName };
         }
         if (!_registrationValidator.IsValid(command))
         {
-            return RegistrationStatus.Error;
+            return new RegistrationPreparation { Status = RegistrationStatus.Error };
         }
 
         string email = command.Email.Trim();
@@ -63,10 +63,35 @@ public sealed class RegistrationService : IRegistrationService
 
         if (existingAccountStatus.HasValue)
         {
-            return existingAccountStatus.Value;
+            return new RegistrationPreparation { Status = existingAccountStatus.Value };
         }
 
-        User user = CreateUser(command);
+        var identity = new User { UserName = userName, Email = email };
+        return new RegistrationPreparation
+        {
+            Status = RegistrationStatus.Prepared,
+            UserName = userName,
+            Email = email,
+            PasswordHash = _passwordHasher.HashPassword(identity, command.Password)
+        };
+    }
+
+    public async Task<RegistrationStatus> RegisterAccountAsync(
+        RegistrationPreparation preparedRegistration, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(preparedRegistration);
+        if (preparedRegistration.Status != RegistrationStatus.Prepared
+            || string.IsNullOrEmpty(preparedRegistration.PasswordHash))
+        {
+            return RegistrationStatus.Error;
+        }
+        RegistrationStatus? conflict = await FindExistingAccountStatusAsync(
+            preparedRegistration.UserName, preparedRegistration.Email, cancellationToken);
+        if (conflict.HasValue)
+        {
+            return conflict.Value;
+        }
+        User user = CreateUser(preparedRegistration);
         return await SaveNewUserAsync(user, cancellationToken);
     }
 
@@ -89,13 +114,13 @@ public sealed class RegistrationService : IRegistrationService
         return emailExists ? RegistrationStatus.EmailTaken : null;
     }
 
-    private User CreateUser(RegisterAccountCommand command)
+    private User CreateUser(RegistrationPreparation preparedRegistration)
     {
         DateTime now = _timeProvider.GetUtcNow().UtcDateTime;
         var user = new User
         {
-            UserName = command.UserName.Trim(),
-            Email = command.Email.Trim(),
+            UserName = preparedRegistration.UserName,
+            Email = preparedRegistration.Email,
             State = DatabaseValues.AccountStates.Active,
             RegistrationDate = now,
             Credential = new Credential { FailedAttempts = 0 },
@@ -104,9 +129,7 @@ public sealed class RegistrationService : IRegistrationService
                 AvatarId = DatabaseValues.AvatarIds.Default
             }
         };
-        user.Credential!.PasswordHash = _passwordHasher.HashPassword(
-            user,
-            command.Password);
+        user.Credential!.PasswordHash = preparedRegistration.PasswordHash;
         return user;
     }
 

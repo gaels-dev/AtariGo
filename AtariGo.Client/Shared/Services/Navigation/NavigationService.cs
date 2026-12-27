@@ -183,6 +183,11 @@ namespace AtariGo.Client.Shared.Services.Navigation
             Dispatch(() => GetLoginViewModel()?.ShowRegistrationSuccess());
         }
 
+        public void ShowPasswordRecoverySuccess()
+        {
+            Dispatch(() => GetLoginViewModel()?.ShowPasswordRecoverySuccess());
+        }
+
         public void OpenForgotPasswordDialog()
         {
             Dispatch(() => GetLoginViewModel()?.OpenForgotPasswordDialog());

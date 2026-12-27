@@ -30,6 +30,9 @@ public sealed class AuthenticationEmailContent
     } =
         new AuthenticationEmailContent("Recovery");
 
+    public static AuthenticationEmailContent Registration { get; } =
+        new AuthenticationEmailContent("Registration");
+
     public EmailMessage CreateMessage(string recipient, string code, string cultureName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(recipient);

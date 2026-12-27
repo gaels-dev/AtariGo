@@ -950,7 +950,7 @@
     <value>Si los datos corresponden a una cuenta, recibirás un código por correo. Revisa también la carpeta de spam.</value>
   </data>
   <data name="Recovery_Result_Reset" xml:space="preserve">
-    <value>Tu contraseña se restableció y las sesiones anteriores se cerraron. Inicia sesión con la nueva contraseña.</value>
+    <value>Ya puedes iniciar sesión con tu nueva contraseña.</value>
   </data>
   <data name="Recovery_Result_MissingFields" xml:space="preserve">
     <value>Introduce el código de recuperación de 6 dígitos, tu nueva contraseña y su confirmación.</value>
@@ -1048,7 +1048,7 @@
     <value>Usa de 1 a {0} caracteres: letras, números o _. No incluyas espacios ni otros símbolos.</value>
   </data>
   <data name="Registration_Msg_Saving" xml:space="preserve">
-    <value>Creando tu cuenta…</value>
+    <value>Preparando la verificación de tu correo…</value>
   </data>
   <data name="GuestRegistration_Err_InvalidName" xml:space="preserve">
     <value>Usa de 1 a {0} caracteres en tu nombre: letras, números o _. No incluyas espacios ni otros símbolos.</value>
@@ -1125,4 +1125,16 @@
   <data name="Connection_Err_GuestIdentityInvalid" xml:space="preserve">
     <value>Tu sesión de invitado terminó. Vuelve a entrar como invitado para seguir jugando.</value>
   </data>
+  <data name="RegistrationVerification_Msg_Instructions" xml:space="preserve"><value>Confirma tu correo {0} con el código de seis dígitos. El código es válido durante {1} minutos.</value></data>
+  <data name="RegistrationVerification_Btn_Confirm" xml:space="preserve"><value>Confirmar y crear cuenta</value></data>
+  <data name="RegistrationVerification_Msg_CodeSent" xml:space="preserve"><value>Enviamos el código. Revisa tu correo.</value></data>
+  <data name="RegistrationVerification_Err_InvalidCode" xml:space="preserve"><value>El código no es correcto. Introduce los seis dígitos de tu correo.</value></data>
+  <data name="RegistrationVerification_Err_CodeExpired" xml:space="preserve"><value>El código caducó. Solicita uno nuevo.</value></data>
+  <data name="RegistrationVerification_Err_Expired" xml:space="preserve"><value>Este registro ya no está disponible. Cierra esta ventana e inicia el registro de nuevo.</value></data>
+  <data name="RegistrationVerification_Err_RateLimited" xml:space="preserve"><value>Espera antes de solicitar otro código.</value></data>
+  <data name="RegistrationVerification_Err_DeliveryFailed" xml:space="preserve"><value>No se pudo enviar el código. Comprueba tu conexión e intenta reenviarlo.</value></data>
+  <data name="RegistrationVerification_Err_Unavailable" xml:space="preserve"><value>No se pudo iniciar la verificación del correo. Inténtalo más tarde.</value></data>
+  <data name="AuthenticationResult_Btn_Accept" xml:space="preserve"><value>Aceptar</value></data>
+  <data name="AuthenticationResult_Title_AccountCreated" xml:space="preserve"><value>Cuenta creada correctamente</value></data>
+  <data name="AuthenticationResult_Title_PasswordReset" xml:space="preserve"><value>Contraseña actualizada correctamente</value></data>
 </root>

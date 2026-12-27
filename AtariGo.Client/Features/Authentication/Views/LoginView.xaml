@@ -21,8 +21,8 @@
         <DataTemplate DataType="{x:Type dialogsVM:RegisterDialogViewModel}">
             <dialogsView:RegisterDialogView/>
         </DataTemplate>
-        <DataTemplate DataType="{x:Type dialogsVM:RegistrationResultDialogViewModel}">
-            <dialogsView:RegistrationResultDialogView/>
+        <DataTemplate DataType="{x:Type dialogsVM:AuthenticationResultDialogViewModel}">
+            <dialogsView:AuthenticationResultDialogView/>
         </DataTemplate>
 
         <DataTemplate DataType="{x:Type dialogsVM:PasswordRecoveryDialogViewModel}">

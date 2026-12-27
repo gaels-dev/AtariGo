@@ -13,8 +13,22 @@ using AtariGo.Contracts.Validation;
 
 namespace AtariGo.Client.Features.Authentication.ViewModels;
 
-public sealed class RegisterDialogViewModel : ViewModelBase, IDisposable
+public sealed partial class RegisterDialogViewModel : ViewModelBase, IDisposable
 {
+    private static readonly IReadOnlyDictionary<RegistrationResult, string> resultKeys =
+        new Dictionary<RegistrationResult, string>
+        {
+            [RegistrationResult.UsernameTaken] = "RegistrationResult_Msg_UsernameTaken",
+            [RegistrationResult.EmailTaken] = "RegistrationResult_Msg_EmailTaken",
+            [RegistrationResult.ReservedUserName] = "Register_Err_ReservedUsername",
+            [RegistrationResult.VerificationRequired] = "RegistrationVerification_Msg_CodeSent",
+            [RegistrationResult.InvalidCode] = "RegistrationVerification_Err_InvalidCode",
+            [RegistrationResult.CodeExpired] = "RegistrationVerification_Err_CodeExpired",
+            [RegistrationResult.InvalidChallenge] = "RegistrationVerification_Err_Expired",
+            [RegistrationResult.RateLimited] = "RegistrationVerification_Err_RateLimited",
+            [RegistrationResult.DeliveryFailed] = "RegistrationVerification_Err_DeliveryFailed",
+            [RegistrationResult.Unavailable] = "RegistrationVerification_Err_Unavailable"
+        };
     private readonly INavigationService _navigationService;
     private readonly IRegistrationClient _registrationClient;
     private readonly CancellationTokenSource _lifetimeCancellation = new();
@@ -27,6 +41,11 @@ public sealed class RegisterDialogViewModel : ViewModelBase, IDisposable
     private RegistrationDraft? _activeDraft;
     private bool _isDisposed;
     private bool _isBusy;
+    private string _registrationToken = string.Empty;
+    private string _code = string.Empty;
+    private bool _isVerificationStage;
+    private bool _isFinished;
+    private bool _isStatusError;
 
     public RegisterDialogViewModel(INavigationService navigationService,
         IRegistrationClient registrationClient)
@@ -37,7 +56,10 @@ public sealed class RegisterDialogViewModel : ViewModelBase, IDisposable
         _registrationClient = registrationClient;
         _lifetimeToken = _lifetimeCancellation.Token;
         RegisterCommand = new AsyncRelayCommand(RegisterAsync, HandleFailure, _lifetimeToken);
-        CancelCommand = new RelayCommand(Cancel);
+        ConfirmCodeCommand = new AsyncRelayCommand(ConfirmCodeAsync, HandleConfirmationFailure,
+            _lifetimeToken);
+        ResendCodeCommand = new AsyncRelayCommand(ResendCodeAsync, HandleFailure, _lifetimeToken);
+        CancelCommand = new AsyncRelayCommand(CancelAsync, HandleFailure);
     }
 
     public event Action? SecretsCleared;
@@ -72,12 +94,42 @@ public sealed class RegisterDialogViewModel : ViewModelBase, IDisposable
         private set => SetProperty(ref _errorMessage, value);
     }
 
-    public bool CanEdit => !_isDisposed && !_isBusy;
+    public bool CanEdit => !_isDisposed && !_isBusy && !_isVerificationStage && !_isFinished;
+
+    public bool IsVerificationStage => _isVerificationStage;
+
+    public bool IsStatusError
+    {
+        get => _isStatusError;
+        private set => SetProperty(ref _isStatusError, value);
+    }
+
+    public bool CanVerify => !_isDisposed && !_isBusy && _isVerificationStage && !_isFinished;
+
+    public string Code
+    {
+        get => _code;
+        set => SetProperty(ref _code, value);
+    }
+
+    public string VerificationMessage => string.Format(
+        System.Globalization.CultureInfo.CurrentUICulture,
+        AuthenticationMessages.GetText("RegistrationVerification_Msg_Instructions"),
+        Email.Trim(), VerificationCodeRules.LifetimeMinutes);
+
+    public string CodeLabel => AuthenticationMessages.GetText("LoginVerification_Lbl_Code");
+
+    public string ConfirmCodeLabel => AuthenticationMessages.GetText(
+        "RegistrationVerification_Btn_Confirm");
+
+    public string ResendCodeLabel => AuthenticationMessages.GetText("LoginVerification_Btn_Resend");
     public string ConfirmPasswordLabel => AuthenticationMessages.GetText(
         "Register_Lbl_ConfirmPassword");
     public string PolicyLabel => AuthenticationMessages.GetPasswordPolicy();
     public ICommand RegisterCommand { get; }
     public ICommand CancelCommand { get; }
+    public ICommand ConfirmCodeCommand { get; }
+    public ICommand ResendCodeCommand { get; }
 
     public void ClearSensitiveData()
     {
@@ -96,6 +148,8 @@ public sealed class RegisterDialogViewModel : ViewModelBase, IDisposable
         }
         _isDisposed = true;
         _lifetimeCancellation.Cancel();
+        _registrationToken = string.Empty;
+        Code = string.Empty;
         ClearSensitiveData();
         _lifetimeCancellation.Dispose();
     }
@@ -109,6 +163,7 @@ public sealed class RegisterDialogViewModel : ViewModelBase, IDisposable
         string? error = GetIdentityError() ?? GetPasswordError();
         if (error is not null)
         {
+            IsStatusError = true;
             ErrorMessage = error == "Register_Err_PasswordPolicy"
                 ? PolicyLabel : AuthenticationMessages.GetText(error);
             return;
@@ -121,16 +176,16 @@ public sealed class RegisterDialogViewModel : ViewModelBase, IDisposable
             PasswordConfirmation = PasswordConfirmation
         };
         SetBusy(true);
+        IsStatusError = false;
         ErrorMessage = AuthenticationMessages.GetText("Registration_Msg_Saving");
         try
         {
             RegisterAccountResponse response = await _registrationClient.RegisterAccountAsync(
                 _activeDraft, _lifetimeToken);
             _lifetimeToken.ThrowIfCancellationRequested();
-            ApplyResult(response.Result);
+            ApplyRegistrationResponse(response);
         }
-        catch (Exception exception)
-            when (GrpcCallPolicy.IsRequestedCancellation(exception, _lifetimeToken))
+        catch (OperationCanceledException) when (_lifetimeToken.IsCancellationRequested)
         {
             Trace.TraceInformation("Registration wait cancelled because its dialog was closed.");
         }
@@ -174,18 +229,20 @@ public sealed class RegisterDialogViewModel : ViewModelBase, IDisposable
 
     private void ApplyResult(RegistrationResult result)
     {
+        IsStatusError = result is not (RegistrationResult.Success
+            or RegistrationResult.VerificationRequired);
         if (result == RegistrationResult.Success)
         {
+            _isFinished = true;
+            _registrationToken = string.Empty;
             _navigationService.ShowRegistrationSuccess();
             return;
         }
-        string key = result switch
+        string key = "RegistrationResult_Msg_Error";
+        if (resultKeys.TryGetValue(result, out string? resultKey))
         {
-            RegistrationResult.UsernameTaken => "RegistrationResult_Msg_UsernameTaken",
-            RegistrationResult.EmailTaken => "RegistrationResult_Msg_EmailTaken",
-            RegistrationResult.ReservedUserName => "Register_Err_ReservedUsername",
-            _ => "RegistrationResult_Msg_Error"
-        };
+            key = resultKey;
+        }
         ErrorMessage = AuthenticationMessages.GetText(key);
     }
 
@@ -193,19 +250,25 @@ public sealed class RegisterDialogViewModel : ViewModelBase, IDisposable
     {
         if (!_isDisposed)
         {
-            ErrorMessage = ClientFailureMessages.GetRegistrationMessage(exception);
+            IsStatusError = true;
+            if (GrpcClientFailures.IsServerFailure(exception))
+            {
+                ErrorMessage = ClientFailureMessages.GetMessage(exception);
+            }
+            else
+            {
+                ErrorMessage = AuthenticationMessages.GetText(
+                    "RegistrationVerification_Err_Unavailable");
+            }
         }
-    }
-
-    private void Cancel()
-    {
-        Dispose();
-        _navigationService.CloseLoginDialog();
     }
 
     private void SetBusy(bool isBusy)
     {
         _isBusy = isBusy;
         OnPropertyChanged(nameof(CanEdit));
+        OnPropertyChanged(nameof(CanVerify));
+        OnPropertyChanged(nameof(IsVerificationStage));
+        OnPropertyChanged(nameof(VerificationMessage));
     }
 }

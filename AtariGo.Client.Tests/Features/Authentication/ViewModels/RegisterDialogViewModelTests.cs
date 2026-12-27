@@ -45,7 +45,7 @@ public sealed class RegisterDialogViewModelTests
     }
 
     [TestMethod]
-    public async Task RegisterCommand_ValidFields_CreatesAccountDirectlyAndClearsSecretsAsync()
+    public async Task RegisterCommand_ValidFields_RequestsVerificationAndClearsSecretsAsync()
     {
         INavigationService navigation = CreateNavigation();
         StubRegistrationClient client = CreateClient();
@@ -61,8 +61,8 @@ public sealed class RegisterDialogViewModelTests
         Assert.AreEqual(string.Empty, client.LastDraft?.Password);
         Assert.AreEqual(string.Empty, model.Password);
         Assert.AreEqual(string.Empty, model.PasswordConfirmation);
-        CollectionAssert.AreEqual(new[] { nameof(INavigationService.ShowRegistrationSuccess) },
-            ((RecordingNavigationProxy)navigation).Calls.ToArray());
+        Assert.IsTrue(model.IsVerificationStage);
+        Assert.AreEqual(0, ((RecordingNavigationProxy)navigation).Calls.Count);
     }
 
     [TestMethod]
@@ -99,7 +99,7 @@ public sealed class RegisterDialogViewModelTests
         await CommandExecution.ExecuteAsync(model.RegisterCommand, null);
 
         Assert.AreEqual(1, client.Calls);
-        Assert.AreEqual(AuthenticationMessages.GetText("Registration_Err_Unconfirmed"),
+        Assert.AreEqual(AuthenticationMessages.GetText("RegistrationVerification_Err_Unavailable"),
             model.ErrorMessage);
         Assert.AreEqual(0, ((RecordingNavigationProxy)navigation).Calls.Count);
         Assert.AreEqual(string.Empty, model.Password);
@@ -156,6 +156,51 @@ public sealed class RegisterDialogViewModelTests
         Assert.AreEqual(0, client.Calls);
     }
 
+    [TestMethod]
+    public async Task ConfirmCodeCommand_ValidCode_ShowsSuccessOnceAsync()
+    {
+        INavigationService navigation = CreateNavigation();
+        StubRegistrationClient client = CreateClient();
+        using RegisterDialogViewModel model = CreateValidModel(navigation, client);
+        await CommandExecution.ExecuteAsync(model.RegisterCommand, null);
+        model.Code = "012345";
+
+        await CommandExecution.ExecuteAsync(model.ConfirmCodeCommand, null);
+        await CommandExecution.ExecuteAsync(model.ConfirmCodeCommand, null);
+
+        CollectionAssert.AreEqual(new[] { nameof(INavigationService.ShowRegistrationSuccess) },
+            ((RecordingNavigationProxy)navigation).Calls.ToArray());
+    }
+
+    [TestMethod]
+    public async Task CancelCommand_VerificationPending_CancelsServerAttemptAsync()
+    {
+        INavigationService navigation = CreateNavigation();
+        StubRegistrationClient client = CreateClient();
+        using RegisterDialogViewModel model = CreateValidModel(navigation, client);
+        await CommandExecution.ExecuteAsync(model.RegisterCommand, null);
+
+        await CommandExecution.ExecuteAsync(model.CancelCommand, null);
+
+        Assert.AreEqual("pending", client.CancelledToken);
+    }
+
+    [TestMethod]
+    public async Task ConfirmCodeCommand_ResponseLost_DoesNotReportSuccessAsync()
+    {
+        INavigationService navigation = CreateNavigation();
+        StubRegistrationClient client = CreateClient();
+        client.Confirm = _ => Task.FromException<RegisterAccountResponse>(new RpcException(
+            new Status(StatusCode.Unavailable, "Lost confirmation.")));
+        using RegisterDialogViewModel model = CreateValidModel(navigation, client);
+        await CommandExecution.ExecuteAsync(model.RegisterCommand, null);
+        model.Code = "012345";
+
+        await CommandExecution.ExecuteAsync(model.ConfirmCodeCommand, null);
+
+        Assert.AreEqual(0, ((RecordingNavigationProxy)navigation).Calls.Count);
+    }
+
     private static INavigationService CreateNavigation()
     {
         return DispatchProxy.Create<INavigationService, RecordingNavigationProxy>();
@@ -164,7 +209,11 @@ public sealed class RegisterDialogViewModelTests
     private static StubRegistrationClient CreateClient()
     {
         return new StubRegistrationClient(_ => Task.FromResult(
-            new RegisterAccountResponse { Result = RegistrationResult.Success }));
+            new RegisterAccountResponse
+            {
+                Result = RegistrationResult.VerificationRequired,
+                RegistrationToken = "pending"
+            }));
     }
 
     private static RegisterDialogViewModel CreateValidModel(INavigationService navigation,

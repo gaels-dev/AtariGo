@@ -10,4 +10,6 @@ public sealed record RegisterAccountCommand
 
     public string PasswordConfirmation { get; set; } = string.Empty;
 
+    public string CultureName { get; init; } = string.Empty;
+
 }

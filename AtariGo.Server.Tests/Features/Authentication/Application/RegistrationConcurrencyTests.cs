@@ -42,14 +42,13 @@ public sealed class RegistrationConcurrencyTests
             duplicateName ? competingValue : "Other",
             duplicateName ? "other@example.test" : competingValue);
 
-        Task<RegistrationStatus> delayed = delayedService.RegisterAccountAsync(
-            requested, timeout.Token);
+        Task<RegistrationStatus> delayed = SaveAccountAsync(delayedService, requested,
+            timeout.Token);
         RegistrationStatus competing;
         try
         {
             await interceptor.Ready.WaitAsync(timeout.Token);
-            competing = await competingService.RegisterAccountAsync(
-                competitor, timeout.Token);
+            competing = await SaveAccountAsync(competingService, competitor, timeout.Token);
         }
         finally
         {
@@ -67,7 +66,7 @@ public sealed class RegistrationConcurrencyTests
         Assert.AreEqual(1, await verifyContext.Credentials.CountAsync());
         Assert.AreEqual(1, await verifyContext.Profiles.CountAsync());
 
-        RegistrationStatus retry = await delayedService.RegisterAccountAsync(
+        RegistrationStatus retry = await SaveAccountAsync(delayedService,
             CreateCommand("Corrected", "corrected@example.test"), timeout.Token);
 
         Assert.AreEqual(RegistrationStatus.Success, retry);
@@ -81,6 +80,14 @@ public sealed class RegistrationConcurrencyTests
         return new RegistrationService(context, new PasswordHasher<User>(),
             new RegistrationValidator(), NullLogger<RegistrationService>.Instance,
             TimeProvider.System);
+    }
+
+    private static async Task<RegistrationStatus> SaveAccountAsync(RegistrationService service,
+        RegisterAccountCommand command, CancellationToken cancellationToken)
+    {
+        RegistrationPreparation preparation = await service.PrepareAsync(command,
+            cancellationToken);
+        return await service.RegisterAccountAsync(preparation, cancellationToken);
     }
 
     private static RegisterAccountCommand CreateCommand(string name, string email)

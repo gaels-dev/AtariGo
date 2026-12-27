@@ -2,9 +2,9 @@ using System.Windows.Controls;
 
 namespace AtariGo.Client.Features.Authentication.Views;
 
-public partial class RegistrationResultDialogView : UserControl
+public partial class AuthenticationResultDialogView : UserControl
 {
-    public RegistrationResultDialogView()
+    public AuthenticationResultDialogView()
     {
         InitializeComponent();
     }

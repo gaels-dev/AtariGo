@@ -6,6 +6,9 @@ package atarigo.registration.v1;
 
 service Registration {
   rpc RegisterAccount (RegisterAccountRequest) returns (RegisterAccountResponse);
+  rpc ConfirmRegistration (ConfirmRegistrationRequest) returns (RegisterAccountResponse);
+  rpc ResendRegistrationCode (RegistrationChallengeRequest) returns (RegisterAccountResponse);
+  rpc CancelRegistration (RegistrationChallengeRequest) returns (RegisterAccountResponse);
 }
 
 message RegisterAccountRequest {
@@ -15,10 +18,23 @@ message RegisterAccountRequest {
   string password_confirmation = 4;
   reserved 5;
   reserved "confirmation_text";
+  string culture_name = 6;
+}
+
+message ConfirmRegistrationRequest {
+  string registration_token = 1;
+  string code = 2;
+}
+
+message RegistrationChallengeRequest {
+  string registration_token = 1;
+  string culture_name = 2;
 }
 
 message RegisterAccountResponse {
   RegistrationResult result = 1;
+  string registration_token = 2;
+  int64 code_expires_at_unix_seconds = 3;
 }
 
 enum RegistrationResult {
@@ -28,4 +44,11 @@ enum RegistrationResult {
   REGISTRATION_RESULT_EMAIL_TAKEN = 3;
   REGISTRATION_RESULT_ERROR = 4;
   REGISTRATION_RESULT_RESERVED_USER_NAME = 5;
+  REGISTRATION_RESULT_VERIFICATION_REQUIRED = 6;
+  REGISTRATION_RESULT_INVALID_CODE = 7;
+  REGISTRATION_RESULT_CODE_EXPIRED = 8;
+  REGISTRATION_RESULT_INVALID_CHALLENGE = 9;
+  REGISTRATION_RESULT_RATE_LIMITED = 10;
+  REGISTRATION_RESULT_DELIVERY_FAILED = 11;
+  REGISTRATION_RESULT_UNAVAILABLE = 12;
 }

@@ -6,5 +6,13 @@ public enum RegistrationStatus
     UsernameTaken,
     EmailTaken,
     Error,
-    ReservedUserName
+    ReservedUserName,
+    VerificationRequired,
+    InvalidCode,
+    CodeExpired,
+    InvalidChallenge,
+    RateLimited,
+    DeliveryFailed,
+    Unavailable,
+    Prepared
 }

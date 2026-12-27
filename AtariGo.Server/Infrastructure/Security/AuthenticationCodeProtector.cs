@@ -63,6 +63,11 @@ public sealed class AuthenticationCodeProtector
 
     private static string CreatePayload(AuthenticationCodeScope scope, string code)
     {
+        if (scope.UserId is null)
+        {
+            return FormattableString.Invariant(
+                $"preaccount:{scope.Purpose}:{scope.Binding.Length}:{scope.Binding}:{code}");
+        }
         if (scope.Binding.Length == 0)
         {
             return FormattableString.Invariant($"{scope.UserId}:{scope.Purpose}:{code}");

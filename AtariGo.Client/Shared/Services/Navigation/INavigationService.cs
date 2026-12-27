@@ -58,6 +58,8 @@ namespace AtariGo.Client.Shared.Services.Navigation
 
         void ShowRegistrationSuccess();
 
+        void ShowPasswordRecoverySuccess();
+
         void OpenForgotPasswordDialog();
 
         void OpenChangePasswordDialog();

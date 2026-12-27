@@ -12,6 +12,7 @@ namespace AtariGo.Client.Features.Authentication.Views
         public RegisterDialogView()
         {
             InitializeComponent();
+            VerificationCodeInput.Attach(CodeTextBox);
             DataContextChanged += OnDataContextChanged;
             Loaded += OnLoaded;
             Unloaded += OnUnloaded;

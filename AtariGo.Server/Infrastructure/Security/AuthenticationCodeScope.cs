@@ -12,7 +12,15 @@ public sealed class AuthenticationCodeScope
         Binding = binding;
     }
 
-    public int UserId
+    public AuthenticationCodeScope(string purpose, string binding)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(purpose);
+        ArgumentException.ThrowIfNullOrWhiteSpace(binding);
+        Purpose = purpose;
+        Binding = binding;
+    }
+
+    public int? UserId
     {
         get;
     }

@@ -13,6 +13,7 @@ public partial class PasswordRecoveryDialogView : UserControl
     public PasswordRecoveryDialogView()
     {
         InitializeComponent();
+        VerificationCodeInput.Attach(CodeTextBox);
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
         DataContextChanged += OnDataContextChanged;

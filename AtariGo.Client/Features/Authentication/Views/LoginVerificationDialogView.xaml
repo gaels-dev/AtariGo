@@ -13,8 +13,11 @@
                 <TextBlock Text="{Binding Destination}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                 <TextBlock Text="{Binding ExpiresAt}" TextWrapping="Wrap" Margin="0,0,0,12"/>
                 <TextBlock Text="{Binding CodeLabel}" FontWeight="SemiBold" Margin="0,0,0,6"/>
-                <TextBox Text="{Binding Code, UpdateSourceTrigger=PropertyChanged}"
-                         IsEnabled="{Binding CanEdit}" MaxLength="{x:Static validation:VerificationCodeRules.Length}" Height="36" Padding="8"
+                <TextBox x:Name="CodeTextBox"
+                         Text="{Binding Code, UpdateSourceTrigger=PropertyChanged}"
+                         IsEnabled="{Binding CanEdit}"
+                         MaxLength="{x:Static validation:VerificationCodeRules.Length}"
+                         InputScope="Digits" Height="36" Padding="8"
                          Margin="0,0,0,12"/>
                 <TextBlock FontSize="12" Margin="0,0,0,14"
                            HorizontalAlignment="Left" TextWrapping="Wrap">

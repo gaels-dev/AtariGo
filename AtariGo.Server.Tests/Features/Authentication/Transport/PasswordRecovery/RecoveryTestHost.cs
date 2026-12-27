@@ -154,6 +154,9 @@ internal sealed class RecoveryTestHost : IAsyncDisposable
         services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
         services.AddScoped<RegistrationValidator>();
         services.AddScoped<IRegistrationService, RegistrationService>();
+        services.AddSingleton<PendingRegistrationStore>();
+        services.AddScoped<RegistrationCodeService>();
+        services.AddScoped<RegistrationVerificationService>();
         services.AddSingleton<RecoveryCodeProtector>();
         services.AddSingleton<RecoverySessionRevoker>();
         services.AddScoped<RecoveryCodeDelivery>();

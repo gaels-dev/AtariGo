@@ -8,6 +8,10 @@
              mc:Ignorable="d"
              Width="440" MaxHeight="610">
 
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="StageVisibility"/>
+    </UserControl.Resources>
+
     <Border Background="White"
             BorderBrush="#2C2A29"
             BorderThickness="1.5"
@@ -26,57 +30,97 @@
                     </TextBlock.Text>
                 </TextBlock>
 
-                <TextBlock FontWeight="SemiBold" Foreground="#2C2A29" Margin="0,0,0,6">
-                    <TextBlock.Text>
-                        <x:Static Member="properties:Resources.Register_Lbl_Username"/>
-                    </TextBlock.Text>
-                </TextBlock>
-                <TextBox Text="{Binding UserName, UpdateSourceTrigger=PropertyChanged}"
-                         IsEnabled="{Binding CanEdit}"
-                         MaxLength="{x:Static validation:UserNameRules.MaximumLength}"
-                         Height="38" Padding="10,8" VerticalContentAlignment="Center"
-                         BorderBrush="#2C2A29" BorderThickness="1" Margin="0,0,0,14"/>
-
-                <TextBlock FontWeight="SemiBold" Foreground="#2C2A29" Margin="0,0,0,6">
-                    <TextBlock.Text>
-                        <x:Static Member="properties:Resources.Register_Lbl_Email"/>
-                    </TextBlock.Text>
-                </TextBlock>
-                <TextBox Text="{Binding Email, UpdateSourceTrigger=PropertyChanged}"
-                         MaxLength="{x:Static validation:EmailAddressRules.MaximumLength}" IsEnabled="{Binding CanEdit}"
-                         Height="38" Padding="10,8" VerticalContentAlignment="Center"
-                         BorderBrush="#2C2A29" BorderThickness="1" Margin="0,0,0,14"/>
-
-                <TextBlock FontWeight="SemiBold" Foreground="#2C2A29" Margin="0,0,0,6">
-                    <TextBlock.Text>
-                        <x:Static Member="properties:Resources.Register_Lbl_Password"/>
-                    </TextBlock.Text>
-                </TextBlock>
-                <PasswordBox x:Name="PasswordBox"
-                             MaxLength="{x:Static validation:PasswordPolicy.MaximumPasswordLength}" IsEnabled="{Binding CanEdit}"
+                <StackPanel IsEnabled="{Binding CanEdit}">
+                    <StackPanel.Style>
+                        <Style TargetType="StackPanel">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsVerificationStage}" Value="True">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </StackPanel.Style>
+                    <TextBlock FontWeight="SemiBold" Foreground="#2C2A29" Margin="0,0,0,6">
+                        <TextBlock.Text>
+                            <x:Static Member="properties:Resources.Register_Lbl_Username"/>
+                        </TextBlock.Text>
+                    </TextBlock>
+                    <TextBox Text="{Binding UserName, UpdateSourceTrigger=PropertyChanged}"
+                             IsEnabled="{Binding CanEdit}"
+                             MaxLength="{x:Static validation:UserNameRules.MaximumLength}"
                              Height="38" Padding="10,8" VerticalContentAlignment="Center"
-                             BorderBrush="#2C2A29" BorderThickness="1" Margin="0,0,0,10"/>
+                             BorderBrush="#2C2A29" BorderThickness="1" Margin="0,0,0,14"/>
 
-                <TextBlock FontWeight="SemiBold" Foreground="#2C2A29" Margin="0,0,0,6">
-                    <TextBlock.Text>
-                        <Binding Path="ConfirmPasswordLabel"/>
-                    </TextBlock.Text>
-                </TextBlock>
-                <PasswordBox x:Name="ConfirmPasswordBox"
-                             MaxLength="{x:Static validation:PasswordPolicy.MaximumPasswordLength}" IsEnabled="{Binding CanEdit}"
+                    <TextBlock FontWeight="SemiBold" Foreground="#2C2A29" Margin="0,0,0,6">
+                        <TextBlock.Text>
+                            <x:Static Member="properties:Resources.Register_Lbl_Email"/>
+                        </TextBlock.Text>
+                    </TextBlock>
+                    <TextBox Text="{Binding Email, UpdateSourceTrigger=PropertyChanged}"
+                             MaxLength="{x:Static validation:EmailAddressRules.MaximumLength}" IsEnabled="{Binding CanEdit}"
                              Height="38" Padding="10,8" VerticalContentAlignment="Center"
-                             BorderBrush="#2C2A29" BorderThickness="1" Margin="0,0,0,10"/>
+                             BorderBrush="#2C2A29" BorderThickness="1" Margin="0,0,0,14"/>
 
-                <TextBlock Text="{Binding PolicyLabel}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                    <TextBlock FontWeight="SemiBold" Foreground="#2C2A29" Margin="0,0,0,6">
+                        <TextBlock.Text>
+                            <x:Static Member="properties:Resources.Register_Lbl_Password"/>
+                        </TextBlock.Text>
+                    </TextBlock>
+                    <PasswordBox x:Name="PasswordBox"
+                                 MaxLength="{x:Static validation:PasswordPolicy.MaximumPasswordLength}" IsEnabled="{Binding CanEdit}"
+                                 Height="38" Padding="10,8" VerticalContentAlignment="Center"
+                                 BorderBrush="#2C2A29" BorderThickness="1" Margin="0,0,0,10"/>
+
+                    <TextBlock FontWeight="SemiBold" Foreground="#2C2A29" Margin="0,0,0,6">
+                        <TextBlock.Text>
+                            <Binding Path="ConfirmPasswordLabel"/>
+                        </TextBlock.Text>
+                    </TextBlock>
+                    <PasswordBox x:Name="ConfirmPasswordBox"
+                                 MaxLength="{x:Static validation:PasswordPolicy.MaximumPasswordLength}" IsEnabled="{Binding CanEdit}"
+                                 Height="38" Padding="10,8" VerticalContentAlignment="Center"
+                                 BorderBrush="#2C2A29" BorderThickness="1" Margin="0,0,0,10"/>
+
+                    <TextBlock Text="{Binding PolicyLabel}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                </StackPanel>
+
+                <StackPanel IsEnabled="{Binding CanVerify}"
+                            Visibility="{Binding IsVerificationStage, Converter={StaticResource StageVisibility}}">
+                    <TextBlock Text="{Binding VerificationMessage}" TextWrapping="Wrap"
+                               Margin="0,0,0,14"/>
+                    <TextBlock Text="{Binding CodeLabel}" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                    <TextBox x:Name="CodeTextBox" Text="{Binding Code, UpdateSourceTrigger=PropertyChanged}"
+                             MaxLength="{x:Static validation:VerificationCodeRules.Length}"
+                             InputScope="Digits" Height="38" Padding="8" Margin="0,0,0,12"/>
+                    <TextBlock Margin="0,0,0,16">
+                        <Hyperlink Command="{Binding ResendCodeCommand}">
+                            <Run Text="{Binding ResendCodeLabel, Mode=OneWay}"/>
+                        </Hyperlink>
+                    </TextBlock>
+                    <Button Style="{StaticResource RoundedButtonStyle}"
+                            Content="{Binding ConfirmCodeLabel}" Command="{Binding ConfirmCodeCommand}"
+                            Height="42" Background="#4A90E2" Foreground="White"
+                            FontWeight="Bold" Margin="0,0,0,12"/>
+                </StackPanel>
 
                 <TextBlock Text="{Binding ErrorMessage}"
-                           Foreground="#E74C3C"
                            FontWeight="SemiBold"
                            TextWrapping="Wrap"
                            HorizontalAlignment="Center"
-                           Margin="0,0,0,10"/>
+                           Margin="0,0,0,10">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Foreground" Value="#2C2A29"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsStatusError}" Value="True">
+                                    <Setter Property="Foreground" Value="#E74C3C"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
 
-                <Button Style="{StaticResource RoundedButtonStyle}"
+                <Button
                         Click="OnRegisterButtonClick"
                         IsEnabled="{Binding CanEdit}"
                         Height="42" Background="#4A90E2" Foreground="White"
@@ -85,6 +129,15 @@
                     <Button.Content>
                         <x:Static Member="properties:Resources.Register_Btn_Register"/>
                     </Button.Content>
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource RoundedButtonStyle}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsVerificationStage}" Value="True">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
                 </Button>
 
                 <Button Style="{StaticResource RoundedButtonStyle}"

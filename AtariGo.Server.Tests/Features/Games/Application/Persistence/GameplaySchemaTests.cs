@@ -663,11 +663,11 @@ public sealed class GameplaySchemaTests
         // Assert
         Assert.AreEqual(0, empty.Entries.Count);
         Assert.AreEqual(LoginResult.InvalidCredentials, unknown.Result);
-        Assert.AreEqual(RegistrationResult.Success, created.Result);
+        Assert.AreEqual(RegistrationResult.Unavailable, created.Result);
         await using AtariGoDbContext context = database.CreateContext();
-        Assert.AreEqual(1, await context.Users.CountAsync());
-        Assert.AreEqual(1, await context.Credentials.CountAsync());
-        Assert.AreEqual(1, await context.Profiles.CountAsync());
+        Assert.AreEqual(0, await context.Users.CountAsync());
+        Assert.AreEqual(0, await context.Credentials.CountAsync());
+        Assert.AreEqual(0, await context.Profiles.CountAsync());
     }
 
     private static async Task AssertDatabaseCallsRejectedAsync(GrpcChannel channel,
