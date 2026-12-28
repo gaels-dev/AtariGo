@@ -12,7 +12,7 @@ public static class LoginServiceRegistration
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddOptions<LoginVerificationOptions>().BindConfiguration("LoginVerification")
-            .Validate(options => options.AccountRequestsPerHour > 0 && options.IpRequestsPerHour > 0
+            .Validate(options => options.IpRequestsPerHour > 0
                 && options.ResendSeconds >= LoginVerificationOptions.MinimumResendSeconds
                 && options.MaximumPendingLogins > 0);
         services.AddSingleton(CreateCodeProtector);

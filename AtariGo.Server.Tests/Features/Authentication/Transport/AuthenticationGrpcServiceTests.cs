@@ -340,7 +340,7 @@ public sealed partial class AuthenticationGrpcServiceTests
 
     [TestMethod]
     public async Task
-        VerifyLoginCode_CombinedFailures_LocksForFifteenMinutesAndResetsAfterExpiryAsync()
+        VerifyLoginCode_CombinedFailures_LocksForFiveMinutesAndResetsAfterExpiryAsync()
     {
         await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
         await LoginAsync(host, "Owner", "Wrong8");
@@ -353,7 +353,7 @@ public sealed partial class AuthenticationGrpcServiceTests
         }
         LoginResponse blocked = await VerifyAsync(host, pending.ChallengeToken, wrong);
         LoginResponse denied = await LoginAsync(host);
-        host.Clock.Advance(TimeSpan.FromMinutes(15));
+        host.Clock.Advance(TimeSpan.FromMinutes(5));
         LoginResponse next = await LoginAsync(host);
         LoginResponse confirmed = await VerifyAsync(host, next.ChallengeToken,
             host.Email.Codes.Last());
@@ -544,6 +544,19 @@ public sealed partial class AuthenticationGrpcServiceTests
         Assert.AreEqual(LoginResult.RateLimited, freshLogin.Result);
         Assert.AreEqual(LoginResult.InvalidChallenge, late.Result);
         Assert.AreEqual(1, host.Email.Codes.Count);
+    }
+
+    [TestMethod]
+    public async Task ResendLoginCode_SixCodesWithinOneHour_AllowsFurtherDeliveryAsync()
+    {
+        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
+        LoginResponse pending = await LoginAsync(host);
+        for (int resendCount = 0; resendCount < 5; resendCount++)
+        {
+            host.Clock.Advance(TimeSpan.FromSeconds(60));
+            await ResendAsync(host, pending.ChallengeToken);
+        }
+        Assert.AreEqual(6, host.Email.Codes.Count);
     }
 
     private static Metadata CreateForgedAddressHeaders(string address)

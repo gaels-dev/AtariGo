@@ -31,10 +31,25 @@ public sealed class AuthenticationCodeIssuanceService
 
     public TimeSpan LoginResendDelay => TimeSpan.FromSeconds(_login.ResendSeconds);
 
-    public Task<DateTime?> FindLoginRetryAtAsync(int userId, CancellationToken cancellationToken)
+    public async Task<DateTime?> FindLoginRetryAtAsync(int userId,
+        CancellationToken cancellationToken)
     {
-        return FindRetryAtAsync(userId, (LoginVerificationOptions.Purpose,
-            _login.AccountRequestsPerHour, _login.ResendSeconds), cancellationToken);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(userId);
+        DateTime now = DateTime.UnixEpoch.AddSeconds(_timeProvider.GetUtcNow().ToUnixTimeSeconds());
+        DateTime? lastIssuedAt = await _dbContext.AuthenticationCodes.AsNoTracking()
+            .Where(code => code.UserId == userId
+                && code.CodeType == LoginVerificationOptions.Purpose)
+            .Select(code => (DateTime?)code.CreatedAt).MaxAsync(cancellationToken);
+        DateTime? retryAt = null;
+        if (lastIssuedAt.HasValue)
+        {
+            DateTime nextAllowedAt = lastIssuedAt.Value.Add(LoginResendDelay);
+            if (nextAllowedAt > now)
+            {
+                retryAt = nextAllowedAt;
+            }
+        }
+        return retryAt;
     }
 
     public Task<DateTime?> FindRecoveryRetryAtAsync(int userId, CancellationToken cancellationToken)

@@ -12,7 +12,7 @@
                            FontFamily="Georgia" TextWrapping="Wrap" Margin="0,0,0,16"/>
                 <TextBlock Text="{Binding Destination}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                 <TextBlock Text="{Binding ExpiresAt}" TextWrapping="Wrap" Margin="0,0,0,12"/>
-                <TextBlock Text="{Binding CodeLabel}" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                <TextBlock Text="{Binding CodeLabel}" FontWeight="SemiBold" Margin="0,0,0,6" TextWrapping="Wrap"/>
                 <TextBox x:Name="CodeTextBox"
                          Text="{Binding Code, UpdateSourceTrigger=PropertyChanged}"
                          IsEnabled="{Binding CanEdit}"
@@ -49,12 +49,12 @@
                             Command="{Binding CancelCommand}" MinHeight="40" Padding="10,8"
                             Background="#D9534F" Foreground="White" FontWeight="Bold"
                             BorderBrush="#B52B27" BorderThickness="1"
-                            Style="{DynamicResource RoundedButtonStyle}"/>
+                            Style="{DynamicResource AuthenticationButtonStyle}"/>
                     <Button Grid.Column="2" Content="{Binding ConfirmLabel}"
                             Command="{Binding ConfirmCommand}" IsEnabled="{Binding CanEdit}"
                             MinHeight="40" Padding="10,8" FontWeight="Bold"
                             Background="#4A90E2" Foreground="White"
-                            Style="{DynamicResource RoundedButtonStyle}"/>
+                            Style="{DynamicResource AuthenticationButtonStyle}"/>
                 </Grid>
             </StackPanel>
         </ScrollViewer>

@@ -301,7 +301,7 @@
     <value>Cancel</value>
   </data>
   <data name="JoinPrivateRoom_Lbl_Code" xml:space="preserve">
-    <value>Room code (e.g. XK92P)</value>
+    <value>Room code (e.g. XK92P7)</value>
   </data>
   <data name="Options_Lbl_Title" xml:space="preserve">
     <value>Options</value>

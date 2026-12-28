@@ -98,7 +98,7 @@ anterior y cambia el identificador de la emisión activa; el código de recupera
 acepta para completar un acceso.
 
 `Credentials.FailedAttempts` acumula contraseña y código incorrectos. La contraseña correcta
-por sí sola no reinicia el contador. El tercer fallo bloquea nuevos accesos quince minutos e
+por sí sola no reinicia el contador. El tercer fallo bloquea nuevos accesos cinco minutos e
 invalida los retos pendientes de la cuenta. El contador se reinicia al completar ambas etapas
 o al vencer el bloqueo. Credenciales inválidas usan un único resultado público; los detalles
 de bloqueo y suspensión se muestran después de verificar la contraseña o un reto válido.
@@ -114,10 +114,11 @@ falla, el estado del reto impide confirmarlo. El primer fallo permite un reenví
 el segundo consume el código y cierra ese intento. La aceptación SMTP no demuestra entrega
 al buzón. Una respuesta tardía de correo no modifica una emisión posterior.
 
-`LoginVerification:ResendSeconds`, `AccountRequestsPerHour` e `IpRequestsPerHour` valen
-60, 5 y 120 por defecto. El límite por cuenta incluye emisiones de cualquier reto MFA de esa
-cuenta y persiste en SQL. El límite por IP es local al proceso y se dimensionó para permitir
-varios clientes en LAN. Varias instancias necesitan compartir ese límite. El reto admite
+`LoginVerification:ResendSeconds` e `IpRequestsPerHour` valen 60 y 120 por defecto.
+No existe una cuota por hora de códigos MFA por cuenta. La espera entre emisiones se
+comprueba con la última emisión de esa cuenta guardada en SQL, aunque corresponda a otro
+reto. El límite por IP es local al proceso y se dimensionó para permitir varios clientes
+en LAN. Varias instancias necesitan compartir ese límite. El reto admite
 emisiones durante treinta minutos desde la validación de contraseña; cada código emitido
 dentro de ese plazo conserva sus diez minutos. Cambiar o recuperar la contraseña consume
 todos los códigos `TwoFactor` pendientes dentro de la escritura correspondiente. Confirmar

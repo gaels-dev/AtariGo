@@ -26,6 +26,9 @@
         Title="Atari Go"
         Height="720"
         Width="1040"
+        MinWidth="1040"
+        MinHeight="720"
+        ResizeMode="CanMinimize"
         WindowStartupLocation="CenterScreen">
 
     <Window.Resources>
@@ -128,9 +131,13 @@
               Visibility="{Binding IsDialogVisible,
                            Converter={StaticResource BooleanToVisibilityConverter}}"
               Panel.ZIndex="100">
-            <ContentControl Content="{Binding CurrentDialogViewModel}"
-                            HorizontalAlignment="Center"
-                            VerticalAlignment="Center"/>
+            <ScrollViewer Padding="24" VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled" Focusable="False"
+                          VerticalContentAlignment="Center">
+                <ContentControl Content="{Binding CurrentDialogViewModel}"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"/>
+            </ScrollViewer>
         </Grid>
     </Grid>
 </Window>

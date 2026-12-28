@@ -13,6 +13,7 @@
             Padding="25">
         <StackPanel>
             <TextBlock Text="{Binding Title}"
+                       TextWrapping="Wrap" TextAlignment="Center"
                        FontSize="18"
                        FontWeight="Bold"
                        Foreground="#2C2A29"

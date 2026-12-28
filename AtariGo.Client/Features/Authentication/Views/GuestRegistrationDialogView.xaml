@@ -11,18 +11,18 @@
             BorderThickness="1.5"
             CornerRadius="12"
             Padding="30">
-        <StackPanel>
+        <StackPanel Margin="8">
             <TextBlock Text="{Binding TitleText}"
                        FontSize="24"
                        FontWeight="Bold"
                        FontFamily="Georgia"
                        Foreground="#2C2A29"
                        HorizontalAlignment="Center"
-                       Margin="0,0,0,20"/>
+                       Margin="0,0,0,20" TextWrapping="Wrap"/>
             <TextBlock Text="{Binding NameLabel}"
                        FontWeight="SemiBold"
                        Foreground="#2C2A29"
-                       Margin="0,0,0,6"/>
+                       Margin="0,0,0,6" TextWrapping="Wrap"/>
             <TextBox Text="{Binding GuestName,
                                  UpdateSourceTrigger=PropertyChanged}"
                      MaxLength="{x:Static validation:UserNameRules.MaximumLength}" IsEnabled="{Binding CanEdit}"
@@ -44,19 +44,19 @@
                     <ColumnDefinition Width="12"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
-                <Button Grid.Column="0" Style="{StaticResource RoundedButtonStyle}"
+                <Button Grid.Column="0" Style="{StaticResource AuthenticationButtonStyle}"
                         Content="{Binding BackLabel}"
                         Command="{Binding BackCommand}"
-                        Height="52"
+                        MinHeight="52"
                         Background="#D9534F"
                         Foreground="White"
                         FontWeight="Bold"
                         BorderBrush="#B52B27"
                         BorderThickness="1.5"/>
-                <Button Grid.Column="2" Style="{StaticResource RoundedButtonStyle}"
+                <Button Grid.Column="2" Style="{StaticResource AuthenticationButtonStyle}"
                         Content="{Binding EnterLabel}"
                         Command="{Binding EnterCommand}"
-                        Height="52"
+                        MinHeight="52"
                         Background="#4A90E2"
                         Foreground="White"
                         FontWeight="Bold"

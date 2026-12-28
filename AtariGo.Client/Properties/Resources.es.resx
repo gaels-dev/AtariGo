@@ -300,7 +300,7 @@
     <value>Cancelar</value>
   </data>
   <data name="JoinPrivateRoom_Lbl_Code" xml:space="preserve">
-    <value>Código de sala (ej. XK92P)</value>
+    <value>Código de sala (ej. XK92P7)</value>
   </data>
   <data name="Options_Lbl_Title" xml:space="preserve">
     <value>Opciones</value>

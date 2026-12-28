@@ -17,14 +17,14 @@
             BorderThickness="1.5"
             CornerRadius="12"
             Padding="30">
-        <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="8">
                 <TextBlock FontSize="24"
                            FontWeight="Bold"
                            FontFamily="Georgia"
                            Foreground="#2C2A29"
                            HorizontalAlignment="Center"
-                           Margin="0,0,0,20">
+                           Margin="0,0,0,20" TextWrapping="Wrap">
                     <TextBlock.Text>
                         <x:Static Member="properties:Resources.Register_Lbl_Title"/>
                     </TextBlock.Text>
@@ -40,7 +40,7 @@
                             </Style.Triggers>
                         </Style>
                     </StackPanel.Style>
-                    <TextBlock FontWeight="SemiBold" Foreground="#2C2A29" Margin="0,0,0,6">
+                    <TextBlock FontWeight="SemiBold" Foreground="#2C2A29" Margin="0,0,0,6" TextWrapping="Wrap">
                         <TextBlock.Text>
                             <x:Static Member="properties:Resources.Register_Lbl_Username"/>
                         </TextBlock.Text>
@@ -51,7 +51,7 @@
                              Height="38" Padding="10,8" VerticalContentAlignment="Center"
                              BorderBrush="#2C2A29" BorderThickness="1" Margin="0,0,0,14"/>
 
-                    <TextBlock FontWeight="SemiBold" Foreground="#2C2A29" Margin="0,0,0,6">
+                    <TextBlock FontWeight="SemiBold" Foreground="#2C2A29" Margin="0,0,0,6" TextWrapping="Wrap">
                         <TextBlock.Text>
                             <x:Static Member="properties:Resources.Register_Lbl_Email"/>
                         </TextBlock.Text>
@@ -61,7 +61,7 @@
                              Height="38" Padding="10,8" VerticalContentAlignment="Center"
                              BorderBrush="#2C2A29" BorderThickness="1" Margin="0,0,0,14"/>
 
-                    <TextBlock FontWeight="SemiBold" Foreground="#2C2A29" Margin="0,0,0,6">
+                    <TextBlock FontWeight="SemiBold" Foreground="#2C2A29" Margin="0,0,0,6" TextWrapping="Wrap">
                         <TextBlock.Text>
                             <x:Static Member="properties:Resources.Register_Lbl_Password"/>
                         </TextBlock.Text>
@@ -71,7 +71,7 @@
                                  Height="38" Padding="10,8" VerticalContentAlignment="Center"
                                  BorderBrush="#2C2A29" BorderThickness="1" Margin="0,0,0,10"/>
 
-                    <TextBlock FontWeight="SemiBold" Foreground="#2C2A29" Margin="0,0,0,6">
+                    <TextBlock FontWeight="SemiBold" Foreground="#2C2A29" Margin="0,0,0,6" TextWrapping="Wrap">
                         <TextBlock.Text>
                             <Binding Path="ConfirmPasswordLabel"/>
                         </TextBlock.Text>
@@ -86,11 +86,11 @@
                             Visibility="{Binding IsVerificationStage, Converter={StaticResource StageVisibility}}">
                     <TextBlock Text="{Binding VerificationMessage}" TextWrapping="Wrap"
                                Margin="0,0,0,14"/>
-                    <TextBlock Text="{Binding CodeLabel}" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                    <TextBlock Text="{Binding CodeLabel}" FontWeight="SemiBold" Margin="0,0,0,6" TextWrapping="Wrap"/>
                     <TextBox x:Name="CodeTextBox" Text="{Binding Code, UpdateSourceTrigger=PropertyChanged}"
                              MaxLength="{x:Static validation:VerificationCodeRules.Length}"
                              InputScope="Digits" Height="38" Padding="8" Margin="0,0,0,12"/>
-                    <TextBlock Margin="0,0,0,16">
+                    <TextBlock Margin="0,0,0,16" TextWrapping="Wrap">
                         <Hyperlink Command="{Binding ResendCodeCommand}">
                             <Run Text="{Binding ResendCodeLabel, Mode=OneWay}"/>
                         </Hyperlink>
@@ -120,7 +120,7 @@
                         <ColumnDefinition Width="12"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
-                    <Button Grid.Column="0" Style="{StaticResource RoundedButtonStyle}"
+                    <Button Grid.Column="0" Style="{StaticResource AuthenticationButtonStyle}"
                             Command="{Binding CancelCommand}"
                             MinHeight="42" Padding="8,6" Background="#D9534F" Foreground="White"
                             FontWeight="Bold" FontSize="14"
@@ -138,7 +138,7 @@
                             <x:Static Member="properties:Resources.Register_Btn_Register"/>
                         </Button.Content>
                         <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource RoundedButtonStyle}">
+                            <Style TargetType="Button" BasedOn="{StaticResource AuthenticationButtonStyle}">
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding IsVerificationStage}" Value="True">
                                         <Setter Property="Visibility" Value="Collapsed"/>
@@ -147,7 +147,8 @@
                             </Style>
                         </Button.Style>
                     </Button>
-                    <Button Grid.Column="2" Style="{StaticResource RoundedButtonStyle}"
+                    <Button Grid.Column="2" Style="{StaticResource AuthenticationButtonStyle}"
+                            Content="{Binding ConfirmCodeLabel}"
                             Command="{Binding ConfirmCodeCommand}" IsEnabled="{Binding CanVerify}"
                             MinHeight="42" Padding="8,6" Background="#4A90E2" Foreground="White"
                             FontWeight="Bold" FontSize="14"
@@ -156,8 +157,6 @@
                             <Binding Path="IsVerificationStage"
                                      Converter="{StaticResource StageVisibility}"/>
                         </Button.Visibility>
-                        <TextBlock Text="{Binding ConfirmCodeLabel}" TextWrapping="Wrap"
-                                   TextAlignment="Center"/>
                     </Button>
                 </Grid>
             </StackPanel>
