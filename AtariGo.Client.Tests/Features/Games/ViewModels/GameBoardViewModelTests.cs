@@ -25,6 +25,188 @@ namespace AtariGo.Client.Tests.Features.Games.ViewModels;
 public sealed partial class GameBoardViewModelTests
 {
     [TestMethod]
+    public async Task SendChatMessageCommand_WrittenWithoutConfirmation_PreservesInputAsync()
+    {
+        // Arrange
+        var session = new StubChatSession { SendResult = Task.FromResult(true) };
+        using GameBoardViewModel model = CreateChatModel(session);
+        model.ChatInput = "  Hello  ";
+
+        // Act
+        await CommandExecution.ExecuteAsync(model.SendChatMessageCommand, null);
+
+        // Assert
+        Assert.AreEqual("  Hello  ", model.ChatInput);
+    }
+
+    [TestMethod]
+    public async Task SendChatMessageCommand_AwaitingConfirmation_DoesNotSendAgainAsync()
+    {
+        // Arrange
+        var session = new StubChatSession { SendResult = Task.FromResult(true) };
+        using GameBoardViewModel model = CreateChatModel(session);
+        model.ChatInput = "Hello";
+        await CommandExecution.ExecuteAsync(model.SendChatMessageCommand, null);
+
+        // Act
+        await CommandExecution.ExecuteAsync(model.SendChatMessageCommand, null);
+
+        // Assert
+        Assert.AreEqual(1, session.SendCount);
+    }
+
+    [TestMethod]
+    [DataRow("  Hello  ", "")]
+    [DataRow("Next message", "Next message")]
+    public async Task ApplyChatMessage_Accepted_PreservesOnlyEditedInputAsync(
+        string currentInput, string expectedInput)
+    {
+        // Arrange
+        var session = new StubChatSession { SendResult = Task.FromResult(true) };
+        using GameBoardViewModel model = CreateChatModel(session);
+        model.ChatInput = "  Hello  ";
+        await CommandExecution.ExecuteAsync(model.SendChatMessageCommand, null);
+        model.ChatInput = currentInput;
+
+        // Act
+        PublishChatEvent(session, AcceptedChatMessage());
+
+        // Assert
+        Assert.AreEqual(expectedInput, model.ChatInput);
+    }
+
+    [TestMethod]
+    public async Task ApplyChatRejection_Muted_PreservesInputAndAllowsRetryAsync()
+    {
+        // Arrange
+        var session = new StubChatSession { SendResult = Task.FromResult(true) };
+        using GameBoardViewModel model = CreateChatModel(session);
+        model.ChatInput = "Hello";
+        await CommandExecution.ExecuteAsync(model.SendChatMessageCommand, null);
+
+        // Act
+        PublishChatEvent(session, MutedChatRejection());
+        await CommandExecution.ExecuteAsync(model.SendChatMessageCommand, null);
+
+        // Assert
+        Assert.AreEqual(2, session.SendCount);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void ApplyChatRejection_LaterChatContent_PreservesMuteNotice(bool history)
+    {
+        // Arrange
+        var session = new StubChatSession();
+        using GameBoardViewModel model = CreateChatModel(session);
+        PublishChatEvent(session, MutedChatRejection());
+        GameSessionServerEvent notification = AcceptedChatMessage();
+        notification.ChatMessage.IsSender = false;
+        notification.ChatMessage.SenderName = "White";
+        if (history)
+        {
+            GameSessionSnapshot snapshot = Snapshot(2);
+            snapshot.ChatHistory.Add(notification.ChatMessage.Clone());
+            notification = new GameSessionServerEvent { Snapshot = snapshot };
+        }
+
+        // Act
+        PublishChatEvent(session, notification);
+
+        // Assert
+        Assert.AreEqual(Resources.ResourceManager.GetString("GameBoard_Chat_Err_Muted",
+            CultureInfo.CurrentUICulture), model.ChatStatusMessage);
+    }
+
+    [TestMethod]
+    [DataRow(false, "GameBoard_Chat_Err_Muted")]
+    [DataRow(true, null)]
+    public async Task SendChatMessageCommand_EarlyServerReply_PreservesReplyAsync(
+        bool accepted, string? expectedMessageKey)
+    {
+        // Arrange
+        var completion = new TaskCompletionSource<bool>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var session = new StubChatSession { SendResult = completion.Task };
+        using GameBoardViewModel model = CreateChatModel(session);
+        model.ChatInput = "Hello";
+        Task sending = CommandExecution.ExecuteAsync(model.SendChatMessageCommand, null);
+        GameSessionServerEvent reply = MutedChatRejection();
+        string expectedMessage = string.Empty;
+        if (accepted)
+        {
+            reply = AcceptedChatMessage();
+        }
+        if (expectedMessageKey is not null)
+        {
+            expectedMessage = Resources.ResourceManager.GetString(expectedMessageKey,
+                CultureInfo.CurrentUICulture)!;
+        }
+
+        // Act
+        PublishChatEvent(session, reply);
+        completion.SetResult(true);
+        await sending;
+
+        // Assert
+        Assert.AreEqual(expectedMessage, model.ChatStatusMessage);
+    }
+
+    [TestMethod]
+    public async Task ApplyChatMessage_AcceptedAfterMute_ClearsNoticeAsync()
+    {
+        // Arrange
+        var session = new StubChatSession { SendResult = Task.FromResult(true) };
+        using GameBoardViewModel model = CreateChatModel(session);
+        PublishChatEvent(session, MutedChatRejection());
+        model.ChatInput = "Hello";
+        await CommandExecution.ExecuteAsync(model.SendChatMessageCommand, null);
+
+        // Act
+        PublishChatEvent(session, AcceptedChatMessage());
+
+        // Assert
+        Assert.AreEqual(string.Empty, model.ChatStatusMessage);
+    }
+
+    [TestMethod]
+    public async Task ApplySnapshot_HistoricalOwnMessage_DoesNotConfirmPendingSendAsync()
+    {
+        // Arrange
+        var session = new StubChatSession { SendResult = Task.FromResult(true) };
+        using GameBoardViewModel model = CreateChatModel(session);
+        model.ChatInput = "Hello";
+        await CommandExecution.ExecuteAsync(model.SendChatMessageCommand, null);
+        GameSessionSnapshot snapshot = Snapshot(2);
+        snapshot.ChatHistory.Add(AcceptedChatMessage().ChatMessage);
+
+        // Act
+        PublishChatEvent(session, new GameSessionServerEvent { Snapshot = snapshot });
+
+        // Assert
+        Assert.IsFalse(model.CanSendChatMessage);
+    }
+
+    [TestMethod]
+    public async Task ApplySessionUpdate_Reconnected_ReleasesPendingChatAsync()
+    {
+        // Arrange
+        var session = new StubChatSession { SendResult = Task.FromResult(true) };
+        using GameBoardViewModel model = CreateChatModel(session);
+        model.ChatInput = "Hello";
+        await CommandExecution.ExecuteAsync(model.SendChatMessageCommand, null);
+
+        // Act
+        session.PublishUpdate(new GameplaySessionUpdate(GameplayConnectionState.Recovering,
+            ClientFailureReason.Unavailable, false));
+        session.PublishSnapshot();
+
+        // Assert
+        Assert.IsTrue(model.CanSendChatMessage);
+    }
+
+    [TestMethod]
     [DataRow("")]
     [DataRow("   ")]
     [DataRow("\t\r\n")]
@@ -60,6 +242,15 @@ public sealed partial class GameBoardViewModelTests
 
         // Act
         await CommandExecution.ExecuteAsync(model.SendChatMessageCommand, null);
+
+        stream.Publish(new GameSessionServerEvent
+        {
+            ChatMessage = new GameChatMessage
+            {
+                SenderName = "Black", Text = "Hello", IsSender = true
+            }
+        });
+        await WaitUntilAsync(() => model.ChatInput.Length == 0);
 
         // Assert
         Assert.AreEqual(Resources.ResourceManager.GetString("GameBoard_Chat_Err_Empty",
@@ -131,6 +322,13 @@ public sealed partial class GameBoardViewModelTests
         string failedMessage = model.ChatStatusMessage;
         session.SendResult = Task.FromResult(true);
         await CommandExecution.ExecuteAsync(model.SendChatMessageCommand, null);
+        PublishChatEvent(session, new GameSessionServerEvent
+        {
+            ChatMessage = new GameChatMessage
+            {
+                SenderName = "Black", Text = "Hello", IsSender = true
+            }
+        });
 
         // Assert
         Assert.AreEqual("  Hello  ", failedInput);
@@ -783,6 +981,35 @@ public sealed partial class GameBoardViewModelTests
             new GameBoardViewModelContext(session, false, "Black"));
         session.PublishSnapshot();
         return model;
+    }
+
+    private static void PublishChatEvent(StubChatSession session,
+        GameSessionServerEvent notification)
+    {
+        session.PublishUpdate(new GameplaySessionUpdate(GameplayConnectionState.Connected,
+            ClientFailureReason.None, false) { ServerEvent = notification });
+    }
+
+    private static GameSessionServerEvent AcceptedChatMessage()
+    {
+        return new GameSessionServerEvent
+        {
+            ChatMessage = new GameChatMessage
+            {
+                SenderName = "Black", Text = "Hello", IsSender = true
+            }
+        };
+    }
+
+    private static GameSessionServerEvent MutedChatRejection()
+    {
+        return new GameSessionServerEvent
+        {
+            ChatMessageRejected = new ChatMessageRejected
+            {
+                Reason = ChatMessageRejectionReason.Muted
+            }
+        };
     }
 
     private static GameBoardViewModel OpenModel(IGameSessionClient? client,

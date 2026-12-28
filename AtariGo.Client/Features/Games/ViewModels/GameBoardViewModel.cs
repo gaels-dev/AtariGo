@@ -36,6 +36,8 @@ namespace AtariGo.Client.Features.Games.ViewModels
         private int _whiteCaptures;
         private int _targetCaptures;
         private bool _isChatEnabled;
+        private bool _hasChatMuteNotice;
+        private string? _pendingChatInput;
         private string _chatInput;
         private string _sessionStatusMessage;
         private string _chatStatusMessage;
@@ -208,8 +210,21 @@ namespace AtariGo.Client.Features.Games.ViewModels
         public bool IsChatEnabled
         {
             get => _isChatEnabled;
-            set => SetProperty(ref _isChatEnabled, value);
+            set
+            {
+                if (SetProperty(ref _isChatEnabled, value))
+                {
+                    if (!value)
+                    {
+                        SetPendingChatInput(null);
+                    }
+                    OnPropertyChanged(nameof(CanSendChatMessage));
+                }
+            }
         }
+
+        public bool CanSendChatMessage => IsChatEnabled && _pendingChatInput is null
+            && !_isDisposed;
 
         public string ChatUnavailableMessage => GetLocalizedMessage(
             "GameBoard_Lbl_ChatUnavailable");
@@ -328,6 +343,7 @@ namespace AtariGo.Client.Features.Games.ViewModels
             }
 
             _isDisposed = true;
+            SetPendingChatInput(null);
             _applicationExitConfirmation?.TrySetResult(false);
             _applicationExitDialog?.Close(false);
             _clockTimer.Stop();
@@ -355,35 +371,35 @@ namespace AtariGo.Client.Features.Games.ViewModels
 
         private async Task SendChatMessageAsync()
         {
-            if (!IsChatEnabled || _session is null)
+            if (!CanSendChatMessage || _session is null)
             {
                 return;
             }
             if (string.IsNullOrWhiteSpace(ChatInput))
             {
-                ChatStatusMessage = GetLocalizedMessage("GameBoard_Chat_Err_Empty");
+                ShowChatError("GameBoard_Chat_Err_Empty");
                 return;
             }
 
             string message = ChatInput.Trim();
             if (message.Length > MaximumChatMessageLength)
             {
-                ChatStatusMessage = GetLocalizedMessage(
-                    "GameBoard_Chat_Err_TooLong");
+                ShowChatError("GameBoard_Chat_Err_TooLong");
                 return;
             }
 
+            string submittedInput = ChatInput;
+            SetPendingChatInput(submittedInput);
             bool sent = await _session.SendChatAsync(message, _lifetimeCancellation.Token);
             if (_isDisposed)
             {
                 return;
             }
-            if (sent)
+            if (!sent && _pendingChatInput == submittedInput)
             {
-                ChatInput = string.Empty;
+                SetPendingChatInput(null);
+                ShowChatError("GameBoard_Chat_Err_SendFailed");
             }
-            ChatStatusMessage = sent ? string.Empty
-                : GetLocalizedMessage("GameBoard_Chat_Err_SendFailed");
         }
 
         private void PromptSurrender()
@@ -473,6 +489,7 @@ namespace AtariGo.Client.Features.Games.ViewModels
                 == GameSessionServerEvent.EventOneofCase.ChatMessage)
             {
                 AddChatMessage(serverEvent.ChatMessage);
+                ConfirmChatMessage(serverEvent.ChatMessage);
                 return;
             }
 
@@ -547,11 +564,45 @@ namespace AtariGo.Client.Features.Games.ViewModels
                 chatMessage.SenderName,
                 chatMessage.Text,
                 messageKind));
+        }
+
+        private void ConfirmChatMessage(GameChatMessage chatMessage)
+        {
+            if (_isDisposed || !chatMessage.IsSender || _pendingChatInput is null
+                || chatMessage.Text != _pendingChatInput.Trim())
+            {
+                return;
+            }
+            string submittedInput = _pendingChatInput;
+            SetPendingChatInput(null);
+            if (ChatInput == submittedInput)
+            {
+                ChatInput = string.Empty;
+            }
+            _hasChatMuteNotice = false;
             ChatStatusMessage = string.Empty;
+        }
+
+        private void SetPendingChatInput(string? input)
+        {
+            SetProperty(ref _pendingChatInput, input, nameof(CanSendChatMessage));
+        }
+
+        private void ShowChatError(string resourceKey)
+        {
+            if (!_hasChatMuteNotice)
+            {
+                ChatStatusMessage = GetLocalizedMessage(resourceKey);
+            }
         }
 
         private void ShowChatRejection(ChatMessageRejectionReason reason)
         {
+            SetPendingChatInput(null);
+            if (reason == ChatMessageRejectionReason.Muted)
+            {
+                _hasChatMuteNotice = true;
+            }
             string resourceKey = reason switch
             {
                 ChatMessageRejectionReason.Empty => "GameBoard_Chat_Err_Empty",
@@ -561,15 +612,22 @@ namespace AtariGo.Client.Features.Games.ViewModels
                     => "GameBoard_Chat_Err_GuestNotAllowed",
                 _ => "GameBoard_Chat_Err_SendFailed"
             };
+            if (_hasChatMuteNotice)
+            {
+                resourceKey = "GameBoard_Chat_Err_Muted";
+            }
             ChatStatusMessage = GetLocalizedMessage(resourceKey);
         }
 
         private void HandleChatSendFailure(Exception exception)
         {
+            if (_isDisposed)
+            {
+                return;
+            }
             Trace.TraceWarning("Game chat send failed.");
-            ChatStatusMessage = GetLocalizedMessage(
-                "GameBoard_Chat_Err_SendFailed");
-
+            SetPendingChatInput(null);
+            ShowChatError("GameBoard_Chat_Err_SendFailed");
         }
 
         private static string GetConnectionStatusResourceKey(

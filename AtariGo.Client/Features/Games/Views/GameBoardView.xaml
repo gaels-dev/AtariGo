@@ -595,6 +595,7 @@
                             <Button Grid.Column="1"
                                     Style="{StaticResource RoundedButtonStyle}"
                                     Command="{Binding SendChatMessageCommand}"
+                                    IsEnabled="{Binding CanSendChatMessage}"
                                     Width="36"
                                     Height="36"
                                     Background="#4A90E2"

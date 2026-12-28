@@ -486,7 +486,8 @@ public partial class GameBoardViewModel
         }
         if (update.ChatSendFailed)
         {
-            ChatStatusMessage = GetLocalizedMessage("GameBoard_Chat_Err_SendFailed");
+            SetPendingChatInput(null);
+            ShowChatError("GameBoard_Chat_Err_SendFailed");
         }
         NotifyGameplayAvailability();
     }
