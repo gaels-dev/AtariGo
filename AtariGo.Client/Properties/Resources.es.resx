@@ -1039,6 +1039,9 @@
   <data name="GameBoard_Chat_Err_Muted" xml:space="preserve"><value>No puedes enviar mensajes mientras tu cuenta esté silenciada.</value></data>
   <data name="GameBoard_Chat_Err_GuestNotAllowed" xml:space="preserve"><value>Los invitados no pueden enviar mensajes de chat.</value></data>
   <data name="GameAccess_Err_Suspended" xml:space="preserve"><value>Tu cuenta está suspendida temporalmente. Aún no puedes iniciar otra partida.</value></data>
+  <data name="GameAccess_Title_Suspended" xml:space="preserve"><value>Suspensión para jugar</value></data>
+  <data name="SearchingOpponent_Msg_ParticipantSuspended" xml:space="preserve"><value>El otro jugador no puede iniciar la partida. Buscando otro rival.</value></data>
+  <data name="GameAccess_Msg_SuspensionUntil" xml:space="preserve"><value>La suspensión termina el {0:g}.</value></data>
   <data name="GameAccess_Err_ParticipantSuspended" xml:space="preserve"><value>Uno de los jugadores está suspendido temporalmente. No se puede iniciar la partida.</value></data>
   <data name="GameAccess_Err_PermissionDenied" xml:space="preserve"><value>No tienes permiso para realizar esta operación.</value></data>
   <data name="Register_Err_UsernameAtSign" xml:space="preserve">

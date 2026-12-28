@@ -87,14 +87,41 @@ namespace AtariGo.Client.Shared.Services
 
         private static string GetPermissionMessage(Exception exception)
         {
+            if (GrpcClientFailures.GetErrorCode(exception) == GrpcFailureCodes.AccountSuspended)
+            {
+                return GetSuspensionMessage(exception);
+            }
             string resourceKey = GrpcClientFailures.GetErrorCode(exception) switch
             {
-                GrpcFailureCodes.AccountSuspended => "GameAccess_Err_Suspended",
                 GrpcFailureCodes.ParticipantSuspended =>
                     "GameAccess_Err_ParticipantSuspended",
                 _ => "GameAccess_Err_PermissionDenied"
             };
             return GetLocalizedMessage(resourceKey);
+        }
+
+        private static string GetSuspensionMessage(Exception exception)
+        {
+            string message = GetLocalizedMessage("GameAccess_Err_Suspended");
+            string? category = GrpcClientFailures.GetTrailerValue(exception,
+                GrpcFailureCodes.SuspensionCategoryTrailerKey);
+            string? reason = Resources.ResourceManager.GetString(
+                "LoginVerification_Restriction_" + category, CultureInfo.CurrentUICulture);
+            if (!string.IsNullOrWhiteSpace(reason))
+            {
+                message += " " + reason;
+            }
+            string? expiry = GrpcClientFailures.GetTrailerValue(exception,
+                GrpcFailureCodes.SuspensionEndsAtTrailerKey);
+            if (long.TryParse(expiry, NumberStyles.None, CultureInfo.InvariantCulture,
+                out long unixSeconds) && unixSeconds <= DateTimeOffset.MaxValue.ToUnixTimeSeconds())
+            {
+                DateTimeOffset endsAt = DateTimeOffset.FromUnixTimeSeconds(unixSeconds)
+                    .ToLocalTime();
+                message += " " + string.Format(CultureInfo.CurrentUICulture,
+                    GetLocalizedMessage("GameAccess_Msg_SuspensionUntil"), endsAt);
+            }
+            return message;
         }
 
         private static void ReportTechnicalFailure(Exception exception, ClientFailureReason reason)

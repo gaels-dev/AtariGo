@@ -7,5 +7,6 @@ public enum PrivateRoomNotice
     OpponentDisconnected,
     StartRecovery,
     StartExpired,
-    SavedStartDisconnected
+    SavedStartDisconnected,
+    ParticipantSuspended
 }

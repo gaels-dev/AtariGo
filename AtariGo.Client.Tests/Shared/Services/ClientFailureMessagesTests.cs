@@ -15,30 +15,96 @@ namespace AtariGo.Client.Tests.Shared.Services;
 public sealed class ClientFailureMessagesTests
 {
     [TestMethod]
+    [DataRow("es", false)]
+    [DataRow("es", true)]
+    [DataRow("en", true)]
+    [DataRow("de", true)]
+    public void GetGameAccessMessage_SuspendedAccount_ShowsLocalizedReasonAndExpiry(
+        string cultureName, bool wrapped)
+    {
+        // Arrange
+        CultureInfo previous = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(cultureName);
+            DateTimeOffset endsAt = new DateTimeOffset(2030, 1, 1, 12, 30, 0, TimeSpan.Zero);
+            var rpc = new RpcException(new Status(StatusCode.PermissionDenied, "PRIVATE_DETAIL"),
+                new Metadata
+                {
+                    { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.AccountSuspended },
+                    { GrpcFailureCodes.SuspensionCategoryTrailerKey, "Inactivity" },
+                    { GrpcFailureCodes.SuspensionEndsAtTrailerKey,
+                        endsAt.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture) }
+                });
+            Exception failure = rpc;
+            if (wrapped)
+            {
+                failure = new ClientRequestException(ClientFailureReason.PermissionDenied,
+                    GrpcFailureCodes.AccountSuspended, rpc);
+            }
+            string expected = Resources.ResourceManager.GetString("GameAccess_Err_Suspended",
+                CultureInfo.CurrentUICulture) + " " + Resources.ResourceManager.GetString(
+                    "LoginVerification_Restriction_Inactivity", CultureInfo.CurrentUICulture)
+                + " " + string.Format(CultureInfo.CurrentUICulture,
+                    Resources.ResourceManager.GetString("GameAccess_Msg_SuspensionUntil",
+                        CultureInfo.CurrentUICulture)!, endsAt.ToLocalTime());
+
+            // Act
+            string message = ClientFailureMessages.GetGameAccessMessage(failure);
+
+            // Assert
+            Assert.AreEqual(expected, message);
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previous;
+        }
+    }
+
+    [TestMethod]
+    [DataRow("not-a-date")]
+    [DataRow("9223372036854775807")]
+    public void GetGameAccessMessage_InvalidSuspensionDetails_UsesSafeGeneralMessage(string expiry)
+    {
+        // Arrange
+        var failure = new RpcException(new Status(StatusCode.PermissionDenied, "PRIVATE_DETAIL"),
+            new Metadata
+            {
+                { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.AccountSuspended },
+                { GrpcFailureCodes.SuspensionCategoryTrailerKey, "PRIVATE_CATEGORY" },
+                { GrpcFailureCodes.SuspensionEndsAtTrailerKey, expiry }
+            });
+        string expected = Resources.ResourceManager.GetString("GameAccess_Err_Suspended",
+            CultureInfo.CurrentUICulture)!;
+
+        // Act
+        string message = ClientFailureMessages.GetGameAccessMessage(failure);
+
+        // Assert
+        Assert.AreEqual(expected, message);
+    }
+
+    [TestMethod]
     [DataRow("es")]
     [DataRow("en")]
     [DataRow("de")]
-    public void GetMessage_AccessRejections_UsesSameGeneralText(string culture)
+    public void GetMessage_InvalidAccess_UsesGeneralLocalizedText(string culture)
     {
+        // Arrange
         CultureInfo previous = CultureInfo.CurrentUICulture;
         try
         {
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
             var invalid = new RpcException(new Status(StatusCode.Unauthenticated,
                 "PRIVATE_ACCESS_DETAIL"));
-            var revoked = new RpcException(new Status(StatusCode.Unauthenticated,
-                "PRIVATE_REVOCATION_DETAIL"), new Metadata
-                {
-                    { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.CredentialRevoked }
-                });
+            string expected = Resources.ResourceManager.GetString(
+                "Connection_Err_SessionExpired", CultureInfo.CurrentUICulture)!;
+
+            // Act
             string message = ClientFailureMessages.GetMessage(invalid);
-            Assert.AreEqual(message, ClientFailureMessages.GetMessage(revoked));
-            Assert.IsFalse(message.Contains("PRIVATE_", StringComparison.Ordinal));
-            if (culture == "es")
-            {
-                Assert.AreEqual("No se pudo validar tu acceso. Vuelve a ingresar al sistema.",
-                    message);
-            }
+
+            // Assert
+            Assert.AreEqual(expected, message);
         }
         finally
         {

@@ -1,9 +1,12 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 using Grpc.Core;
 using Grpc.Net.Client;
 
 using AtariGo.Server.Tests.Features.Rooms.Support;
+using AtariGo.Server.Tests.Features.Moderation.Support;
+using AtariGo.Server.Features.Moderation.Application.Sanctions;
 using AtariGo.Server.Tests.Features.Social.Transport;
 using AtariGo.Contracts;
 using AtariGo.Server.Data;
@@ -14,6 +17,94 @@ namespace AtariGo.Server.Tests.Features.Rooms.Transport;
 [TestCategory("Integration")]
 public sealed class RoomInvitationsGrpcServiceTests
 {
+    [TestMethod]
+    public async Task RespondRoomInvitation_SuspendedRecipient_PreservesInvitationAndRoomAsync()
+    {
+        // Arrange
+        await using SocialGrpcTestHost server = await SocialGrpcTestHost.StartAsync();
+        using GrpcChannel channel = GrpcChannel.ForAddress(server.Address);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        CallOptions guest = Options("guest", timeout.Token);
+        using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> session =
+            new Session.SessionClient(channel).Connect(guest);
+        await session.RequestStream.WriteAsync(new SessionClientEvent
+        {
+            ClientConnected = new ClientConnected()
+        });
+        await ReadSessionEventAsync(session.ResponseStream, timeout.Token);
+        (long invitationId, RoomSnapshot room) = await CreateInvitationAsync(
+            server, channel, timeout.Token);
+        var sanctions = (AllowAllAccountSanctionService)server.Services
+            .GetRequiredService<IAccountSanctionService>();
+        sanctions.IsSuspended = true;
+        var invitations = new Contracts.RoomInvitations.RoomInvitationsClient(channel);
+
+        // Act
+        RpcException failure = await Assert.ThrowsExactlyAsync<RpcException>(() => invitations
+            .RespondRoomInvitationAsync(new RespondRoomInvitationRequest
+            {
+                InvitationId = invitationId, Accept = true
+            }, guest).ResponseAsync);
+        ListRoomInvitationsResponse pending = await invitations.ListRoomInvitationsAsync(
+            new ListRoomInvitationsRequest(), guest);
+        var rooms = new Contracts.Rooms.RoomsClient(channel);
+        using AsyncServerStreamingCall<RoomSnapshot> watch = rooms.WatchRoom(
+            new WatchRoomRequest { RoomId = room.RoomId }, Options("host", timeout.Token));
+        RoomSnapshot observed = await ReadRoomSnapshotAsync(watch.ResponseStream, timeout.Token);
+
+        // Assert
+        Assert.AreEqual(GrpcFailureCodes.AccountSuspended,
+            failure.Trailers.GetValue(GrpcFailureCodes.TrailerKey));
+        Assert.AreEqual(RoomInvitationState.Pending, pending.Invitations.Single().State);
+        Assert.AreEqual(room, observed);
+    }
+
+    [TestMethod]
+    public async Task RespondRoomInvitation_SuspendedRecipient_CanRejectInvitationAsync()
+    {
+        // Arrange
+        await using SocialGrpcTestHost server = await SocialGrpcTestHost.StartAsync();
+        using GrpcChannel channel = GrpcChannel.ForAddress(server.Address);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        CallOptions guest = Options("guest", timeout.Token);
+        using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> session =
+            new Session.SessionClient(channel).Connect(guest);
+        await session.RequestStream.WriteAsync(new SessionClientEvent
+        {
+            ClientConnected = new ClientConnected()
+        });
+        await ReadSessionEventAsync(session.ResponseStream, timeout.Token);
+        (long invitationId, _) = await CreateInvitationAsync(server, channel, timeout.Token);
+        var sanctions = (AllowAllAccountSanctionService)server.Services
+            .GetRequiredService<IAccountSanctionService>();
+        sanctions.IsSuspended = true;
+        var invitations = new Contracts.RoomInvitations.RoomInvitationsClient(channel);
+
+        // Act
+        RespondRoomInvitationResponse response = await invitations.RespondRoomInvitationAsync(
+            new RespondRoomInvitationRequest { InvitationId = invitationId, Accept = false },
+            guest);
+
+        // Assert
+        Assert.AreEqual(RoomInvitationState.Rejected, response.Invitation.State);
+    }
+
+    private static async Task<(long InvitationId, RoomSnapshot Room)> CreateInvitationAsync(
+        SocialGrpcTestHost server, GrpcChannel channel, CancellationToken cancellationToken)
+    {
+        await using AtariGoDbContext database = server.Database.CreateContext();
+        await AddFriendshipAsync(database);
+        CallOptions host = Options("host", cancellationToken);
+        CreatePrivateRoomResponse created = await new Contracts.Rooms.RoomsClient(channel)
+            .CreatePrivateRoomAsync(CreateRoom(), host);
+        SendRoomInvitationResponse sent = await new Contracts.RoomInvitations
+            .RoomInvitationsClient(channel).SendRoomInvitationAsync(new SendRoomInvitationRequest
+            {
+                RoomId = created.Room.RoomId, RecipientUserId = 2
+            }, host);
+        return (sent.Invitation.InvitationId, created.Room);
+    }
+
     [TestMethod]
     public async Task
         RespondRoomInvitation_UpdatedRoom_AcceptsLatestConfigurationAndNotifiesHostAsync()

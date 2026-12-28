@@ -8,6 +8,8 @@ internal sealed class ControlledPublicGameLifecycleService : IGameLifecycleServi
 {
     private int _creationCount;
 
+    public Func<PublicMatchStartRequest, Task<long>>? CreationHandler { get; set; }
+
     public int CreationCount => _creationCount;
 
     public TaskCompletionSource Started
@@ -39,6 +41,10 @@ internal sealed class ControlledPublicGameLifecycleService : IGameLifecycleServi
         Request = request;
         CreationCancellation = cancellationToken;
         Started.TrySetResult();
+        if (CreationHandler is not null)
+        {
+            return CreationHandler(request);
+        }
         return Completion.Task;
     }
 

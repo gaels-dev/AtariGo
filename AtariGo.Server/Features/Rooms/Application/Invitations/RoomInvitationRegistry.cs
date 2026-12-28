@@ -84,10 +84,7 @@ internal sealed class RoomInvitationRegistry
         RoomInvitationStatus nextStatus)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        RoomInvitationEntry updated = entry with
-        {
-            State = nextStatus
-        };
+        RoomInvitationEntry updated = entry with { State = nextStatus };
         _entries[entry.InvitationId] = updated;
         Notify(updated);
         return updated;

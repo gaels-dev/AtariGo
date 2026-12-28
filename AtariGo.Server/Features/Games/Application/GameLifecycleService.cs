@@ -52,11 +52,14 @@ public sealed class GameLifecycleService : IGameLifecycleService
             return new RoomOperationResult(result.Status, result.Room);
         }
 
+        PrivateRoomNotice cancellationNotice = PrivateRoomNotice.None;
         try
         {
-            if (await HasSuspendedPlayerAsync(reservation.Room.Host.UserId,
-                reservation.Room.Opponent?.UserId, cancellationToken))
+            List<int> suspendedUserIds = await FindSuspendedUserIdsAsync(
+                reservation.Room.Host.UserId, reservation.Room.Opponent?.UserId, cancellationToken);
+            if (suspendedUserIds.Count > 0)
             {
+                cancellationNotice = PrivateRoomNotice.ParticipantSuspended;
                 return new RoomOperationResult(
                     RoomOperationStatus.AccountRestricted, result.Room);
             }
@@ -70,7 +73,7 @@ public sealed class GameLifecycleService : IGameLifecycleService
         }
         finally
         {
-            _roomsService.CancelStart(reservation);
+            _roomsService.CancelStart(reservation, cancellationNotice);
         }
     }
 
@@ -79,10 +82,11 @@ public sealed class GameLifecycleService : IGameLifecycleService
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (await HasSuspendedPlayerAsync(request.BlackPlayer.UserId,
-            request.WhitePlayer.UserId, cancellationToken))
+        List<int> suspendedUserIds = await FindSuspendedUserIdsAsync(request.BlackPlayer.UserId,
+            request.WhitePlayer.UserId, cancellationToken);
+        if (suspendedUserIds.Count > 0)
         {
-            throw new AccountSuspendedException();
+            throw new AccountSuspendedException(suspendedUserIds);
         }
         DateTime now = _timeProvider.GetUtcNow().UtcDateTime;
         var game = new Game
@@ -168,16 +172,21 @@ public sealed class GameLifecycleService : IGameLifecycleService
         }
     }
 
-    private async Task<bool> HasSuspendedPlayerAsync(int? firstUserId,
+    private async Task<List<int>> FindSuspendedUserIdsAsync(int? firstUserId,
         int? secondUserId, CancellationToken cancellationToken)
     {
+        List<int> suspendedUserIds = new List<int>();
         if (firstUserId is int first
             && await _sanctions.HasActiveSuspensionAsync(first, cancellationToken))
         {
-            return true;
+            suspendedUserIds.Add(first);
         }
-        return secondUserId is int second
-            && await _sanctions.HasActiveSuspensionAsync(second, cancellationToken);
+        if (secondUserId is int second && secondUserId != firstUserId
+            && await _sanctions.HasActiveSuspensionAsync(second, cancellationToken))
+        {
+            suspendedUserIds.Add(second);
+        }
+        return suspendedUserIds;
     }
 
     private async Task<Game> PersistGameAsync(

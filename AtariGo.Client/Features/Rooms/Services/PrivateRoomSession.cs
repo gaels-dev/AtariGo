@@ -99,6 +99,7 @@ public sealed class PrivateRoomSession : IPrivateRoomSession
         }
         catch (Exception exception)
             when (GrpcClientFailures.IsTransportFailure(exception)
+                && !GrpcClientFailures.IsAccountSuspension(exception)
                 && !GrpcCallPolicy.IsRequestedCancellation(exception, token))
         {
             await RecoverStartAsync(GrpcClientFailures.GetReason(exception), token)

@@ -2,6 +2,7 @@ using AtariGo.Server.Tests.Features.Matchmaking.Support;
 using AtariGo.Server.Tests.Support;
 using AtariGo.Server.Features.Games.Application;
 using AtariGo.Server.Features.Matchmaking.Application;
+using AtariGo.Server.Features.Moderation.Application.Sanctions;
 using AtariGo.Server.Features.Rooms.Application;
 
 namespace AtariGo.Server.Tests.Features.Matchmaking.Application;
@@ -10,6 +11,48 @@ namespace AtariGo.Server.Tests.Features.Matchmaking.Application;
 [TestCategory("Unit")]
 public sealed class PublicMatchmakingServiceTests
 {
+    [TestMethod]
+    [DataRow(1)]
+    [DataRow(2)]
+    public async Task ReadEventsAsync_SuspendedParticipant_KeepsEligibleStreamAsync(int suspendedId)
+    {
+        // Arrange
+        MatchmakingTicket black = _service.Join(new MatchmakingPlayer
+        {
+            PlayerKey = "black", DisplayName = "Black", UserId = 1
+        })!;
+        MatchmakingTicket white = _service.Join(new MatchmakingPlayer
+        {
+            PlayerKey = "white", DisplayName = "White", UserId = 2
+        })!;
+        await using var readers = new MatchReaders(CreateReader(black), CreateReader(white));
+        await ReadCountdownAsync(readers.Black);
+        await ReadCountdownAsync(readers.White);
+        _time.Advance(TimeSpan.FromSeconds(PublicGameRules.CountdownSeconds));
+        Task<bool> blackReading = readers.Black.MoveNextAsync().AsTask();
+        await _lifecycle.Started.Task.WaitAsync(completionTimeout);
+        Task<bool> whiteReading = readers.White.MoveNextAsync().AsTask();
+        Task<bool> suspendedReading = blackReading;
+        Task<bool> eligibleReading = whiteReading;
+        IAsyncEnumerator<MatchmakingNotification> eligibleReader = readers.White;
+        if (suspendedId == 2)
+        {
+            suspendedReading = whiteReading;
+            eligibleReading = blackReading;
+            eligibleReader = readers.Black;
+        }
+
+        // Act
+        _lifecycle.Completion.SetException(new AccountSuspendedException(new[] { suspendedId }));
+        await eligibleReading.WaitAsync(completionTimeout);
+
+        // Assert
+        await Assert.ThrowsExactlyAsync<AccountSuspendedException>(
+            () => suspendedReading.WaitAsync(completionTimeout));
+        Assert.IsTrue(eligibleReader.Current is MatchCountdownCancelledNotification
+            { ParticipantSuspended: true });
+    }
+
     private const long PreparedGameId = 42;
     private static readonly TimeSpan completionTimeout = TimeSpan.FromSeconds(5);
 

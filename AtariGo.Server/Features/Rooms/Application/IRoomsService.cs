@@ -42,7 +42,8 @@ public interface IRoomsService
     RoomOperationResult CompleteStart(RoomStartReservation reservation, long gameId,
         Action? initializeGame = null);
 
-    void CancelStart(RoomStartReservation reservation);
+    void CancelStart(RoomStartReservation reservation,
+        PrivateRoomNotice notice = PrivateRoomNotice.None);
 
     void PlayerDisconnected(int userId);
 

@@ -1,5 +1,8 @@
 using AtariGo.Server.Tests.Support;
 using AtariGo.Server.Features.Matchmaking.Application;
+using AtariGo.Server.Features.Moderation.Application.Sanctions;
+using AtariGo.Server.Tests.Features.Matchmaking.Support;
+using AtariGo.Server.Features.Games.Application;
 
 namespace AtariGo.Server.Tests.Features.Matchmaking.Application;
 
@@ -9,6 +12,45 @@ public sealed class InMemoryPublicMatchmakingQueueTests
 {
     private readonly InMemoryPublicMatchmakingQueue _queue =
         new InMemoryPublicMatchmakingQueue(new ManualTimeProvider());
+
+    [TestMethod]
+    public async Task FailPreparation_SuspendedOpponent_RequeuesEligiblePlayerAtFrontAsync()
+    {
+        // Arrange
+        var time = new ManualTimeProvider();
+        var queue = new InMemoryPublicMatchmakingQueue(time);
+        var lifecycle = new ControlledPublicGameLifecycleService
+        {
+            CreationHandler = SuspendOpponentAsync
+        };
+        var service = new PublicMatchmakingService(queue, lifecycle, time);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        MatchmakingTicket eligible = queue.Join(new MatchmakingPlayer
+        {
+            PlayerKey = "eligible", DisplayName = "Eligible", UserId = 1
+        })!;
+        queue.Join(new MatchmakingPlayer
+        {
+            PlayerKey = "suspended", DisplayName = "Suspended", UserId = 2
+        });
+        queue.Join(CreatePlayer("waiting", "Waiting"));
+        await using IAsyncEnumerator<MatchmakingNotification> reader =
+            service.ReadEventsAsync(eligible, timeout.Token).GetAsyncEnumerator();
+        await reader.MoveNextAsync();
+        await reader.MoveNextAsync();
+        time.Advance(TimeSpan.FromSeconds(PublicGameRules.CountdownSeconds));
+
+        // Act
+        await reader.MoveNextAsync();
+        await reader.MoveNextAsync();
+        await reader.MoveNextAsync();
+        time.Advance(TimeSpan.FromSeconds(PublicGameRules.CountdownSeconds));
+        await reader.MoveNextAsync();
+        var replacement = (PublicGamePreparedNotification)reader.Current;
+
+        // Assert
+        Assert.AreSame(eligible, replacement.Match.BlackTicket);
+    }
 
     [TestMethod]
     public void Join_SecondPlayerArrives_NotifiesBothOpponents()
@@ -84,6 +126,15 @@ public sealed class InMemoryPublicMatchmakingQueueTests
 
         // Assert
         Assert.IsNull(duplicateTicket);
+    }
+
+    private static Task<long> SuspendOpponentAsync(PublicMatchStartRequest preparation)
+    {
+        if (preparation.WhitePlayer.UserId == 2)
+        {
+            return Task.FromException<long>(new AccountSuspendedException(new[] { 2 }));
+        }
+        return Task.FromResult(42L);
     }
 
     private static MatchmakingPlayer CreatePlayer(string key, string displayName)

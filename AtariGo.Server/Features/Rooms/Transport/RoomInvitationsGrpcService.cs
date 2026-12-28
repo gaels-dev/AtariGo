@@ -1,6 +1,8 @@
 using Grpc.Core;
 
 using AtariGo.Server.Infrastructure.Grpc;
+using AtariGo.Server.Features.Moderation.Application.Sanctions;
+using AtariGo.Server.Features.Moderation.Transport;
 using AtariGo.Contracts;
 using AtariGo.Server.Features.Sessions.Application;
 using AtariGo.Server.Infrastructure.Configuration;
@@ -18,21 +20,25 @@ public sealed class RoomInvitationsGrpcService : RoomInvitations.RoomInvitations
     private readonly IRoomInvitationsService _roomInvitationsService;
     private readonly IRoomsService _roomsService;
     private readonly ILogger<RoomInvitationsGrpcService> _logger;
+    private readonly IAccountSanctionService _sanctions;
 
     public RoomInvitationsGrpcService(
         ISessionService sessions,
         IRoomInvitationsService invitations,
         IRoomsService rooms,
+        IAccountSanctionService sanctions,
         ILogger<RoomInvitationsGrpcService> logger)
     {
         ArgumentNullException.ThrowIfNull(sessions);
         ArgumentNullException.ThrowIfNull(invitations);
         ArgumentNullException.ThrowIfNull(rooms);
         ArgumentNullException.ThrowIfNull(logger);
+        ArgumentNullException.ThrowIfNull(sanctions);
         _sessions = sessions;
         _roomInvitationsService = invitations;
         _roomsService = rooms;
         _logger = logger;
+        _sanctions = sanctions;
     }
 
     private async Task<LobbyParticipant> AuthenticateAsync(ServerCallContext context)
@@ -201,6 +207,15 @@ public sealed class RoomInvitationsGrpcService : RoomInvitations.RoomInvitations
         try
         {
             LobbyParticipant recipient = await AuthenticateAsync(context);
+            if (request.Accept)
+            {
+                AccountSuspension? suspension = await _sanctions.FindActiveSuspensionAsync(
+                    recipient.UserId, context.CancellationToken);
+                if (suspension is not null)
+                {
+                    throw AccountSanctionGrpcErrors.CreateAccountSuspended(suspension);
+                }
+            }
             var command = new RespondRoomInvitationCommand(request.InvitationId, request.Accept);
             RoomInvitationResult result = await _roomInvitationsService.RespondAsync(
                 command, recipient, context.CancellationToken);

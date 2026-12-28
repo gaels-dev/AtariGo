@@ -4,6 +4,8 @@ using AtariGo.Server.Infrastructure.Grpc;
 using AtariGo.Contracts;
 using AtariGo.Contracts.Diagnostics;
 using AtariGo.Server.Features.Games.Application;
+using AtariGo.Server.Features.Moderation.Application.Sanctions;
+using AtariGo.Server.Features.Moderation.Transport;
 using AtariGo.Server.Features.Sessions.Application;
 using AtariGo.Server.Infrastructure.Configuration;
 using AtariGo.Server.Features.Rooms.Application;
@@ -15,12 +17,14 @@ public sealed class GameLifecycleGrpcService : GameLifecycle.GameLifecycleBase
 {
     private readonly IGameLifecycleService _gameLifecycle;
     private readonly ISessionService _sessionService;
+    private readonly IAccountSanctionService _sanctions;
 
     private readonly ILogger<GameLifecycleGrpcService> _logger;
 
     public GameLifecycleGrpcService(
         IGameLifecycleService gameLifecycle,
         ISessionService sessionService,
+        IAccountSanctionService sanctions,
         ILogger<GameLifecycleGrpcService> logger)
     {
         ArgumentNullException.ThrowIfNull(logger);
@@ -30,6 +34,8 @@ public sealed class GameLifecycleGrpcService : GameLifecycle.GameLifecycleBase
 
         _gameLifecycle = gameLifecycle;
         _sessionService = sessionService;
+        ArgumentNullException.ThrowIfNull(sanctions);
+        _sanctions = sanctions;
     }
 
     public override async Task<StartGameResponse> StartGame(
@@ -53,6 +59,7 @@ public sealed class GameLifecycleGrpcService : GameLifecycle.GameLifecycleBase
             };
             RoomOperationResult result = await _gameLifecycle.StartGameAsync(
                 command, context.CancellationToken);
+            await EnsureStartAccessAsync(result, identity.UserId, context.CancellationToken);
             RoomSnapshot room = RoomGrpcMapping.MapRoom(result);
             var response = new StartGameResponse
             {
@@ -81,5 +88,21 @@ public sealed class GameLifecycleGrpcService : GameLifecycle.GameLifecycleBase
                     { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.ServerUnavailable }
                 });
         }
+    }
+
+    private async Task EnsureStartAccessAsync(RoomOperationResult result, int userId,
+        CancellationToken cancellationToken)
+    {
+        if (result.Status != RoomOperationStatus.AccountRestricted)
+        {
+            return;
+        }
+        AccountSuspension? suspension = await _sanctions.FindActiveSuspensionAsync(
+            userId, cancellationToken);
+        if (suspension is not null)
+        {
+            throw AccountSanctionGrpcErrors.CreateAccountSuspended(suspension);
+        }
+        throw AccountSanctionGrpcErrors.CreateParticipantSuspended();
     }
 }

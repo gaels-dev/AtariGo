@@ -1040,6 +1040,9 @@
   <data name="GameBoard_Chat_Err_Muted" xml:space="preserve"><value>Chat is unavailable while your account is muted.</value></data>
   <data name="GameBoard_Chat_Err_GuestNotAllowed" xml:space="preserve"><value>Guests cannot send chat messages.</value></data>
   <data name="GameAccess_Err_Suspended" xml:space="preserve"><value>Your account is temporarily suspended. You cannot start another game yet.</value></data>
+  <data name="GameAccess_Title_Suspended" xml:space="preserve"><value>Play temporarily suspended</value></data>
+  <data name="SearchingOpponent_Msg_ParticipantSuspended" xml:space="preserve"><value>Your opponent cannot start the game. Searching for another opponent.</value></data>
+  <data name="GameAccess_Msg_SuspensionUntil" xml:space="preserve"><value>The suspension ends on {0:g}.</value></data>
   <data name="GameAccess_Err_ParticipantSuspended" xml:space="preserve"><value>A player is temporarily suspended. The game cannot start.</value></data>
   <data name="GameAccess_Err_PermissionDenied" xml:space="preserve"><value>You do not have permission to perform this operation.</value></data>
   <data name="Register_Err_UsernameAtSign" xml:space="preserve">

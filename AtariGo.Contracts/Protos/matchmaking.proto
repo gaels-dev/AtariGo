@@ -49,6 +49,7 @@ message MatchCountdownStarted {
 }
 
 message MatchCountdownCancelled {
+  bool participant_suspended = 1;
 }
 
 message PublicGamePrepared {

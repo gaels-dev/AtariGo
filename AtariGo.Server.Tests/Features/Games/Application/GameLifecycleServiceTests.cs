@@ -148,14 +148,19 @@ public sealed class GameLifecycleServiceTests
         // Act
         RoomOperationResult result = await service.StartGameAsync(
             startRequest, CancellationToken.None);
-        RoomStartReservationResult retry = scenario.Rooms.ReserveStart(startRequest);
+        RoomStartRequest retryRequest = startRequest with { ExpectedVersion = room.Version + 1 };
+        RoomStartReservationResult retry = scenario.Rooms.ReserveStart(retryRequest);
         scenario.Rooms.CancelStart(retry.Reservation!);
 
         // Assert
         Assert.AreEqual(RoomOperationStatus.AccountRestricted, result.Status);
         Assert.AreEqual(0, scenario.Context.SaveCount);
         Assert.AreEqual(RoomOperationStatus.Success, retry.Status);
-        Assert.AreEqual(room, retry.Room);
+        Assert.AreEqual(room with
+        {
+            Notice = PrivateRoomNotice.ParticipantSuspended,
+            Version = room.Version + 1
+        }, retry.Room);
     }
 
     [TestMethod]

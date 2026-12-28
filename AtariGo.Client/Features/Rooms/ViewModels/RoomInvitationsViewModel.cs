@@ -7,6 +7,7 @@ using System.Windows.Input;
 
 using AtariGo.Client.Shared.ViewModels;
 using AtariGo.Client.Features.Social.ViewModels;
+using AtariGo.Client.Features.Moderation.Services;
 using AtariGo.Client.Shared.Commands;
 using AtariGo.Client.Features.Rooms.Models;
 using AtariGo.Client.Features.Rooms.Services;
@@ -37,6 +38,7 @@ public sealed class RoomInvitationsViewModel : ViewModelBase, IDisposable
     private bool _isDisposed;
     private bool _isAcceptanceAllowed;
     private bool _isRoomAvailable = true;
+    private bool _isMessageError;
     private int _refreshGeneration;
     private string _message = string.Empty;
 
@@ -105,6 +107,12 @@ public sealed class RoomInvitationsViewModel : ViewModelBase, IDisposable
     {
         get => _message;
         private set => SetProperty(ref _message, value);
+    }
+
+    public bool IsMessageError
+    {
+        get => _isMessageError;
+        private set => SetProperty(ref _isMessageError, value);
     }
 
     public bool IsOpen
@@ -206,7 +214,7 @@ public sealed class RoomInvitationsViewModel : ViewModelBase, IDisposable
 
     public void RequestRefresh()
     {
-        if (_isDisposed || IsOutgoing)
+        if (_isDisposed)
         {
             return;
         }
@@ -242,7 +250,7 @@ public sealed class RoomInvitationsViewModel : ViewModelBase, IDisposable
         if (CanOpen)
         {
             IsOpen = true;
-            Message = string.Empty;
+            SetMessage(string.Empty);
             RequestRefresh();
         }
     }
@@ -334,7 +342,7 @@ public sealed class RoomInvitationsViewModel : ViewModelBase, IDisposable
             SendRoomInvitationResponse response = await _client.SendAsync(request, _lifetime.Token);
             if (!_isDisposed)
             {
-                Message = GetSendMessage(response, channel);
+                ShowDeliveryMessage(response, channel);
             }
         }
         finally
@@ -392,7 +400,7 @@ public sealed class RoomInvitationsViewModel : ViewModelBase, IDisposable
         }
         else
         {
-            Message = Text("Msg_Updated");
+            SetMessage(Text("Msg_Updated"));
         }
     }
 
@@ -462,7 +470,13 @@ public sealed class RoomInvitationsViewModel : ViewModelBase, IDisposable
         if (!_isDisposed)
         {
             Trace.TraceWarning("Invitation mutation was not confirmed.");
-            Message = Text(GetMutationFailureKey(exception));
+            if (AccountSuspensionNotice.TryShow(exception, _navigation))
+            {
+                IsOpen = false;
+                SetMessage(string.Empty);
+                return;
+            }
+            SetMessage(Text(GetMutationFailureKey(exception)), true);
             RequestRefresh();
         }
     }
@@ -486,7 +500,7 @@ public sealed class RoomInvitationsViewModel : ViewModelBase, IDisposable
     {
         if (!_isDisposed)
         {
-            Message = ClientFailureMessages.GetMessage(exception);
+            SetMessage(ClientFailureMessages.GetMessage(exception), true);
         }
     }
 
@@ -497,13 +511,20 @@ public sealed class RoomInvitationsViewModel : ViewModelBase, IDisposable
             resourceKey, CultureInfo.CurrentUICulture) ?? resourceKey;
     }
 
-    private static string GetSendMessage(SendRoomInvitationResponse response,
+    private void SetMessage(string message, bool isError = false)
+    {
+        IsMessageError = isError;
+        Message = message;
+    }
+
+    private void ShowDeliveryMessage(SendRoomInvitationResponse response,
         RoomInvitationDeliveryChannel channel)
     {
         if (response.DeliveryStatus == RoomInvitationDeliveryStatus.RateLimited)
         {
-            return string.Format(CultureInfo.CurrentCulture,
-                Text("Err_RateLimited"), response.RetryAfterSeconds);
+            SetMessage(string.Format(CultureInfo.CurrentCulture,
+                Text("Err_RateLimited"), response.RetryAfterSeconds), true);
+            return;
         }
         RoomInvitationDeliveryStatus status = response.DeliveryStatus;
         if (channel == RoomInvitationDeliveryChannel.Email
@@ -523,6 +544,8 @@ public sealed class RoomInvitationsViewModel : ViewModelBase, IDisposable
             RoomInvitationDeliveryStatus.InApp => "Msg_Sent",
             _ => "Err_" + status
         };
-        return Text(key);
+        bool isError = status is not (RoomInvitationDeliveryStatus.InApp
+            or RoomInvitationDeliveryStatus.EmailAccepted);
+        SetMessage(Text(key), isError);
     }
 }

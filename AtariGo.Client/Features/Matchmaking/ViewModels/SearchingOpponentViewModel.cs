@@ -9,6 +9,7 @@ using AtariGo.Client.Features.Games.Models;
 using AtariGo.Client.Shared.Commands;
 using AtariGo.Client.Features.Matchmaking.Models;
 using AtariGo.Client.Features.Matchmaking.Services;
+using AtariGo.Client.Features.Moderation.Services;
 using AtariGo.Client.Shared.Models;
 using AtariGo.Client.Properties;
 using AtariGo.Client.Shared.Services;
@@ -176,7 +177,7 @@ public sealed class SearchingOpponentViewModel : ViewModelBase, IDisposable
                 StartCountdown(matchmakingEvent.MatchCountdownStarted);
                 break;
             case MatchmakingEvent.EventOneofCase.MatchCountdownCancelled:
-                ResumeSearch();
+                ResumeSearch(matchmakingEvent.MatchCountdownCancelled.ParticipantSuspended);
                 break;
             case MatchmakingEvent.EventOneofCase.PublicGamePrepared:
                 PrepareGame(matchmakingEvent.PublicGamePrepared.GameId);
@@ -196,14 +197,19 @@ public sealed class SearchingOpponentViewModel : ViewModelBase, IDisposable
         _showingRequeueNotice = false;
     }
 
-    private void ResumeSearch()
+    private void ResumeSearch(bool participantSuspended)
     {
         DiscardPreparation();
         StopCountdown();
         _showingRequeueNotice = true;
         OpponentName = GetLocalizedMessage("SearchingOpponent_Lbl_Searching");
         CountdownSeconds = 0;
-        StatusMessage = GetLocalizedMessage("SearchingOpponent_Msg_OpponentDisconnected");
+        string messageKey = "SearchingOpponent_Msg_OpponentDisconnected";
+        if (participantSuspended)
+        {
+            messageKey = "SearchingOpponent_Msg_ParticipantSuspended";
+        }
+        StatusMessage = GetLocalizedMessage(messageKey);
     }
 
     private void StartCountdown(MatchCountdownStarted countdown)
@@ -281,12 +287,22 @@ public sealed class SearchingOpponentViewModel : ViewModelBase, IDisposable
 
     private void HandleSearchFailure(Exception exception)
     {
+        if (_isDisposed)
+        {
+            return;
+        }
         ClientFailureReason reason = GrpcClientFailures.GetReason(exception);
         if (_isGuest && reason is ClientFailureReason.SessionExpired
             or ClientFailureReason.CredentialRevoked)
         {
             Dispose();
             _navigationService.SignOutAfterSessionExpired(ClientFailureReason.GuestIdentityInvalid);
+            return;
+        }
+        if (GrpcClientFailures.IsAccountSuspension(exception))
+        {
+            string message = ClientFailureMessages.GetGameAccessMessage(exception);
+            ReturnToLobby(message, AccountSuspensionNotice.CreateDialog(message));
             return;
         }
         string? resourceKey = reason switch
@@ -309,14 +325,14 @@ public sealed class SearchingOpponentViewModel : ViewModelBase, IDisposable
         }
     }
 
-    private void ReturnToLobby(string message)
+    private void ReturnToLobby(string message, GameOverDialogViewModel? notice = null)
     {
         StopCountdown();
         DiscardPreparation();
         CountdownSeconds = 0;
         StatusMessage = message;
         _navigationService.NavigateToMainMenu();
-        var dialog = new GameOverDialogViewModel(
+        GameOverDialogViewModel dialog = notice ?? new GameOverDialogViewModel(
             GetLocalizedMessage("SearchingOpponent_Title_ConnectionClosed"), message,
             GetLocalizedMessage("ReportPlayer_Btn_Close"));
         _navigationService.OpenDialog(dialog);

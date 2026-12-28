@@ -5,6 +5,10 @@ namespace AtariGo.Client.Tests.Features.Rooms.Support;
 
 internal sealed class StubRoomsClient : IRoomsClient
 {
+    public Exception? CreationFailure { get; set; }
+
+    public Exception? JoinFailure { get; set; }
+
     public RoomSnapshot Room
     {
         get;
@@ -85,6 +89,10 @@ internal sealed class StubRoomsClient : IRoomsClient
         CancellationToken cancellationToken)
     {
         CreatedConfiguration = configuration;
+        if (CreationFailure is not null)
+        {
+            return Task.FromException<RoomSnapshot>(CreationFailure);
+        }
         return Task.FromResult(Room);
     }
 
@@ -93,6 +101,10 @@ internal sealed class StubRoomsClient : IRoomsClient
         CancellationToken cancellationToken)
     {
         JoinedCode = invitationCode;
+        if (JoinFailure is not null)
+        {
+            return Task.FromException<JoinRoomResponse>(JoinFailure);
+        }
         return Task.FromResult(new JoinRoomResponse
         {
             Room = Room,

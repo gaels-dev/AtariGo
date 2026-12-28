@@ -20,6 +20,135 @@ namespace AtariGo.Client.Tests.Features.Rooms.ViewModels;
 public sealed class RoomInvitationsViewModelTests
 {
     [TestMethod]
+    [DataRow(RoomInvitationDeliveryStatus.EmailAccepted, false)]
+    [DataRow(RoomInvitationDeliveryStatus.EmailUnavailable, true)]
+    [DataRow(RoomInvitationDeliveryStatus.RateLimited, true)]
+    public async Task SendEmailCommand_DeliveryResult_SetsMessageErrorAsync(
+        RoomInvitationDeliveryStatus status, bool expectedError)
+    {
+        // Arrange
+        var client = new StubRoomInvitationsClient
+        {
+            SendHandler = () => Task.FromResult(new SendRoomInvitationResponse
+            {
+                DeliveryStatus = status
+            })
+        };
+        var context = new RoomInvitationsNavigationContext(42);
+        context.Friends.Add(new FriendItemViewModel(7, "Friend", false));
+        using RoomInvitationsViewModel model = Create(client, context);
+        model.SelectedEmailFriend = context.Friends[0];
+
+        // Act
+        await CommandExecution.ExecuteAsync(model.SendEmailCommand, null);
+
+        // Assert
+        Assert.AreEqual(expectedError, model.IsMessageError);
+    }
+
+    [TestMethod]
+    public async Task AcceptCommand_InvitationNoLongerPending_MarksMessageAsErrorAsync()
+    {
+        // Arrange
+        StubRoomInvitationsClient client = IncomingClient();
+        client.RespondHandler = () => Task.FromException<RespondRoomInvitationResponse>(
+            new RpcException(new Status(StatusCode.FailedPrecondition, "InvitationUnavailable")));
+        using RoomInvitationsViewModel model = Create(
+            client, new RoomInvitationsNavigationContext(0));
+        model.IsAcceptanceAllowed = true;
+        model.RequestRefresh();
+        model.SelectedInvitation = model.Invitations[0];
+
+        // Act
+        await CommandExecution.ExecuteAsync(model.AcceptCommand, null);
+
+        // Assert
+        Assert.IsTrue(model.IsMessageError);
+    }
+
+    [TestMethod]
+    public void RequestRefresh_LoadFailure_MarksMessageAsError()
+    {
+        // Arrange
+        var client = new StubRoomInvitationsClient
+        {
+            ListHandler = () => Task.FromException<ListRoomInvitationsResponse>(
+                new RpcException(new Status(StatusCode.Unavailable, "Unavailable")))
+        };
+        using RoomInvitationsViewModel model = Create(
+            client, new RoomInvitationsNavigationContext(0));
+
+        // Act
+        model.RequestRefresh();
+
+        // Assert
+        Assert.IsTrue(model.IsMessageError);
+    }
+
+    [TestMethod]
+    public void OpenCommand_AfterLoadFailure_ClearsMessageError()
+    {
+        // Arrange
+        var client = new StubRoomInvitationsClient
+        {
+            ListHandler = () => Task.FromException<ListRoomInvitationsResponse>(
+                new RpcException(new Status(StatusCode.Unavailable, "Unavailable")))
+        };
+        using RoomInvitationsViewModel model = Create(
+            client, new RoomInvitationsNavigationContext(0));
+        model.IsAcceptanceAllowed = true;
+        model.RequestRefresh();
+        client.ListHandler = null;
+
+        // Act
+        model.OpenCommand.Execute(null);
+
+        // Assert
+        Assert.IsFalse(model.IsMessageError);
+    }
+
+    [TestMethod]
+    public void RequestRefresh_OutgoingInvitations_DoesNotShowNotice()
+    {
+        // Arrange
+        INavigationService navigation =
+            DispatchProxy.Create<INavigationService, RecordingNavigationProxy>();
+        StubRoomInvitationsClient client = IncomingClient();
+        using var model = new RoomInvitationsViewModel(navigation, client,
+            new RoomInvitationsNavigationContext(42));
+
+        // Act
+        model.RequestRefresh();
+        model.RequestRefresh();
+
+        // Assert
+        Assert.IsEmpty(((RecordingNavigationProxy)navigation).Calls);
+    }
+
+    [TestMethod]
+    public async Task AcceptCommand_SuspendedAccount_ShowsNoticeWithoutEnteringRoomAsync()
+    {
+        // Arrange
+        INavigationService navigation =
+            DispatchProxy.Create<INavigationService, RecordingNavigationProxy>();
+        var failure = new RpcException(new Status(StatusCode.PermissionDenied, "Suspended"),
+            new Metadata { { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.AccountSuspended } });
+        StubRoomInvitationsClient client = IncomingClient();
+        client.RespondHandler = () => Task.FromException<RespondRoomInvitationResponse>(failure);
+        using var model = new RoomInvitationsViewModel(navigation, client,
+            new RoomInvitationsNavigationContext(0)) { IsAcceptanceAllowed = true };
+        model.SelectedInvitation = new RoomInvitationItemViewModel(
+            client.ListResponse.Invitations.Single());
+
+        // Act
+        await CommandExecution.ExecuteAsync(model.AcceptCommand, null);
+
+        // Assert
+        CollectionAssert.AreEqual(new[] { nameof(INavigationService.OpenDialog) },
+            ((RecordingNavigationProxy)navigation).Calls.ToArray());
+    }
+
+    [TestMethod]
     public async Task SendCommand_MenuRecipient_TargetsChosenFriendAsync()
     {
         // Arrange

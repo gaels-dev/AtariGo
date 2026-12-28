@@ -1039,6 +1039,9 @@
   <data name="GameBoard_Chat_Err_Muted" xml:space="preserve"><value>Du kannst keine Chatnachrichten senden, solange dein Konto stummgeschaltet ist.</value></data>
   <data name="GameBoard_Chat_Err_GuestNotAllowed" xml:space="preserve"><value>Gäste können keine Chatnachrichten senden.</value></data>
   <data name="GameAccess_Err_Suspended" xml:space="preserve"><value>Dein Konto ist vorübergehend gesperrt. Du kannst noch kein neues Spiel starten.</value></data>
+  <data name="GameAccess_Title_Suspended" xml:space="preserve"><value>Vorübergehende Spielsperre</value></data>
+  <data name="SearchingOpponent_Msg_ParticipantSuspended" xml:space="preserve"><value>Dein Gegner kann das Spiel nicht starten. Suche nach einem anderen Gegner.</value></data>
+  <data name="GameAccess_Msg_SuspensionUntil" xml:space="preserve"><value>Die Sperre endet am {0:g}.</value></data>
   <data name="GameAccess_Err_ParticipantSuspended" xml:space="preserve"><value>Ein Spieler ist vorübergehend gesperrt. Das Spiel kann nicht beginnen.</value></data>
   <data name="GameAccess_Err_PermissionDenied" xml:space="preserve"><value>Du bist nicht berechtigt, diese Aktion auszuführen.</value></data>
   <data name="Register_Err_UsernameAtSign" xml:space="preserve">

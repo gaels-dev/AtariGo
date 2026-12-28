@@ -36,6 +36,30 @@ public sealed class MatchmakingGrpcServiceTests
     private const string GuestCredentialHeader = "x-guest-credential";
 
     [TestMethod]
+    public async Task SearchPublicMatch_SuspendedAccount_ReturnsSuspensionExpiryAsync()
+    {
+        // Arrange
+        var sanctions = new AllowAllAccountSanctionService { IsSuspended = true };
+        await using WebApplication app = await StartServerAsync(sanctions: sanctions);
+        using GrpcChannel channel = GrpcChannel.ForAddress(app.Urls.Single());
+        var client = new Contracts.Matchmaking.MatchmakingClient(channel);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(TestTimeoutSeconds));
+        var headers = new Metadata { { "authorization", "Bearer host" } };
+        string expected = new DateTimeOffset(sanctions.Suspension.EndsAtUtc).ToUnixTimeSeconds()
+            .ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        // Act
+        using AsyncServerStreamingCall<MatchmakingEvent> search = client.SearchPublicMatch(
+            new SearchPublicMatchRequest(), headers, cancellationToken: timeout.Token);
+        RpcException failure = await Assert.ThrowsExactlyAsync<RpcException>(() =>
+            search.ResponseStream.MoveNext(timeout.Token));
+
+        // Assert
+        Assert.AreEqual(expected,
+            failure.Trailers.GetValue(GrpcFailureCodes.SuspensionEndsAtTrailerKey));
+    }
+
+    [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
     public async Task SearchPublicMatch_AmbiguousCredentials_ReturnsGeneralRejectionAsync(
@@ -334,7 +358,8 @@ public sealed class MatchmakingGrpcServiceTests
 
 
     private static async Task<WebApplication> StartServerAsync(
-        IGameLifecycleService? lifecycle = null, TimeProvider? timeProvider = null)
+        IGameLifecycleService? lifecycle = null, TimeProvider? timeProvider = null,
+        IAccountSanctionService? sanctions = null)
     {
         WebApplicationBuilder builder = WebApplication.CreateBuilder();
         builder.Configuration.Sources.Clear();
@@ -347,8 +372,8 @@ public sealed class MatchmakingGrpcServiceTests
         builder.Services.AddSingleton<InMemoryPublicMatchmakingQueue>();
         builder.Services.AddScoped<PublicMatchmakingService>();
         builder.Services.AddSingleton<ISessionService, TestRoomSessionService>();
-        builder.Services.AddSingleton<IAccountSanctionService,
-            AllowAllAccountSanctionService>();
+        builder.Services.AddSingleton<IAccountSanctionService>(
+            sanctions ?? new AllowAllAccountSanctionService());
         builder.Services.AddSingleton<IRoomInvitationNotifier, SessionConnectionRegistry>();
         builder.Services.AddSingleton<IRoomsService, RoomsService>();
         builder.Services.AddSingleton<IGameLifecycleService>(provider => lifecycle

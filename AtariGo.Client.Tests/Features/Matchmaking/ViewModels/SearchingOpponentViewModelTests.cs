@@ -25,6 +25,45 @@ namespace AtariGo.Client.Tests.Features.Matchmaking.ViewModels;
 [TestCategory("Unit")]
 public sealed class SearchingOpponentViewModelTests
 {
+    [TestMethod]
+    public async Task SearchTask_RequeuedAfterSuspension_PreservesReasonAsync()
+    {
+        // Arrange
+        await using SearchScenario scenario = new SearchScenario();
+        await scenario.Matchmaking.PublishAsync(CreateCountdown());
+        await scenario.Matchmaking.PublishAsync(new MatchmakingEvent
+        {
+            MatchCountdownCancelled = new MatchCountdownCancelled { ParticipantSuspended = true }
+        });
+
+        // Act
+        await scenario.Matchmaking.PublishAsync(new MatchmakingEvent
+        {
+            SearchQueued = new SearchQueued()
+        });
+
+        // Assert
+        Assert.AreEqual(GetLocalizedMessage("SearchingOpponent_Msg_ParticipantSuspended"),
+            scenario.ViewModel.StatusMessage);
+    }
+
+    [TestMethod]
+    public async Task SearchTask_SuspendedAccount_ShowsNoticeWithAcceptButtonAsync()
+    {
+        // Arrange
+        await using SearchScenario scenario = new SearchScenario();
+        var failure = new RpcException(new Status(StatusCode.PermissionDenied, "Suspended"),
+            new Metadata { { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.AccountSuspended } });
+
+        // Act
+        scenario.Matchmaking.Fail(failure);
+        await scenario.ViewModel.SearchTask.WaitAsync(completionTimeout);
+        var dialog = scenario.Navigation.OpenedDialog as GameOverDialogViewModel;
+
+        // Assert
+        Assert.AreEqual(Resources.Lang_Btn_Accept, dialog?.ActionButtonText);
+    }
+
     private static readonly TimeSpan completionTimeout = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan testCountdownDuration = TimeSpan.FromHours(1);
 
@@ -339,6 +378,11 @@ public sealed class SearchingOpponentViewModelTests
         {
             _events.Writer.TryComplete(new RpcException(
                 new Status(status, "PRIVATE_MATCHMAKING_DETAIL")));
+        }
+
+        public void Fail(RpcException failure)
+        {
+            _events.Writer.TryComplete(failure);
         }
 
         public void Complete()

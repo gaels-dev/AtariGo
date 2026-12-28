@@ -17,40 +17,36 @@ public sealed partial class ReportServiceTests
     private const int ReporterCount = 6;
 
     [TestMethod]
-    public async Task SubmitReportAsync_DistinctReporters_CreateProgressiveSuspensions()
+    [DataRow(ReportSubmissionCategory.Chat, 25, "ChatMute")]
+    [DataRow(ReportSubmissionCategory.Inactivity, 1, "TemporarySuspension")]
+    [DataRow(ReportSubmissionCategory.Manipulation, 1, "TemporarySuspension")]
+    public async Task SubmitReportAsync_DistinctGroups_CreateFixedSanctionsAsync(
+        ReportSubmissionCategory category, int groupDelayHours, string expectedType)
     {
         // Arrange
         await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
         await using AtariGoDbContext context = database.CreateContext();
-        (User target, List<User> reporters, List<Game> games) = await SeedAsync(context);
-        ReportService service = new ReportService(context, TimeProvider.System);
+        (User target, _, List<Game> games) = await SeedAsync(context);
+        ManualTimeProvider time = new ManualTimeProvider();
+        ReportService service = new ReportService(context, time);
 
         // Act
         for (int index = 0; index < ReporterCount; index++)
         {
-            SessionIdentity identity = new SessionIdentity(
-                reporters[index].UserId, reporters[index].UserName);
-            SubmitReportCommand command = new SubmitReportCommand(
-                games[index].GameId, ReportSubmissionCategory.Inactivity, null);
-            ReportSubmissionResult result = await service.SubmitReportAsync(
-                identity, command, CancellationToken.None);
-            Assert.AreEqual(ReportSubmissionStatus.Accepted, result.Status);
+            if (index == 3)
+            {
+                time.Advance(TimeSpan.FromHours(groupDelayHours));
+            }
+            await SubmitGameReportAsync(service, games[index], category);
         }
 
         // Assert
         List<Sanction> sanctions = await context.Sanctions.AsNoTracking()
-            .Where(sanction => sanction.UserId == target.UserId)
-            .OrderBy(sanction => sanction.Threshold).ToListAsync();
-        Assert.AreEqual(2, sanctions.Count);
-        Assert.AreEqual(3, sanctions[0].Threshold);
-        Assert.AreEqual(6, sanctions[1].Threshold);
-        Assert.AreEqual("TemporarySuspension", sanctions[0].SanctionType);
-        Assert.AreEqual(1, (sanctions[0].EndsAt - sanctions[0].StartedAt).TotalDays);
-        Assert.AreEqual(3, (sanctions[1].EndsAt - sanctions[1].StartedAt).TotalDays);
-        AccountSanctionService access = new AccountSanctionService(
-            context, TimeProvider.System);
-        Assert.IsTrue(await access.HasActiveSuspensionAsync(
-            target.UserId, CancellationToken.None));
+            .Where(sanction => sanction.UserId == target.UserId
+                && sanction.SanctionType == expectedType)
+            .OrderBy(sanction => sanction.TriggeringReportId).ToListAsync();
+        CollectionAssert.AreEqual(new[] { 24d, 24d }, sanctions
+            .Select(sanction => (sanction.EndsAt - sanction.StartedAt).TotalHours).ToArray());
     }
 
     [TestMethod]
@@ -91,7 +87,7 @@ public sealed partial class ReportServiceTests
     }
 
     [TestMethod]
-    public async Task SubmitReportAsync_WindowReturnsToThree_CreatesAnotherSanction()
+    public async Task SubmitReportAsync_NewGroupAfterThirtyDays_CreatesAnotherSanctionAsync()
     {
         // Arrange
         await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
@@ -124,40 +120,31 @@ public sealed partial class ReportServiceTests
     }
 
     [TestMethod]
-    public async Task SubmitReportAsync_PreviousLaterEnd_PreservesLaterExpiration()
+    public async Task SubmitReportAsync_PreviousLaterEnd_PreservesLaterExpirationAsync()
     {
         // Arrange
         await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
         await using AtariGoDbContext context = database.CreateContext();
         (User target, List<User> reporters, List<Game> games) = await SeedAsync(context);
         ReportService service = new ReportService(context, TimeProvider.System);
-        for (int index = 0; index < 2; index++)
+        for (int index = 0; index < 3; index++)
         {
-            await service.SubmitReportAsync(
-                new SessionIdentity(reporters[index].UserId, reporters[index].UserName),
-                new SubmitReportCommand(
-                    games[index].GameId, ReportSubmissionCategory.Inactivity, null),
-                CancellationToken.None);
+            await SubmitGameReportAsync(service, games[index], ReportSubmissionCategory.Inactivity);
         }
-        Report firstReport = await context.Reports.OrderBy(report => report.ReportId)
-            .FirstAsync();
-        DateTime laterEnd = firstReport.CreatedAt.AddDays(7);
-        context.Sanctions.Add(new Sanction
-        {
-            UserId = target.UserId, TriggeringReport = firstReport,
-            SanctionType = "TemporarySuspension", Threshold = 9,
-            StartedAt = firstReport.CreatedAt, EndsAt = laterEnd
-        });
+        Sanction previous = await context.Sanctions.SingleAsync();
+        DateTime laterEnd = previous.StartedAt.AddDays(7);
+        previous.EndsAt = laterEnd;
+        previous.Threshold = 9;
         await context.SaveChangesAsync();
+        for (int index = 3; index < 5; index++)
+        {
+            await SubmitGameReportAsync(service, games[index], ReportSubmissionCategory.Inactivity);
+        }
 
         // Act
-        ReportSubmissionResult result = await service.SubmitReportAsync(
-            new SessionIdentity(reporters[2].UserId, reporters[2].UserName),
-            new SubmitReportCommand(games[2].GameId, ReportSubmissionCategory.Inactivity, null),
-            CancellationToken.None);
+        await SubmitGameReportAsync(service, games[5], ReportSubmissionCategory.Inactivity);
 
         // Assert
-        Assert.AreEqual(ReportSubmissionStatus.Accepted, result.Status);
         Sanction latest = await context.Sanctions.AsNoTracking()
             .SingleAsync(sanction => sanction.Threshold == 3);
         Assert.AreEqual(laterEnd, latest.EndsAt);
@@ -183,28 +170,43 @@ public sealed partial class ReportServiceTests
                 State = "Active", RegistrationDate = now
             };
             reporters.Add(reporter);
-            Game game = new Game
-            {
-                GameConfiguration = new GameConfiguration
-                {
-                    CaptureGoal = 1, GameTimeSeconds = 600, TurnTimeSeconds = 30
-                },
-                GameType = "Public", State = "InProgress", StartedAt = now
-            };
-            game.GamePlayers.Add(new GamePlayer
-            {
-                User = reporter, StoneColor = "Black", TurnOrder = 1,
-                Result = "Pending", JoinedAt = now
-            });
-            game.GamePlayers.Add(new GamePlayer
-            {
-                User = target, StoneColor = "White", TurnOrder = 2,
-                Result = "Pending", JoinedAt = now
-            });
-            games.Add(game);
+            games.Add(CreateReportableGame(reporter, target));
         }
         context.Games.AddRange(games);
         await context.SaveChangesAsync();
         return (target, reporters, games);
+    }
+
+    private static Game CreateReportableGame(User reporter, User target)
+    {
+        DateTime now = DateTime.UtcNow;
+        Game game = new Game
+        {
+            GameConfiguration = new GameConfiguration
+            {
+                CaptureGoal = 1, GameTimeSeconds = 600, TurnTimeSeconds = 30
+            },
+            GameType = "Public", State = "InProgress", StartedAt = now
+        };
+        game.GamePlayers.Add(new GamePlayer
+        {
+            User = reporter, StoneColor = "Black", TurnOrder = 1,
+            Result = "Pending", JoinedAt = now
+        });
+        game.GamePlayers.Add(new GamePlayer
+        {
+            User = target, StoneColor = "White", TurnOrder = 2,
+            Result = "Pending", JoinedAt = now
+        });
+        return game;
+    }
+
+    private static Task<ReportSubmissionResult> SubmitGameReportAsync(ReportService service,
+        Game game, ReportSubmissionCategory category)
+    {
+        User reporter = game.GamePlayers.Single(player => player.TurnOrder == 1).User!;
+        SessionIdentity identity = new SessionIdentity(reporter.UserId, reporter.UserName);
+        SubmitReportCommand command = new SubmitReportCommand(game.GameId, category, null);
+        return service.SubmitReportAsync(identity, command, CancellationToken.None);
     }
 }

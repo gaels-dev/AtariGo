@@ -22,6 +22,58 @@ namespace AtariGo.Client.Tests.Features.Rooms.ViewModels;
 public sealed class PrivateRoomLobbyViewModelTests
 {
     [TestMethod]
+    public async Task WatchRoomAsync_BlockedStart_NotifiesGuestOnlyOnceAsync()
+    {
+        // Arrange
+        StubRoomsClient client = CreateWaitingClient();
+        RoomSnapshot blocked = client.Room.Clone();
+        blocked.Notice = RoomNotice.ParticipantSuspended;
+        blocked.Version++;
+        client.Updates.Add(blocked);
+        client.Updates.Add(blocked.Clone());
+        RoomSnapshot started = blocked.Clone();
+        started.Notice = RoomNotice.None;
+        started.State = RoomState.Started;
+        started.GameId = 42;
+        started.Version++;
+        client.Updates.Add(started);
+        INavigationService navigation =
+            DispatchProxy.Create<INavigationService, RecordingNavigationProxy>();
+        using var model = new PrivateRoomLobbyViewModel(navigation,
+            new PrivateRoomSession(client, client.Room),
+            new PrivateRoomNavigationContext(client.Room, false));
+
+        // Act
+        await model.WatchRoomAsync();
+
+        // Assert
+        Assert.AreEqual(1, ((RecordingNavigationProxy)navigation).Calls.Count(
+            call => call == nameof(INavigationService.OpenDialog)));
+    }
+
+    [TestMethod]
+    public async Task StartGameCommand_SuspendedAccount_ShowsNoticeWithoutSigningOutAsync()
+    {
+        // Arrange
+        INavigationService navigation =
+            DispatchProxy.Create<INavigationService, RecordingNavigationProxy>();
+        var failure = new RpcException(new Status(StatusCode.PermissionDenied, "Suspended"),
+            new Metadata { { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.AccountSuspended } });
+        StubRoomsClient client = CreateWaitingClient();
+        client.StartHandler = _ => Task.FromException(failure);
+        using var model = new PrivateRoomLobbyViewModel(navigation,
+            new PrivateRoomSession(client, client.Room),
+            new PrivateRoomNavigationContext(client.Room, true));
+
+        // Act
+        await CommandExecution.ExecuteAsync(model.StartGameCommand, null);
+
+        // Assert
+        CollectionAssert.AreEqual(new[] { nameof(INavigationService.OpenDialog) },
+            ((RecordingNavigationProxy)navigation).Calls.ToArray());
+    }
+
+    [TestMethod]
     public void CaptureGoals_PrivateRoom_OffersAllowedSelections()
     {
         // Arrange

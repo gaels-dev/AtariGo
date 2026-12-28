@@ -83,6 +83,7 @@ internal static class RoomGrpcMapping
             PrivateRoomNotice.StartRecovery => RoomNotice.StartRecovery,
             PrivateRoomNotice.StartExpired => RoomNotice.StartExpired,
             PrivateRoomNotice.SavedStartDisconnected => RoomNotice.SavedStartDisconnected,
+            PrivateRoomNotice.ParticipantSuspended => RoomNotice.ParticipantSuspended,
             _ => RoomNotice.None
         };
     }

@@ -47,6 +47,13 @@ public static class GrpcClientFailures
             or ClientFailureReason.ServerUnavailable;
     }
 
+    public static bool IsAccountSuspension(Exception exception)
+    {
+        return GetReason(exception) == ClientFailureReason.PermissionDenied
+            && GetErrorCode(exception) is GrpcFailureCodes.AccountSuspended
+                or GrpcFailureCodes.ParticipantSuspended;
+    }
+
     public static bool IsTransportFailure(Exception exception)
     {
         ArgumentNullException.ThrowIfNull(exception);
@@ -62,6 +69,19 @@ public static class GrpcClientFailures
             RpcException rpc => rpc.Trailers.GetValue(GrpcFailureCodes.TrailerKey)
                 ?? rpc.Status.Detail,
             _ => string.Empty
+        };
+    }
+
+    public static string? GetTrailerValue(Exception exception, string key)
+    {
+        ArgumentNullException.ThrowIfNull(exception);
+        ArgumentNullException.ThrowIfNull(key);
+        return exception switch
+        {
+            RpcException rpc => rpc.Trailers.GetValue(key),
+            ClientRequestException { InnerException: RpcException rpc } =>
+                rpc.Trailers.GetValue(key),
+            _ => null
         };
     }
 

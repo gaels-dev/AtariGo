@@ -35,13 +35,13 @@ AtariGo.Client/Features/Lobby/
 
 AtariGo.Server/Features/Moderation/
   Application/
-    Reports/    Validación y guardado de reportes y creación de sanciones progresivas
+    Reports/    Validación de reportes y sanciones de 24 horas por grupos de tres denunciantes
     Sanctions/  Consulta de suspensiones activas y rechazo de acceso a partidas
   Transport/    Endpoint gRPC de reportes y conversión de resultados
 
 AtariGo.Client/Features/Moderation/
   Models/       Categorías, datos y resultados de reporte
-  Services/     Cliente gRPC de reportes e interfaz
+  Services/     Cliente gRPC de reportes y presentación del aviso de suspensión
   ViewModels/   Estado y comandos del diálogo de reporte
   Views/        Diálogo para reportar al oponente
 
@@ -127,6 +127,31 @@ AtariGo.Client/Features/Rooms/
   Services/     Clientes gRPC y sesión de observación e inicio de sala privada
   Models/       Contextos de navegación y actualizaciones de la sesión de sala
 ```
+
+En moderación, cada grupo se cuenta por jugador y categoría, con reportes de los últimos
+30 días y un solo aporte por denunciante. El mayor `TriggeringReportId` de sus sanciones
+cierra el tramo ya evaluado, aunque la sanción haya vencido o sido revocada. Otro grupo puede
+incluir al mismo denunciante mediante otra partida. Chat genera silencio; inactividad y
+manipulación generan suspensión de cuenta. Las sanciones nuevas usan `Threshold = 3` y
+vencen 24 horas después del nuevo grupo, conservando cualquier vencimiento activo posterior
+del mismo tipo. El reporte y su posible sanción se guardan juntos en la transacción
+existente, sin cambiar el esquema de la BD.
+
+La consulta de suspensión también devuelve su categoría y vencimiento. Al denegar el acceso
+del jugador sancionado, el servidor envía esos datos en metadatos gRPC y el cliente muestra
+el aviso localizado con la fecha y hora locales, reutilizando el diálogo existente. Los
+datos de suspensión de otro participante conservan el aviso general. Aceptar invitaciones
+privadas exige comprobar primero la suspensión, antes de aceptar o incorporar al jugador
+a la sala; rechazar una invitación sigue permitido. Un intento de aceptación bloqueado deja
+la invitación pendiente y muestra el aviso de suspensión únicamente al destinatario que
+intenta aceptarla; el remitente no recibe un aviso por ese intento.
+El rechazo por suspensión al iniciar una privada libera la reserva y publica un aviso de
+sala para el otro participante; no activa la recuperación de conexión ni guarda una partida.
+
+Si la suspensión aparece durante la cuenta regresiva pública, la creación identifica al
+jugador suspendido antes de guardar. La cola cierra únicamente su búsqueda y conserva el
+stream del jugador habilitado, al que coloca al frente para el siguiente emparejamiento.
+La cancelación indica el motivo general para no presentarlo como una desconexión del rival.
 
 `Transport` convierte contratos gRPC a tipos de `Application`; la cola y el servicio de
 emparejamiento conservan sus responsabilidades. La creación persistente y las confirmaciones

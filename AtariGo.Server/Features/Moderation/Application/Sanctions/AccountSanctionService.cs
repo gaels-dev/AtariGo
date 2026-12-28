@@ -17,15 +17,27 @@ public sealed class AccountSanctionService : IAccountSanctionService
         _timeProvider = timeProvider;
     }
 
-    public Task<bool> HasActiveSuspensionAsync(int userId, CancellationToken cancellationToken)
+    public async Task<bool> HasActiveSuspensionAsync(int userId,
+        CancellationToken cancellationToken)
+    {
+        return await FindActiveSuspensionAsync(userId, cancellationToken) is not null;
+    }
+
+    public Task<AccountSuspension?> FindActiveSuspensionAsync(int userId,
+        CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(userId);
         DateTime now = DateTime.UnixEpoch.AddSeconds(
             _timeProvider.GetUtcNow().ToUnixTimeSeconds());
-        return _dbContext.Sanctions.AsNoTracking().AnyAsync(sanction =>
-            sanction.UserId == userId
-            && sanction.SanctionType == DatabaseValues.SanctionTypes.TemporarySuspension
-            && sanction.RevokedAt == null && sanction.StartedAt <= now
-            && sanction.EndsAt > now, cancellationToken);
+        return _dbContext.Sanctions.AsNoTracking()
+            .Where(sanction => sanction.UserId == userId
+                && sanction.SanctionType == DatabaseValues.SanctionTypes.TemporarySuspension
+                && sanction.RevokedAt == null && sanction.StartedAt <= now
+                && sanction.EndsAt > now)
+            .OrderByDescending(sanction => sanction.EndsAt)
+            .ThenByDescending(sanction => sanction.SanctionId)
+            .Select(sanction => new AccountSuspension(
+                sanction.TriggeringReport.Category, sanction.EndsAt))
+            .FirstOrDefaultAsync(cancellationToken);
     }
 }

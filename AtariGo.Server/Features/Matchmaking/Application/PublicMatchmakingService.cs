@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 
 using AtariGo.Server.Features.Games.Application;
+using AtariGo.Server.Features.Moderation.Application.Sanctions;
 using AtariGo.Server.Features.Rooms.Application;
 
 namespace AtariGo.Server.Features.Matchmaking.Application;
@@ -126,6 +127,10 @@ public sealed class PublicMatchmakingService
             long gameId = await _gameLifecycle.StartPublicGameAsync(
                 request, CancellationToken.None);
             _queue.PrepareGame(match, gameId);
+        }
+        catch (AccountSuspendedException exception)
+        {
+            _queue.FailPreparation(match, exception);
         }
         catch (Exception exception)
         {

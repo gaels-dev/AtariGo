@@ -6,6 +6,7 @@ using AtariGo.Client.Shared.Commands;
 using AtariGo.Client.Features.Authentication.Services;
 using AtariGo.Client.Features.Rooms.Models;
 using AtariGo.Client.Features.Rooms.Services;
+using AtariGo.Client.Features.Moderation.Services;
 using AtariGo.Client.Shared.Services;
 using AtariGo.Client.Shared.Services.Navigation;
 using AtariGo.Contracts;
@@ -110,6 +111,15 @@ namespace AtariGo.Client.Features.Rooms.ViewModels
 
         private void ShowFailure(Exception exception)
         {
+            if (_lifetimeCancellation.IsCancellationRequested)
+            {
+                return;
+            }
+            if (AccountSuspensionNotice.TryShow(exception, _navigationService))
+            {
+                ErrorMessage = string.Empty;
+                return;
+            }
             ErrorMessage = ClientFailureMessages.GetRoomJoinMessage(exception);
         }
     }

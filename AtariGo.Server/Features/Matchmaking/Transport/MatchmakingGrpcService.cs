@@ -102,9 +102,12 @@ public sealed class MatchmakingGrpcService : AtariGo.Contracts.Matchmaking.Match
                         .ToUnixTimeMilliseconds()
                 }
             },
-            MatchCountdownCancelledNotification => new MatchmakingEvent
+            MatchCountdownCancelledNotification cancelled => new MatchmakingEvent
             {
-                MatchCountdownCancelled = new MatchCountdownCancelled()
+                MatchCountdownCancelled = new MatchCountdownCancelled
+                {
+                    ParticipantSuspended = cancelled.ParticipantSuspended
+                }
             },
             PublicGamePreparedNotification prepared => new MatchmakingEvent
             {
@@ -183,10 +186,14 @@ public sealed class MatchmakingGrpcService : AtariGo.Contracts.Matchmaking.Match
         try
         {
             MatchmakingPlayer player = await IdentifyPlayerAsync(context);
-            if (player.UserId is int userId
-                && await _sanctions.HasActiveSuspensionAsync(userId, context.CancellationToken))
+            if (player.UserId is int userId)
             {
-                throw AccountSanctionGrpcErrors.CreateAccountSuspended();
+                AccountSuspension? suspension = await _sanctions.FindActiveSuspensionAsync(
+                    userId, context.CancellationToken);
+                if (suspension is not null)
+                {
+                    throw AccountSanctionGrpcErrors.CreateAccountSuspended(suspension);
+                }
             }
             MatchmakingTicket? ticket = _matchmaking.Join(player);
             if (ticket is null)
@@ -218,7 +225,7 @@ public sealed class MatchmakingGrpcService : AtariGo.Contracts.Matchmaking.Match
             }
             catch (AccountSuspendedException)
             {
-                throw AccountSanctionGrpcErrors.CreateParticipantSuspended();
+                throw await CreateSuspensionFailureAsync(player, context.CancellationToken);
             }
         }
         catch (Exception exception)
@@ -231,5 +238,20 @@ public sealed class MatchmakingGrpcService : AtariGo.Contracts.Matchmaking.Match
                     { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.ServerUnavailable }
                 });
         }
+    }
+
+    private async Task<RpcException> CreateSuspensionFailureAsync(MatchmakingPlayer player,
+        CancellationToken cancellationToken)
+    {
+        if (player.UserId is int userId)
+        {
+            AccountSuspension? suspension = await _sanctions.FindActiveSuspensionAsync(
+                userId, cancellationToken);
+            if (suspension is not null)
+            {
+                return AccountSanctionGrpcErrors.CreateAccountSuspended(suspension);
+            }
+        }
+        return AccountSanctionGrpcErrors.CreateParticipantSuspended();
     }
 }

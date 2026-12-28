@@ -36,6 +36,8 @@ internal sealed class SocialGrpcTestHost : IAsyncDisposable
 
     public string Address => _app.Urls.Single();
 
+    public IServiceProvider Services => _app.Services;
+
     public SocialTestDatabase Database
     {
         get;

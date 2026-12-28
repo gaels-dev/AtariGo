@@ -1,4 +1,5 @@
 using AtariGo.Server.Features.Games.Application;
+using AtariGo.Server.Features.Moderation.Application.Sanctions;
 using AtariGo.Server.Data;
 using AtariGo.Server.Features.Rooms.Application;
 
@@ -130,8 +131,45 @@ public sealed class InMemoryPublicMatchmakingQueue
         ArgumentNullException.ThrowIfNull(match);
         lock (_sync)
         {
+            if (match.IsCompleted || TryRequeueAfterSuspension(match, failure))
+            {
+                return;
+            }
             FinishMatch(match, failure);
         }
+    }
+
+    private bool TryRequeueAfterSuspension(PublicMatchState match, Exception failure)
+    {
+        if (failure is not AccountSuspendedException suspension)
+        {
+            return false;
+        }
+        MatchmakingTicket? suspended = FindSuspendedTicket(match, suspension.SuspendedUserIds);
+        if (suspended is null || GetOtherTicket(match, suspended).IsDisconnected)
+        {
+            return false;
+        }
+        CancelCountdown(match, suspended, failure);
+        return true;
+    }
+
+    private static MatchmakingTicket? FindSuspendedTicket(PublicMatchState match,
+        IReadOnlyList<int> suspendedUserIds)
+    {
+        bool blackSuspended = match.BlackTicket.Player.UserId is int black
+            && suspendedUserIds.Contains(black);
+        bool whiteSuspended = match.WhiteTicket.Player.UserId is int white
+            && suspendedUserIds.Contains(white);
+        if (blackSuspended == whiteSuspended)
+        {
+            return null;
+        }
+        if (blackSuspended)
+        {
+            return match.BlackTicket;
+        }
+        return match.WhiteTicket;
     }
 
     private void PairWaitingPlayers()
@@ -169,18 +207,22 @@ public sealed class InMemoryPublicMatchmakingQueue
 
     private void CancelCountdown(
         PublicMatchState match,
-        MatchmakingTicket cancellingTicket)
+        MatchmakingTicket cancellingTicket,
+        Exception? failure = null)
     {
         match.IsCompleted = true;
         match.CountdownCancellation.Cancel();
         MatchmakingTicket remainingTicket = GetOtherTicket(match, cancellingTicket);
         cancellingTicket.Match = null;
         _activeTickets.Remove(cancellingTicket.Player.PlayerKey);
-        cancellingTicket.Notifications.Writer.TryComplete();
+        cancellingTicket.Notifications.Writer.TryComplete(failure);
         remainingTicket.Match = null;
         match.PreparationFinished.TrySetResult();
         remainingTicket.Notifications.Writer.TryWrite(
-            new MatchCountdownCancelledNotification());
+            new MatchCountdownCancelledNotification
+            {
+                ParticipantSuspended = failure is AccountSuspendedException
+            });
         remainingTicket.Notifications.Writer.TryWrite(
             new SearchQueuedNotification());
         remainingTicket.QueueNode = _waiting.AddFirst(remainingTicket);

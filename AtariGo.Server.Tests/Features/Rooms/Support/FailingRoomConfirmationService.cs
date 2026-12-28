@@ -78,9 +78,10 @@ internal sealed class FailingRoomConfirmationService : IRoomsService
         return _rooms.CompleteStart(reservation, gameId, initializeGame);
     }
 
-    public void CancelStart(RoomStartReservation reservation)
+    public void CancelStart(RoomStartReservation reservation,
+        PrivateRoomNotice notice = PrivateRoomNotice.None)
     {
-        _rooms.CancelStart(reservation);
+        _rooms.CancelStart(reservation, notice);
     }
 
     public IAsyncEnumerable<RoomOperationResult> WatchRoomAsync(RoomObservation observation,

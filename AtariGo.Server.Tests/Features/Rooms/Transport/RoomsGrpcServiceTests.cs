@@ -198,6 +198,47 @@ public sealed class RoomsGrpcServiceTests
         Assert.AreEqual(StatusCode.PermissionDenied, failure.StatusCode);
         Assert.AreEqual(GrpcFailureCodes.AccountSuspended,
             failure.Trailers.GetValue(GrpcFailureCodes.TrailerKey));
+        Assert.AreEqual(sanctions.Suspension.Category,
+            failure.Trailers.GetValue(GrpcFailureCodes.SuspensionCategoryTrailerKey));
+        Assert.AreEqual(new DateTimeOffset(sanctions.Suspension.EndsAtUtc).ToUnixTimeSeconds()
+                .ToString(System.Globalization.CultureInfo.InvariantCulture),
+            failure.Trailers.GetValue(GrpcFailureCodes.SuspensionEndsAtTrailerKey));
+    }
+
+    [TestMethod]
+    public async Task StartGame_SuspendedAfterJoining_ReturnsSuspensionExpiryAsync()
+    {
+        // Arrange
+        var sanctions = new AllowAllAccountSanctionService();
+        await using WebApplication app = await StartServerAsync(sanctions);
+        using GrpcChannel channel = GrpcChannel.ForAddress(app.Urls.Single());
+        var rooms = new Contracts.Rooms.RoomsClient(channel);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(TestTimeoutSeconds));
+        CallOptions host = CreateOptions("host", timeout.Token);
+        CreatePrivateRoomResponse created = await rooms.CreatePrivateRoomAsync(
+            CreateRoomRequest(), host);
+        JoinRoomResponse joined = await rooms.JoinRoomAsync(new JoinRoomRequest
+        {
+            InvitationCode = created.Room.InvitationCode
+        }, CreateOptions("guest", timeout.Token));
+        sanctions.IsSuspended = true;
+        var lifecycle = (TestGameLifecycleService)app.Services
+            .GetRequiredService<IGameLifecycleService>();
+        lifecycle.StartFailure = RoomOperationStatus.AccountRestricted;
+        string expected = new DateTimeOffset(sanctions.Suspension.EndsAtUtc).ToUnixTimeSeconds()
+            .ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var games = new GameLifecycle.GameLifecycleClient(channel);
+
+        // Act
+        RpcException failure = await Assert.ThrowsExactlyAsync<RpcException>(() => games
+            .StartGameAsync(new StartGameRequest
+            {
+                RoomId = joined.Room.RoomId, ExpectedRoomVersion = joined.Room.Version
+            }, host).ResponseAsync);
+
+        // Assert
+        Assert.AreEqual(expected,
+            failure.Trailers.GetValue(GrpcFailureCodes.SuspensionEndsAtTrailerKey));
     }
 
     [TestMethod]

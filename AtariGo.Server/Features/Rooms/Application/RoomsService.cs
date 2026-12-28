@@ -467,7 +467,8 @@ public sealed class RoomsService : IRoomsService
         }
     }
 
-    public void CancelStart(RoomStartReservation reservation)
+    public void CancelStart(RoomStartReservation reservation,
+        PrivateRoomNotice notice = PrivateRoomNotice.None)
     {
         ArgumentNullException.ThrowIfNull(reservation);
         lock (_roomLock)
@@ -478,7 +479,7 @@ public sealed class RoomsService : IRoomsService
                 return;
             }
 
-            ReleaseStart(entry);
+            ReleaseStart(entry, notice);
         }
     }
 
@@ -791,7 +792,7 @@ public sealed class RoomsService : IRoomsService
         };
     }
 
-    private void ReleaseStart(RoomEntry entry)
+    private void ReleaseStart(RoomEntry entry, PrivateRoomNotice notice = PrivateRoomNotice.None)
     {
         entry.StartReservationId = null;
         entry.StartConfirmation = null;
@@ -809,9 +810,9 @@ public sealed class RoomsService : IRoomsService
         {
             CloseRoom(entry);
         }
-        else if (entry.Snapshot.StartAttemptId is not null)
+        else if (entry.Snapshot.StartAttemptId is not null || notice != PrivateRoomNotice.None)
         {
-            PublishStartNotice(entry, PrivateRoomNotice.None);
+            PublishStartNotice(entry, notice);
         }
     }
 

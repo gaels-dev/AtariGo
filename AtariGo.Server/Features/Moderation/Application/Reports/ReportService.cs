@@ -13,12 +13,8 @@ namespace AtariGo.Server.Features.Moderation.Application.Reports;
 public sealed class ReportService : IReportService
 {
     private const int WindowDays = 30;
-    private const int ReportsPerThreshold = 3;
-    private const int FirstSanctionDays = 1;
-    private const int SecondSanctionDays = 3;
-    private const int MaximumSanctionDays = 7;
-
-    private const int SecondSanctionThreshold = ReportsPerThreshold * 2;
+    private const int ReportsPerSanction = 3;
+    private const int SanctionDurationHours = 24;
 
     private readonly AtariGoDbContext _dbContext;
     private readonly TimeProvider _timeProvider;
@@ -86,17 +82,14 @@ public sealed class ReportService : IReportService
             return new ReportSubmissionResult(ReportSubmissionStatus.ChatMuted);
         }
 
-        List<int> reporters = await FindRecentReportersAsync(report, cancellationToken);
+        List<int> pendingReporterIds = await FindPendingReporterIdsAsync(report,
+            cancellationToken);
         _dbContext.Reports.Add(report);
-        if (!reporters.Contains(identity.UserId))
+        if (!pendingReporterIds.Contains(identity.UserId)
+            && pendingReporterIds.Count + 1 >= ReportsPerSanction)
         {
-            int threshold = reporters.Count + 1;
-            if (threshold % ReportsPerThreshold == 0)
-            {
-                Sanction sanction = await CreateSanctionAsync(
-                    report, threshold, cancellationToken);
-                _dbContext.Sanctions.Add(sanction);
-            }
+            Sanction sanction = await CreateSanctionAsync(report, cancellationToken);
+            _dbContext.Sanctions.Add(sanction);
         }
 
         await _dbContext.SaveChangesAsync(cancellationToken);
@@ -136,13 +129,18 @@ public sealed class ReportService : IReportService
             && sanction.EndsAt > now, cancellationToken);
     }
 
-    private Task<List<int>> FindRecentReportersAsync(Report current,
+    private async Task<List<int>> FindPendingReporterIdsAsync(Report current,
         CancellationToken cancellationToken)
     {
+        long lastTriggeringReportId = await _dbContext.Sanctions.AsNoTracking()
+            .Where(sanction => sanction.UserId == current.ReportedUserId
+                && sanction.TriggeringReport.Category == current.Category)
+            .MaxAsync(sanction => (long?)sanction.TriggeringReportId, cancellationToken) ?? 0;
         DateTime windowStart = current.CreatedAt.AddDays(-WindowDays);
-        return _dbContext.Reports.AsNoTracking()
+        return await _dbContext.Reports.AsNoTracking()
             .Where(report => report.ReportedUserId == current.ReportedUserId
-                && report.Category == current.Category && report.CreatedAt >= windowStart
+                && report.Category == current.Category && report.ReportId > lastTriggeringReportId
+                && report.CreatedAt >= windowStart
                 && report.CreatedAt <= current.CreatedAt)
             .Select(report => report.ReporterId)
             .Distinct()
@@ -176,42 +174,34 @@ public sealed class ReportService : IReportService
         };
     }
 
-    private async Task<Sanction> CreateSanctionAsync(Report report, int threshold,
+    private async Task<Sanction> CreateSanctionAsync(Report report,
         CancellationToken cancellationToken)
     {
         DateTime now = report.CreatedAt;
-        string type = report.Category == DatabaseValues.ReportCategories.Chat
-            ? DatabaseValues.SanctionTypes.ChatMute
-            : DatabaseValues.SanctionTypes.TemporarySuspension;
-        DateTime proposedEnd = now.AddDays(GetSanctionDays(threshold));
+        string type = DatabaseValues.SanctionTypes.TemporarySuspension;
+        if (report.Category == DatabaseValues.ReportCategories.Chat)
+        {
+            type = DatabaseValues.SanctionTypes.ChatMute;
+        }
+        DateTime proposedEnd = now.AddHours(SanctionDurationHours);
         DateTime? activeEnd = await _dbContext.Sanctions.AsNoTracking()
             .Where(sanction => sanction.UserId == report.ReportedUserId
                 && sanction.SanctionType == type && sanction.RevokedAt == null
                 && sanction.StartedAt <= now && sanction.EndsAt > now)
             .MaxAsync(sanction => (DateTime?)sanction.EndsAt, cancellationToken);
+        DateTime endsAt = proposedEnd;
+        if (activeEnd.HasValue && activeEnd.Value > proposedEnd)
+        {
+            endsAt = activeEnd.Value;
+        }
         return new Sanction
         {
             UserId = report.ReportedUserId,
             TriggeringReport = report,
             SanctionType = type,
-            Threshold = threshold,
+            Threshold = ReportsPerSanction,
             StartedAt = now,
-            EndsAt = activeEnd > proposedEnd ? activeEnd.Value : proposedEnd
+            EndsAt = endsAt
         };
-    }
-
-    private static int GetSanctionDays(int threshold)
-    {
-        if (threshold == ReportsPerThreshold)
-        {
-            return FirstSanctionDays;
-        }
-
-        if (threshold == SecondSanctionThreshold)
-        {
-            return SecondSanctionDays;
-        }
-
-        return MaximumSanctionDays;
     }
 }

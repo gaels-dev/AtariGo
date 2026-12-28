@@ -64,9 +64,11 @@ public sealed class RoomsGrpcService : AtariGo.Contracts.Rooms.RoomsBase
     {
         try
         {
-            if (await _sanctions.HasActiveSuspensionAsync(userId, cancellationToken))
+            AccountSuspension? suspension = await _sanctions.FindActiveSuspensionAsync(
+                userId, cancellationToken);
+            if (suspension is not null)
             {
-                throw AccountSanctionGrpcErrors.CreateAccountSuspended();
+                throw AccountSanctionGrpcErrors.CreateAccountSuspended(suspension);
             }
         }
         catch (Exception exception)

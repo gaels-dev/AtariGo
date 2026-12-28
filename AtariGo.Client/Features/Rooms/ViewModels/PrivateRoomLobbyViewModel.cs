@@ -4,6 +4,7 @@ using System.Windows.Input;
 
 using AtariGo.Client.Shared.ViewModels;
 using AtariGo.Client.Features.Games.ViewModels;
+using AtariGo.Client.Features.Moderation.Services;
 using AtariGo.Client.Shared.Commands;
 using AtariGo.Client.Features.Rooms.Models;
 using AtariGo.Client.Features.Rooms.Services;
@@ -30,6 +31,7 @@ public sealed class PrivateRoomLobbyViewModel : ViewModelBase, IDisposable
     private bool _isSynchronized = true;
     private bool _isDisposed;
     private bool _hasNavigated;
+    private bool _hasShownSuspensionNotice;
     private int _selectedCaptureGoal;
     private string _opponentName = WaitingOpponentName;
     private string _errorMessage = string.Empty;
@@ -259,6 +261,23 @@ public sealed class PrivateRoomLobbyViewModel : ViewModelBase, IDisposable
         ErrorMessage = GetFailureMessage(update);
         NotifyConfigurationState();
         NavigateForRoom(update);
+        ShowPartnerSuspensionNotice(update.Room.Notice);
+    }
+
+    private void ShowPartnerSuspensionNotice(RoomNotice notice)
+    {
+        if (notice != RoomNotice.ParticipantSuspended)
+        {
+            _hasShownSuspensionNotice = false;
+            return;
+        }
+        if (IsHost || _hasShownSuspensionNotice || _isDisposed)
+        {
+            return;
+        }
+        _hasShownSuspensionNotice = true;
+        _navigationService.OpenDialog(AccountSuspensionNotice.CreateDialog(
+            GetMessage("GameAccess_Err_ParticipantSuspended")));
     }
 
     private void NavigateForRoom(PrivateRoomSessionUpdate update)
@@ -399,6 +418,11 @@ public sealed class PrivateRoomLobbyViewModel : ViewModelBase, IDisposable
         if (!_isDisposed)
         {
             Trace.TraceWarning("Room command failed.");
+            if (AccountSuspensionNotice.TryShow(exception, _navigationService))
+            {
+                ErrorMessage = string.Empty;
+                return;
+            }
             ErrorMessage = ClientFailureMessages.GetGameAccessMessage(exception);
         }
     }

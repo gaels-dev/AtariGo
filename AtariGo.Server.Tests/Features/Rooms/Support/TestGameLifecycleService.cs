@@ -10,6 +10,8 @@ internal sealed class TestGameLifecycleService : IGameLifecycleService
 
     private readonly IRoomsService _rooms;
 
+    public RoomOperationStatus? StartFailure { get; set; }
+
     public TestGameLifecycleService(IRoomsService rooms)
     {
         _rooms = rooms;
@@ -20,6 +22,10 @@ internal sealed class TestGameLifecycleService : IGameLifecycleService
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        if (StartFailure.HasValue)
+        {
+            return new RoomOperationResult(StartFailure.Value);
+        }
         RoomStartReservationResult result = _rooms.ReserveStart(request);
         if (result.Reservation is null)
         {
