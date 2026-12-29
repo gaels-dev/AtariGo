@@ -68,11 +68,39 @@ public sealed class SearchingOpponentViewModelTests
     private static readonly TimeSpan testCountdownDuration = TimeSpan.FromHours(1);
 
     [TestMethod]
+    [DataRow(false, 7)]
+    [DataRow(true, 0)]
+    public async Task SearchTask_CountdownStarts_SwitchesFromSearchToOpponentAsync(
+        bool isGuest, int opponentAvatarId)
+    {
+        // Arrange
+        using GameplaySession prepared = CreateGameplaySession();
+        var player = new ClientSessionContext
+        {
+            PlayerAvatarId = 3,
+            IsGuest = isGuest
+        };
+        await using SearchScenario scenario = new SearchScenario(
+            new PublicMatchSearchContext(player, () => prepared));
+        bool wasSearching = scenario.ViewModel.IsSearching;
+
+        // Act
+        await scenario.Matchmaking.PublishAsync(CreateCountdown(opponentAvatarId));
+
+        // Assert
+        Assert.IsTrue(wasSearching);
+        Assert.IsFalse(scenario.ViewModel.IsSearching);
+        Assert.AreEqual(isGuest ? null : player.PlayerAvatarId, scenario.ViewModel.PlayerAvatarId);
+        int? expectedOpponentAvatarId = opponentAvatarId == 0 ? null : opponentAvatarId;
+        Assert.AreEqual(expectedOpponentAvatarId, scenario.ViewModel.OpponentAvatarId);
+    }
+
+    [TestMethod]
     public async Task SearchTask_MatchCancelled_ResetsActiveCountdownAsync()
     {
         // Arrange
         await using SearchScenario scenario = new SearchScenario();
-        await scenario.Matchmaking.PublishAsync(CreateCountdown());
+        await scenario.Matchmaking.PublishAsync(CreateCountdown(7));
         int previousSeconds = scenario.ViewModel.CountdownSeconds;
 
         // Act
@@ -84,6 +112,8 @@ public sealed class SearchingOpponentViewModelTests
         // Assert
         Assert.IsTrue(previousSeconds > 0);
         Assert.AreEqual(0, scenario.ViewModel.CountdownSeconds);
+        Assert.IsTrue(scenario.ViewModel.IsSearching);
+        Assert.IsNull(scenario.ViewModel.OpponentAvatarId);
     }
 
     [TestMethod]
@@ -298,13 +328,14 @@ public sealed class SearchingOpponentViewModelTests
         Assert.IsTrue(scenario.Matchmaking.ReadCancellation.IsCancellationRequested);
     }
 
-    private static MatchmakingEvent CreateCountdown()
+    private static MatchmakingEvent CreateCountdown(int opponentAvatarId = 0)
     {
         return new MatchmakingEvent
         {
             MatchCountdownStarted = new MatchCountdownStarted
             {
                 OpponentName = "Opponent",
+                OpponentAvatarId = opponentAvatarId,
                 CountdownEndsAtUnixMilliseconds = DateTimeOffset.UtcNow
                     .Add(testCountdownDuration).ToUnixTimeMilliseconds()
             }

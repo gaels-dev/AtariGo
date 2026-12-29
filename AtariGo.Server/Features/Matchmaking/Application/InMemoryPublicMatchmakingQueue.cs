@@ -198,9 +198,17 @@ public sealed class InMemoryPublicMatchmakingQueue
     private static void PublishCountdown(PublicMatchState match)
     {
         MatchCountdownStartedNotification blackEvent = new MatchCountdownStartedNotification(
-            match.WhiteTicket.Player.DisplayName, match.CountdownEndsAt) { Match = match };
+            match.WhiteTicket.Player.DisplayName, match.CountdownEndsAt)
+        {
+            Match = match,
+            OpponentAvatarId = match.WhiteTicket.Player.AvatarId
+        };
         MatchCountdownStartedNotification whiteEvent = new MatchCountdownStartedNotification(
-            match.BlackTicket.Player.DisplayName, match.CountdownEndsAt) { Match = match };
+            match.BlackTicket.Player.DisplayName, match.CountdownEndsAt)
+        {
+            Match = match,
+            OpponentAvatarId = match.BlackTicket.Player.AvatarId
+        };
         match.BlackTicket.Notifications.Writer.TryWrite(blackEvent);
         match.WhiteTicket.Notifications.Writer.TryWrite(whiteEvent);
     }

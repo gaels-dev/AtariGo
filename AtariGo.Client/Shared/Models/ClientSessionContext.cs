@@ -9,6 +9,8 @@ namespace AtariGo.Client.Shared.Models
 
         public string PlayerName { get; init; } = "Player";
 
+        public int? PlayerAvatarId { get; init; }
+
         public string? SessionToken
         {
             get; init;

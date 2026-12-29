@@ -10,7 +10,7 @@ internal sealed class TestRoomSessionService : ISessionService
     {
         SessionIdentity? identity = sessionToken switch
         {
-            "host" => new SessionIdentity(1, "Host"),
+            "host" => new SessionIdentity(1, "Host") { AvatarId = 3 },
             "guest" => new SessionIdentity(2, "Guest"),
             "other" => new SessionIdentity(3, "Other"),
             _ => null

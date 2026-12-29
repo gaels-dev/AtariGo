@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 using Grpc.Core;
+using StoredProfile = AtariGo.Server.Data.Entities.Profile;
 using StoredSession = AtariGo.Server.Data.Entities.Session;
 
 using AtariGo.Server.Tests.Support;
@@ -100,6 +101,27 @@ public sealed partial class AuthenticationGrpcServiceTests
             : stored.ExpiresAt, after.ExpiresAt);
         Assert.AreEqual(connected ? 0 : 2, logs.Entries.Count(entry =>
             entry.Message.StartsWith("Session access rejected.", StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
+    public async Task ValidateSessionAsync_ProfileExists_ReturnsSelectedAvatarAsync()
+    {
+        // Arrange
+        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
+        await using AtariGoDbContext context = host.Database.CreateContext();
+        int userId = await context.Users.Where(user => user.UserName == "Owner")
+            .Select(user => user.UserId).SingleAsync();
+        context.Profiles.Add(new StoredProfile { UserId = userId, AvatarId = 4 });
+        await context.SaveChangesAsync();
+        using IServiceScope scope = host.Services.CreateScope();
+        ISessionService sessions = scope.ServiceProvider.GetRequiredService<ISessionService>();
+
+        // Act
+        SessionIdentity? identity = await sessions.ValidateSessionAsync("Owner",
+            CancellationToken.None);
+
+        // Assert
+        Assert.AreEqual(4, identity?.AvatarId);
     }
 
     [TestMethod]

@@ -46,6 +46,7 @@ message SearchQueued {
 message MatchCountdownStarted {
   string opponent_name = 1;
   int64 countdown_ends_at_unix_milliseconds = 2;
+  int32 opponent_avatar_id = 3;
 }
 
 message MatchCountdownCancelled {

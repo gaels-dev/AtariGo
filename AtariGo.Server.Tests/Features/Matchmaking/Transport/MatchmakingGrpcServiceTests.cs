@@ -165,6 +165,28 @@ public sealed class MatchmakingGrpcServiceTests
     }
 
     [TestMethod]
+    public async Task SearchPublicMatch_Countdown_SendsTheOpponentAvatarAsync()
+    {
+        // Arrange
+        await using MatchmakingTestContext context = await MatchmakingTestContext.StartAsync();
+        string credential = await context.CreateGuestAsync("Guest-Player");
+        using AsyncServerStreamingCall<MatchmakingEvent> host = context.Client.SearchPublicMatch(
+            new SearchPublicMatchRequest(), new Metadata { { "authorization", "Bearer host" } },
+            cancellationToken: context.Token);
+        await ReadQueuedAsync(host, context.Token);
+
+        // Act
+        using AsyncServerStreamingCall<MatchmakingEvent> guest = context.Search(credential);
+        await ReadQueuedAsync(guest, context.Token);
+        MatchmakingEvent hostEvent = await ReadNextEventAsync(host, context.Token);
+        MatchmakingEvent guestEvent = await ReadNextEventAsync(guest, context.Token);
+
+        // Assert
+        Assert.AreEqual(0, hostEvent.MatchCountdownStarted?.OpponentAvatarId);
+        Assert.AreEqual(3, guestEvent.MatchCountdownStarted?.OpponentAvatarId);
+    }
+
+    [TestMethod]
     public async Task SearchPublicMatch_PlayerLeavesCountdown_NotifiesCancellationAndRequeueAsync()
     {
         // Arrange

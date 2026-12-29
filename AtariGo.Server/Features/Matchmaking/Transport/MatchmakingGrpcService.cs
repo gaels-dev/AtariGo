@@ -72,7 +72,8 @@ public sealed class MatchmakingGrpcService : AtariGo.Contracts.Matchmaking.Match
         {
             PlayerKey = GameSessionRules.CreateUserKey(identity.UserId),
             UserId = identity.UserId,
-            DisplayName = identity.UserName
+            DisplayName = identity.UserName,
+            AvatarId = identity.AvatarId
         };
     }
 
@@ -98,6 +99,7 @@ public sealed class MatchmakingGrpcService : AtariGo.Contracts.Matchmaking.Match
                 MatchCountdownStarted = new MatchCountdownStarted
                 {
                     OpponentName = countdown.OpponentName,
+                    OpponentAvatarId = countdown.OpponentAvatarId ?? 0,
                     CountdownEndsAtUnixMilliseconds = countdown.CountdownEndsAt
                         .ToUnixTimeMilliseconds()
                 }

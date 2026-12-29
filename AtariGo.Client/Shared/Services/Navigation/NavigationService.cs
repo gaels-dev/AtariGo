@@ -227,6 +227,7 @@ namespace AtariGo.Client.Shared.Services.Navigation
             {
                 IsGuest = mainViewModel.IsGuest,
                 PlayerName = mainViewModel.PlayerName,
+                PlayerAvatarId = mainViewModel.PlayerAvatarId,
                 SessionToken = mainViewModel.SessionToken,
                 GuestCredential = mainViewModel.GuestCredential
             };

@@ -44,6 +44,7 @@ public sealed class SessionService : ISessionService
         CancellationToken cancellationToken)
     {
         Session? session = await SessionsByToken(sessionToken)
+            .Include(candidate => candidate.User.Profile)
             .AsNoTracking()
             .SingleOrDefaultAsync(cancellationToken);
         if (RejectSession(session, nameof(ValidateSessionAsync),
@@ -52,7 +53,10 @@ public sealed class SessionService : ISessionService
             return null;
         }
 
-        return new SessionIdentity(session!.UserId, session.User.UserName);
+        return new SessionIdentity(session!.UserId, session.User.UserName)
+        {
+            AvatarId = session.User.Profile?.AvatarId ?? DatabaseValues.AvatarIds.Default
+        };
     }
 
     public async Task<SessionConnectionInfo?> OpenConnectionAsync(

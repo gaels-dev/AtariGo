@@ -7,6 +7,7 @@ using AtariGo.Client.Shared.ViewModels;
 using AtariGo.Client.Features.Games.ViewModels;
 using AtariGo.Client.Features.Games.Models;
 using AtariGo.Client.Shared.Commands;
+using AtariGo.Client.Shared.Converters;
 using AtariGo.Client.Features.Matchmaking.Models;
 using AtariGo.Client.Features.Matchmaking.Services;
 using AtariGo.Client.Features.Moderation.Services;
@@ -37,6 +38,8 @@ public sealed class SearchingOpponentViewModel : ViewModelBase, IDisposable
     private readonly Task _searchTask;
 
     private string _opponentName;
+    private int? _opponentAvatarId;
+    private bool _isSearching = true;
     private string _statusMessage;
     private int _countdownSeconds;
     private DateTimeOffset _countdownEndsAt;
@@ -61,6 +64,7 @@ public sealed class SearchingOpponentViewModel : ViewModelBase, IDisposable
         _createGameplaySession = context.CreateGameplaySession;
         _isGuest = context.Player.IsGuest;
         _playerName = context.Player.PlayerName;
+        PlayerAvatarId = _isGuest ? null : GetValidAvatarId(context.Player.PlayerAvatarId);
         _opponentName = GetLocalizedMessage("SearchingOpponent_Lbl_Searching");
         _statusMessage = GetLocalizedMessage("SearchingOpponent_Lbl_Searching");
         CancelCommand = new RelayCommand(CancelSearch);
@@ -68,6 +72,20 @@ public sealed class SearchingOpponentViewModel : ViewModelBase, IDisposable
     }
 
     public string PlayerName => _playerName;
+
+    public int? PlayerAvatarId { get; }
+
+    public int? OpponentAvatarId
+    {
+        get => _opponentAvatarId;
+        private set => SetProperty(ref _opponentAvatarId, value);
+    }
+
+    public bool IsSearching
+    {
+        get => _isSearching;
+        private set => SetProperty(ref _isSearching, value);
+    }
 
     public string OpponentName
     {
@@ -126,6 +144,7 @@ public sealed class SearchingOpponentViewModel : ViewModelBase, IDisposable
         }
 
         _isDisposed = true;
+        IsSearching = false;
         StopCountdown();
         DiscardPreparation();
         _searchCancellation.Cancel();
@@ -203,6 +222,8 @@ public sealed class SearchingOpponentViewModel : ViewModelBase, IDisposable
         StopCountdown();
         _showingRequeueNotice = true;
         OpponentName = GetLocalizedMessage("SearchingOpponent_Lbl_Searching");
+        OpponentAvatarId = null;
+        IsSearching = true;
         CountdownSeconds = 0;
         string messageKey = "SearchingOpponent_Msg_OpponentDisconnected";
         if (participantSuspended)
@@ -216,6 +237,8 @@ public sealed class SearchingOpponentViewModel : ViewModelBase, IDisposable
     {
         StopCountdown();
         OpponentName = countdown.OpponentName;
+        OpponentAvatarId = GetValidAvatarId(countdown.OpponentAvatarId);
+        IsSearching = false;
         StatusMessage = GetLocalizedMessage("SearchingOpponent_Lbl_MatchFound");
         _countdownEndsAt = DateTimeOffset.FromUnixTimeMilliseconds(
             countdown.CountdownEndsAtUnixMilliseconds);
@@ -348,6 +371,12 @@ public sealed class SearchingOpponentViewModel : ViewModelBase, IDisposable
         _searchCancellation.Cancel();
         DiscardPreparation();
         _navigationService.NavigateToMainMenu();
+    }
+
+    private static int? GetValidAvatarId(int? avatarId)
+    {
+        return avatarId is >= AvatarIdToImageConverter.DefaultAvatarId
+            and <= AvatarIdToImageConverter.MaximumAvatarId ? avatarId : null;
     }
 
     private static string GetLocalizedMessage(string key)

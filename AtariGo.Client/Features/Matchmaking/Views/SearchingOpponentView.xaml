@@ -4,9 +4,52 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:properties="clr-namespace:AtariGo.Client.Properties"
+             xmlns:converters="clr-namespace:AtariGo.Client.Shared.Converters"
              mc:Ignorable="d"
              d:DesignHeight="700" d:DesignWidth="1000"
              Background="#EEF1F4">
+
+    <UserControl.Resources>
+        <converters:AvatarIdToImageConverter x:Key="AvatarImageConverter"/>
+        <BooleanToVisibilityConverter x:Key="SearchVisibilityConverter"/>
+
+        <Style x:Key="MatchmakingAvatarStyle" TargetType="ContentControl">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ContentControl">
+                        <Grid>
+                            <Ellipse Fill="#E2D9C8"
+                                     Stroke="#2C2A29"
+                                     StrokeThickness="1.5"/>
+                            <Ellipse x:Name="AvatarImage" Margin="2">
+                                <Ellipse.Fill>
+                                    <ImageBrush Stretch="UniformToFill"
+                                                ImageSource="{Binding Content,
+                                                    RelativeSource={RelativeSource TemplatedParent},
+                                                    Converter={StaticResource AvatarImageConverter}}"/>
+                                </Ellipse.Fill>
+                            </Ellipse>
+                            <TextBlock x:Name="GuestIcon"
+                                       Text="👤"
+                                       FontSize="44"
+                                       Foreground="#4A90E2"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center"
+                                       Visibility="Collapsed"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="Content" Value="{x:Null}">
+                                <Setter TargetName="AvatarImage" Property="Visibility"
+                                        Value="Collapsed"/>
+                                <Setter TargetName="GuestIcon" Property="Visibility"
+                                        Value="Visible"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
 
     <Grid>
         <Grid.RowDefinitions>
@@ -29,16 +72,9 @@
                     HorizontalAlignment="Center"
                     VerticalAlignment="Center">
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                <Grid Width="95" Height="95">
-                    <Ellipse Fill="#E2D9C8"
-                             Stroke="#2C2A29"
-                             StrokeThickness="1.5"/>
-                    <TextBlock Text="👤"
-                               FontSize="44"
-                               Foreground="#4A90E2"
-                               HorizontalAlignment="Center"
-                               VerticalAlignment="Center"/>
-                </Grid>
+                <ContentControl Width="95" Height="95"
+                                Style="{StaticResource MatchmakingAvatarStyle}"
+                                Content="{Binding PlayerAvatarId}"/>
                 <TextBlock Text="{Binding PlayerName}"
                            FontWeight="Bold"
                            FontSize="16"
@@ -58,14 +94,55 @@
 
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                 <Grid Width="95" Height="95">
-                    <Ellipse Fill="White"
-                             Stroke="#2C2A29"
-                             StrokeThickness="1.5"
-                             StrokeDashArray="3 3"/>
-                    <TextBlock Text="⏳"
-                               FontSize="38"
-                               HorizontalAlignment="Center"
-                               VerticalAlignment="Center"/>
+                    <ContentControl Content="{Binding OpponentAvatarId}">
+                        <ContentControl.Style>
+                            <Style TargetType="ContentControl"
+                                   BasedOn="{StaticResource MatchmakingAvatarStyle}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsSearching}" Value="True">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ContentControl.Style>
+                    </ContentControl>
+
+                    <Grid Visibility="{Binding IsSearching,
+                        Converter={StaticResource SearchVisibilityConverter}}">
+                        <Ellipse Fill="White"
+                                 Stroke="#2C2A29"
+                                 StrokeThickness="1.5"
+                                 StrokeDashArray="3 3"/>
+                        <Image x:Name="HoursglassImage"
+                               Width="84" Height="84" Margin="0,6,0,0">
+                            <Image.Clip>
+                                <CombinedGeometry GeometryCombineMode="Intersect">
+                                    <CombinedGeometry.Geometry1>
+                                        <RectangleGeometry Rect="0,0,84,78"/>
+                                    </CombinedGeometry.Geometry1>
+                                    <CombinedGeometry.Geometry2>
+                                        <EllipseGeometry Center="42,39" RadiusX="45" RadiusY="45"/>
+                                    </CombinedGeometry.Geometry2>
+                                </CombinedGeometry>
+                            </Image.Clip>
+                        </Image>
+                        <TextBlock Text="⏳"
+                                   FontSize="38"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Source,
+                                            ElementName=HoursglassImage}" Value="{x:Null}">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Grid>
                 </Grid>
                 <TextBlock Text="{Binding OpponentName}"
                            FontWeight="Bold"

@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <Resource Include="Assets\Avatars\avatar_*.png" />
+    <Resource Include="Assets\Avatars\hoursglass.gif" />
     <Content Include="Assets\Audio\**\*"
              CopyToOutputDirectory="PreserveNewest"
              CopyToPublishDirectory="PreserveNewest" />

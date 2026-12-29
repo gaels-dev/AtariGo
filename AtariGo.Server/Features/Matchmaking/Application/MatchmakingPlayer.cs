@@ -11,6 +11,8 @@ public sealed record MatchmakingPlayer
 
     public string DisplayName { get; init; } = string.Empty;
 
+    public int? AvatarId { get; init; }
+
     public string? GuestName
     {
         get; init;
