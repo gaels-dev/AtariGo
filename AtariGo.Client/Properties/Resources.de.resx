@@ -597,7 +597,7 @@
     <value>Siege:</value>
   </data>
   <data name="ProfileCustomization_Err_InvalidUserName" xml:space="preserve">
-    <value>Verwende 1 bis 15 Buchstaben, Ziffern oder Unterstriche (_). „Guest“ und das Präfix „Guest-“ sind reserviert, auch mit Akzenten, anderer Groß-/Kleinschreibung oder Zeichen voller Breite.</value>
+    <value>Verwende 1 bis 15 Buchstaben, Ziffern oder Unterstriche (_).</value>
   </data>
   <data name="ProfileCustomization_Err_UserNameTaken" xml:space="preserve">
     <value>Dieser Benutzername ist bereits vergeben.</value>
@@ -1039,6 +1039,7 @@
   <data name="LoginVerification_Restriction_Manipulation" xml:space="preserve"><value>Grund: wiederholte Meldungen wegen Spielmanipulation.</value></data>
   <data name="GameBoard_Chat_Err_Muted" xml:space="preserve"><value>Du kannst keine Chatnachrichten senden, solange dein Konto stummgeschaltet ist.</value></data>
   <data name="GameBoard_Chat_Err_GuestNotAllowed" xml:space="preserve"><value>Gäste können keine Chatnachrichten senden.</value></data>
+  <data name="GameBoard_Chat_Err_RateLimited" xml:space="preserve"><value>Warte mindestens {0} Sekunden zwischen Nachrichten.</value></data>
   <data name="GameAccess_Err_Suspended" xml:space="preserve"><value>Dein Konto ist vorübergehend gesperrt. Du kannst noch kein neues Spiel starten.</value></data>
   <data name="GameAccess_Title_Suspended" xml:space="preserve"><value>Vorübergehende Spielsperre</value></data>
   <data name="SearchingOpponent_Msg_ParticipantSuspended" xml:space="preserve"><value>Dein Gegner kann das Spiel nicht starten. Suche nach einem anderen Gegner.</value></data>

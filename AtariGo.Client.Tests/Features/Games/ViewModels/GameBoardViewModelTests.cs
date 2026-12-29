@@ -76,6 +76,39 @@ public sealed partial class GameBoardViewModelTests
     }
 
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void ApplyChatContent_MoreThan100Messages_KeepsLatestInOrder(bool fromSnapshot)
+    {
+        // Arrange
+        var session = new StubChatSession();
+        using GameBoardViewModel model = CreateChatModel(session);
+        GameSessionSnapshot snapshot = Snapshot(2);
+        snapshot.ChatHistory.AddRange(Enumerable.Range(1, 100).Select(number =>
+            new GameChatMessage { SenderName = "White", Text = $"Message {number}" }));
+        var latest = new GameChatMessage { SenderName = "White", Text = "Message 101" };
+        var update = new GameSessionServerEvent { ChatMessage = latest };
+        if (fromSnapshot)
+        {
+            snapshot.ChatHistory.Add(latest);
+            update = new GameSessionServerEvent { Snapshot = snapshot };
+        }
+        else
+        {
+            PublishChatEvent(session, new GameSessionServerEvent { Snapshot = snapshot });
+        }
+
+        // Act
+        PublishChatEvent(session, update);
+
+        // Assert
+        string[] expected = Enumerable.Range(2, 100)
+            .Select(number => $"Message {number}").ToArray();
+        CollectionAssert.AreEqual(expected, model.ChatMessages.Select(message => message.Text)
+            .ToArray());
+    }
+
+    [TestMethod]
     public async Task ApplyChatRejection_Muted_PreservesInputAndAllowsRetryAsync()
     {
         // Arrange
@@ -90,6 +123,32 @@ public sealed partial class GameBoardViewModelTests
 
         // Assert
         Assert.AreEqual(2, session.SendCount);
+    }
+
+    [TestMethod]
+    public async Task ApplyChatRejection_RateLimited_ExplainsWaitAndPreservesInputAsync()
+    {
+        // Arrange
+        var session = new StubChatSession { SendResult = Task.FromResult(true) };
+        using GameBoardViewModel model = CreateChatModel(session);
+        model.ChatInput = "Hello";
+        await CommandExecution.ExecuteAsync(model.SendChatMessageCommand, null);
+        string resource = Resources.ResourceManager.GetString("GameBoard_Chat_Err_RateLimited",
+            CultureInfo.CurrentUICulture)!;
+
+        // Act
+        PublishChatEvent(session, new GameSessionServerEvent
+        {
+            ChatMessageRejected = new ChatMessageRejected
+            {
+                Reason = ChatMessageRejectionReason.RateLimited
+            }
+        });
+
+        // Assert
+        Assert.AreEqual(string.Format(CultureInfo.CurrentCulture, resource, 2),
+            model.ChatStatusMessage);
+        Assert.AreEqual("Hello", model.ChatInput);
     }
 
     [TestMethod]

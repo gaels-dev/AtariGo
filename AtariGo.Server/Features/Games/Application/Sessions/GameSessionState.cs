@@ -1,11 +1,17 @@
 using System.Threading.Channels;
 
+using AtariGo.Contracts.Validation;
 
 namespace AtariGo.Server.Features.Games.Application.Sessions;
 
 internal sealed class GameSessionState
 {
     private const string EmptyStone = "Empty";
+    private static readonly TimeSpan minimumChatSendInterval =
+        TimeSpan.FromSeconds(GameChatRules.MinimumSendIntervalSeconds);
+
+    private readonly Dictionary<string, long> _lastChatSentTimestamps =
+        new Dictionary<string, long>(StringComparer.Ordinal);
 
     public GameSessionState(GameSessionDefinition definition)
     {
@@ -174,6 +180,19 @@ internal sealed class GameSessionState
         {
             ChatHistory.RemoveAt(0);
         }
+    }
+
+    public bool TryRecordChatSend(string playerKey, TimeProvider timeProvider)
+    {
+        long now = timeProvider.GetTimestamp();
+        if (_lastChatSentTimestamps.TryGetValue(playerKey, out long previous)
+            && timeProvider.GetElapsedTime(previous, now) < minimumChatSendInterval)
+        {
+            return false;
+        }
+
+        _lastChatSentTimestamps[playerKey] = now;
+        return true;
     }
 
     public void Publish(

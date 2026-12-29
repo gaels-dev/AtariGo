@@ -13,6 +13,7 @@ using AtariGo.Client.Shared.Services.Navigation;
 using AtariGo.Client.Features.Moderation.Services;
 using AtariGo.Client.Shared.ViewModels.Dialogs;
 using AtariGo.Contracts;
+using AtariGo.Contracts.Validation;
 
 namespace AtariGo.Client.Features.Games.ViewModels
 {
@@ -560,6 +561,10 @@ namespace AtariGo.Client.Features.Games.ViewModels
             ChatMessageKind messageKind = chatMessage.IsSender
                 ? ChatMessageKind.Player
                 : ChatMessageKind.Opponent;
+            while (ChatMessages.Count >= GameChatRules.MaximumHistoryCount)
+            {
+                ChatMessages.RemoveAt(0);
+            }
             ChatMessages.Add(new ChatMessageViewModel(
                 chatMessage.SenderName,
                 chatMessage.Text,
@@ -608,6 +613,7 @@ namespace AtariGo.Client.Features.Games.ViewModels
                 ChatMessageRejectionReason.Empty => "GameBoard_Chat_Err_Empty",
                 ChatMessageRejectionReason.TooLong => "GameBoard_Chat_Err_TooLong",
                 ChatMessageRejectionReason.Muted => "GameBoard_Chat_Err_Muted",
+                ChatMessageRejectionReason.RateLimited => "GameBoard_Chat_Err_RateLimited",
                 ChatMessageRejectionReason.GuestNotAllowed
                     => "GameBoard_Chat_Err_GuestNotAllowed",
                 _ => "GameBoard_Chat_Err_SendFailed"
@@ -616,7 +622,13 @@ namespace AtariGo.Client.Features.Games.ViewModels
             {
                 resourceKey = "GameBoard_Chat_Err_Muted";
             }
-            ChatStatusMessage = GetLocalizedMessage(resourceKey);
+            string message = GetLocalizedMessage(resourceKey);
+            if (!_hasChatMuteNotice && reason == ChatMessageRejectionReason.RateLimited)
+            {
+                message = string.Format(CultureInfo.CurrentCulture, message,
+                    GameChatRules.MinimumSendIntervalSeconds);
+            }
+            ChatStatusMessage = message;
         }
 
         private void HandleChatSendFailure(Exception exception)

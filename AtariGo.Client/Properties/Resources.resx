@@ -598,7 +598,7 @@
     <value>Wins:</value>
   </data>
   <data name="ProfileCustomization_Err_InvalidUserName" xml:space="preserve">
-    <value>Use 1 to 15 letters, digits or underscores (_). “Guest” and the “Guest-” prefix are reserved, including accented, case and full-width variants.</value>
+    <value>Use 1 to 15 letters, digits or underscores (_).</value>
   </data>
   <data name="ProfileCustomization_Err_UserNameTaken" xml:space="preserve">
     <value>That username is already in use.</value>
@@ -1040,6 +1040,7 @@
   <data name="LoginVerification_Restriction_Manipulation" xml:space="preserve"><value>Reason: repeated game manipulation reports.</value></data>
   <data name="GameBoard_Chat_Err_Muted" xml:space="preserve"><value>Chat is unavailable while your account is muted.</value></data>
   <data name="GameBoard_Chat_Err_GuestNotAllowed" xml:space="preserve"><value>Guests cannot send chat messages.</value></data>
+  <data name="GameBoard_Chat_Err_RateLimited" xml:space="preserve"><value>Wait at least {0} seconds between messages.</value></data>
   <data name="GameAccess_Err_Suspended" xml:space="preserve"><value>Your account is temporarily suspended. You cannot start another game yet.</value></data>
   <data name="GameAccess_Title_Suspended" xml:space="preserve"><value>Play temporarily suspended</value></data>
   <data name="SearchingOpponent_Msg_ParticipantSuspended" xml:space="preserve"><value>Your opponent cannot start the game. Searching for another opponent.</value></data>

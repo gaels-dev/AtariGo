@@ -5,5 +5,6 @@ public enum ChatMessageRejectionReason
     Empty,
     TooLong,
     Muted,
-    GuestNotAllowed
+    GuestNotAllowed,
+    RateLimited
 }

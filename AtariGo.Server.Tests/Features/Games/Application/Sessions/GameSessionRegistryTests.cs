@@ -1,5 +1,6 @@
 using AtariGo.Server.Features.Games.Application;
 using AtariGo.Server.Features.Games.Application.Sessions;
+using AtariGo.Server.Tests.Support;
 
 namespace AtariGo.Server.Tests.Features.Games.Application.Sessions;
 
@@ -189,6 +190,61 @@ public sealed class GameSessionRegistryTests
         registry.Disconnect(blackConnection);
         registry.Disconnect(whiteConnection);
         registry.Disconnect(reconnectedBlack);
+    }
+
+    [TestMethod]
+    [DataRow(1999, ChatMessageSubmissionResult.Rejected)]
+    [DataRow(2000, ChatMessageSubmissionResult.Accepted)]
+    public void PublishChatMessage_ReconnectedPlayer_EnforcesSendInterval(
+        int elapsedMilliseconds, ChatMessageSubmissionResult expected)
+    {
+        // Arrange
+        var clock = new ManualTimeProvider();
+        using var operations = new GameOperationGate();
+        var registry = new GameSessionRegistry(clock, operations);
+        GameSessionDefinition definition = CreateDefinition(("user:1", "Black"),
+            ("user:2", "White"));
+        GameSessionConnection connection = registry.Connect(definition);
+        registry.PublishChatMessage(connection, "First");
+        registry.Disconnect(connection);
+        GameSessionConnection reconnected = registry.Connect(definition);
+        clock.Advance(TimeSpan.FromMilliseconds(elapsedMilliseconds));
+
+        // Act
+        ChatMessageSubmissionResult result = registry.PublishChatMessage(reconnected, "Second");
+
+        // Assert
+        Assert.AreEqual(expected, result);
+    }
+
+    [TestMethod]
+    public async Task PublishChatMessage_RateLimitedSender_DoesNotAffectOpponentAsync()
+    {
+        // Arrange
+        var clock = new ManualTimeProvider();
+        using var operations = new GameOperationGate();
+        var registry = new GameSessionRegistry(clock, operations);
+        GameSessionConnection black = registry.Connect(
+            CreateDefinition(("user:1", "Black"), ("user:2", "White")));
+        GameSessionConnection white = registry.Connect(
+            CreateDefinition(("user:2", "White"), ("user:1", "Black")));
+        await ReadSnapshotAsync(black);
+        await ReadSnapshotAsync(black);
+        await ReadSnapshotAsync(white);
+        registry.PublishChatMessage(black, "First");
+        await black.Events.ReadAsync();
+        await white.Events.ReadAsync();
+
+        // Act
+        registry.PublishChatMessage(black, "Too soon");
+        GameSessionDelivery rejection = await black.Events.ReadAsync();
+        ChatMessageSubmissionResult result = registry.PublishChatMessage(white, "Reply");
+        GameSessionDelivery opponentDelivery = await white.Events.ReadAsync();
+
+        // Assert
+        Assert.AreEqual(ChatMessageRejectionReason.RateLimited, rejection.RejectionReason);
+        Assert.AreEqual(ChatMessageSubmissionResult.Accepted, result);
+        Assert.AreEqual("Reply", opponentDelivery.ChatMessage?.Text);
     }
 
     [TestMethod]

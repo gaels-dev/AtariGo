@@ -112,6 +112,12 @@ public sealed partial class GameSessionRegistry : IGameSessionRegistry
                 return ChatMessageSubmissionResult.NotConnected;
             }
 
+            if (!state.TryRecordChatSend(connection.PlayerKey, _timeProvider))
+            {
+                PublishChatRejection(state, connection, ChatMessageRejectionReason.RateLimited);
+                return ChatMessageSubmissionResult.Rejected;
+            }
+
             GameSessionChatMessage chatMessage = state.CreateChatMessage(
                 connection.PlayerKey,
                 normalizedText,
@@ -293,14 +299,20 @@ public sealed partial class GameSessionRegistry : IGameSessionRegistry
                 return ChatMessageSubmissionResult.NotConnected;
             }
 
-            GameSessionDelivery delivery = new GameSessionDelivery
-            {
-                RecipientPlayerKey = connection.PlayerKey,
-                RejectionReason = reason
-            };
-            state.Publish(connection, delivery);
+            PublishChatRejection(state, connection, reason);
             return result;
         }
+    }
+
+    private static void PublishChatRejection(GameSessionState state,
+        GameSessionConnection connection, ChatMessageRejectionReason reason)
+    {
+        var delivery = new GameSessionDelivery
+        {
+            RecipientPlayerKey = connection.PlayerKey,
+            RejectionReason = reason
+        };
+        state.Publish(connection, delivery);
     }
 
     private static void PublishChatMessage(

@@ -145,6 +145,7 @@ internal static class GameSessionMapping
             DomainChatRejectionReason.Empty => ProtoChatRejectionReason.Empty,
             DomainChatRejectionReason.TooLong => ProtoChatRejectionReason.TooLong,
             DomainChatRejectionReason.Muted => ProtoChatRejectionReason.Muted,
+            DomainChatRejectionReason.RateLimited => ProtoChatRejectionReason.RateLimited,
             DomainChatRejectionReason.GuestNotAllowed
                 => ProtoChatRejectionReason.GuestNotAllowed,
             _ => ProtoChatRejectionReason.Unspecified
