@@ -118,13 +118,16 @@ public sealed class PasswordRecoveryTests
     public async Task RequestPasswordRecovery_ResendExpiryAndDeliveryFailure_ProtectsCodesAsync()
     {
         await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
-        await host.RequestAsync("Unknown");
+        PasswordRecoveryResponse unknown = await host.RequestAsync("Unknown");
         Assert.AreEqual(0, host.Email.Codes.Count);
-        await host.RequestAsync();
+        PasswordRecoveryResponse known = await host.RequestAsync();
+        Assert.AreEqual(30, known.ResendAfterSeconds);
+        Assert.AreEqual(known, unknown);
         string first = host.Email.Codes.Single();
+        host.Clock.Advance(TimeSpan.FromSeconds(29));
         await host.RequestAsync();
         Assert.AreEqual(1, host.Email.Codes.Count);
-        host.Clock.Advance(TimeSpan.FromSeconds(60));
+        host.Clock.Advance(TimeSpan.FromSeconds(1));
         await host.RequestAsync();
         Assert.AreEqual(RecoveryStatus.InvalidCode,
             (await host.ResetAsync(host.CreateReset(first))).Status);

@@ -104,6 +104,30 @@ public sealed class FriendSearchViewModelTests
     }
 
     [TestMethod]
+    [DataRow(FriendRequestStatus.Sent, false)]
+    [DataRow(FriendRequestStatus.AlreadyPending, false)]
+    [DataRow(FriendRequestStatus.UserNotFound, true)]
+    public async Task AddFriendCommand_Response_SetsStatusSeverityAsync(
+        FriendRequestStatus status, bool isError)
+    {
+        // Arrange
+        INavigationService navigation = DispatchProxy.Create<INavigationService,
+            RecordingNavigationProxy>();
+        var client = new StubFriendClient
+        {
+            SendResponse = Task.FromResult(new SendFriendRequestResponse { Status = status })
+        };
+        using var viewModel = new FriendSearchViewModel(navigation, client);
+        var player = new FriendSearchResultViewModel(2, "PlayerTwo");
+
+        // Act
+        await CommandExecution.ExecuteAsync(viewModel.AddFriendCommand, player);
+
+        // Assert
+        Assert.AreEqual(isError, viewModel.IsStatusError);
+    }
+
+    [TestMethod]
     public async Task SearchCommand_ExpiredSession_ShowsLocalizedErrorAsync()
     {
         // Arrange

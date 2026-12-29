@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 
@@ -8,9 +9,11 @@ using AtariGo.Client.Tests.Shared.Services.Transport;
 using AtariGo.Client.Tests.Shared.ViewModels;
 using AtariGo.Client.Tests.Shared.Commands;
 using AtariGo.Client.Tests.Shared.Services.Navigation;
+using AtariGo.Client.Features.Games.ViewModels;
 using AtariGo.Client.Features.Rooms.Models;
 using AtariGo.Client.Features.Rooms.Services;
 using AtariGo.Client.Features.Rooms.ViewModels;
+using AtariGo.Client.Properties;
 using AtariGo.Client.Shared.Models;
 using AtariGo.Client.Shared.Services.Navigation;
 using AtariGo.Contracts;
@@ -306,6 +309,39 @@ public sealed class PrivateRoomLobbyViewModelTests
         CollectionAssert.AreEqual(new[] { "Update", "Start" }, client.Operations);
         Assert.AreEqual(3, model.TargetCaptures);
         Assert.AreNotEqual(string.Empty, model.ErrorMessage);
+    }
+
+    [TestMethod]
+    [DataRow(RoomNotice.HostClosedRoom, "PrivateRoom_Msg_HostClosedRoom")]
+    [DataRow(RoomNotice.None, "PrivateRoom_Msg_NoLongerAvailable")]
+    public async Task WatchRoomAsync_ClosedRoom_NotifiesGuestInMainMenuAsync(
+        RoomNotice notice, string messageKey)
+    {
+        // Arrange
+        StubRoomsClient client = CreateWaitingClient();
+        RoomSnapshot closed = client.Room.Clone();
+        closed.State = RoomState.Closed;
+        closed.Notice = notice;
+        closed.Version++;
+        client.Updates.Add(closed);
+        INavigationService navigation =
+            DispatchProxy.Create<INavigationService, RecordingNavigationProxy>();
+        using var model = new PrivateRoomLobbyViewModel(navigation,
+            new PrivateRoomSession(client, client.Room),
+            new PrivateRoomNavigationContext(client.Room, false));
+
+        // Act
+        await model.WatchRoomAsync();
+
+        // Assert
+        var recorded = (RecordingNavigationProxy)navigation;
+        CollectionAssert.AreEqual(new[]
+        {
+            nameof(INavigationService.NavigateToMainMenu), nameof(INavigationService.OpenDialog)
+        }, recorded.Calls.ToArray());
+        var dialog = (GameOverDialogViewModel)recorded.OpenedDialog!;
+        Assert.AreEqual(Resources.ResourceManager.GetString(messageKey,
+            CultureInfo.CurrentUICulture), dialog.Message);
     }
 
     [TestMethod]

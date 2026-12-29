@@ -4,7 +4,7 @@ namespace AtariGo.Client.Features.Authentication.Services;
 
 public interface IPasswordRecoveryClient
 {
-    Task<PasswordRecoveryResult> RequestAsync(string identifier,
+    Task<PasswordRecoveryRequestResult> RequestAsync(string identifier,
         CancellationToken cancellationToken);
 
     Task<PasswordRecoveryResult> ResetAsync(PasswordRecoveryInput input,

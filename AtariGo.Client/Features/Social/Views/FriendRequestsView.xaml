@@ -7,6 +7,18 @@
              d:DesignHeight="700"
              d:DesignWidth="1000"
              Background="#E5D8C5">
+    <UserControl.Resources>
+        <Style x:Key="FriendRequestItemStyle" TargetType="ListBoxItem"
+               BasedOn="{StaticResource {x:Type ListBoxItem}}">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Margin" Value="3,4"/>
+            <Setter Property="FocusVisualStyle"
+                    Value="{StaticResource InsetKeyboardFocusVisualStyle}"/>
+        </Style>
+    </UserControl.Resources>
+
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -46,15 +58,17 @@
                             Width="105"
                             Height="34"
                             HorizontalAlignment="Right"
-                            Background="#EAEAEA"
-                            Foreground="#2C2A29"
+                            Background="#4A8FE7"
+                            Foreground="White"
                             FontWeight="Bold"
                             BorderBrush="#2C2A29"
                             BorderThickness="1"/>
                 </Grid>
 
-                <TabControl Margin="0,0,0,12">
-                    <TabItem Header="{Binding IncomingLabel}">
+                <TabControl Margin="0,0,0,12"
+                            FocusVisualStyle="{StaticResource InsetKeyboardFocusVisualStyle}">
+                    <TabItem Header="{Binding IncomingLabel}"
+                             FocusVisualStyle="{StaticResource InsetKeyboardFocusVisualStyle}">
                         <StackPanel>
                             <TextBlock Text="{Binding StatusMessage}"
                                        Foreground="#666666"
@@ -65,33 +79,25 @@
 
                             <Border Height="320"
                                     Margin="0,0,0,18"
-                                    Padding="6"
+                                    Padding="8"
                                     BorderBrush="#2C2A29"
                                     BorderThickness="1.5"
                                     CornerRadius="8"
                                     Background="#F7F7F7">
                                 <ListBox ItemsSource="{Binding Requests}"
+                                         ItemContainerStyle="{StaticResource FriendRequestItemStyle}"
                                          Background="Transparent"
                                          BorderThickness="0"
+                                         FocusVisualStyle="{StaticResource InsetKeyboardFocusVisualStyle}"
                                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                          ScrollViewer.VerticalScrollBarVisibility="Auto">
-                                    <ListBox.ItemContainerStyle>
-                                        <Style TargetType="ListBoxItem"
-                                               BasedOn="{StaticResource {x:Type ListBoxItem}}">
-                                            <Setter Property="HorizontalContentAlignment"
-                                                    Value="Stretch"/>
-                                            <Setter Property="Padding" Value="0"/>
-                                            <Setter Property="BorderThickness" Value="0"/>
-                                        </Style>
-                                    </ListBox.ItemContainerStyle>
                                     <ListBox.ItemTemplate>
                                         <DataTemplate>
                                             <Border BorderBrush="#D0C8BC"
                                                     BorderThickness="1"
                                                     CornerRadius="7"
                                                     Background="White"
-                                                    Padding="10,8"
-                                                    Margin="2,3">
+                                                    Padding="10,8">
                                                 <Grid>
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="*"/>
@@ -112,6 +118,7 @@
                                                             Command="{Binding RejectCommand}"
                                                             IsEnabled="{Binding CanRespond}"
                                                             Style="{StaticResource RoundedButtonStyle}"
+                                                            FocusVisualStyle="{StaticResource InsetKeyboardFocusVisualStyle}"
                                                             Height="32"
                                                             Margin="0,0,5,0"
                                                             Background="#D9534F"
@@ -127,6 +134,7 @@
                                                             Command="{Binding AcceptCommand}"
                                                             IsEnabled="{Binding CanRespond}"
                                                             Style="{StaticResource RoundedButtonStyle}"
+                                                            FocusVisualStyle="{StaticResource InsetKeyboardFocusVisualStyle}"
                                                             Height="32"
                                                             Margin="5,0,0,0"
                                                             Background="#2E7D32"
@@ -144,7 +152,8 @@
 
                         </StackPanel>
                     </TabItem>
-                    <TabItem Header="{Binding SentLabel}">
+                    <TabItem Header="{Binding SentLabel}"
+                             FocusVisualStyle="{StaticResource InsetKeyboardFocusVisualStyle}">
                         <StackPanel DataContext="{Binding Sent}">
                             <TextBlock Text="{Binding StatusMessage}"
                                        Foreground="#666666"
@@ -155,38 +164,30 @@
 
                             <Border Height="320"
                                     Margin="0,0,0,18"
-                                    Padding="6"
+                                    Padding="8"
                                     BorderBrush="#2C2A29"
                                     BorderThickness="1.5"
                                     CornerRadius="8"
                                     Background="#F7F7F7">
                                 <ListBox ItemsSource="{Binding Requests}"
+                                         ItemContainerStyle="{StaticResource FriendRequestItemStyle}"
                                          IsEnabled="{Binding CanInteract}"
                                          Background="Transparent"
                                          BorderThickness="0"
+                                         FocusVisualStyle="{StaticResource InsetKeyboardFocusVisualStyle}"
                                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                          ScrollViewer.VerticalScrollBarVisibility="Auto">
-                                    <ListBox.ItemContainerStyle>
-                                        <Style TargetType="ListBoxItem"
-                                               BasedOn="{StaticResource {x:Type ListBoxItem}}">
-                                            <Setter Property="HorizontalContentAlignment"
-                                                    Value="Stretch"/>
-                                            <Setter Property="Padding" Value="0"/>
-                                            <Setter Property="BorderThickness" Value="0"/>
-                                        </Style>
-                                    </ListBox.ItemContainerStyle>
                                     <ListBox.ItemTemplate>
                                         <DataTemplate>
                                             <Border BorderBrush="#D0C8BC"
                                                     BorderThickness="1"
                                                     CornerRadius="7"
                                                     Background="White"
-                                                    Padding="10,8"
-                                                    Margin="2,3">
+                                                    Padding="10,8">
                                                 <Grid>
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="*"/>
-                                                        <ColumnDefinition Width="90"/>
+                                                        <ColumnDefinition Width="Auto"/>
                                                     </Grid.ColumnDefinitions>
                                                     <TextBlock Text="{Binding RecipientUserName}"
                                                                VerticalAlignment="Center"
@@ -199,7 +200,10 @@
                                                                 RelativeSource={RelativeSource AncestorType=ListBox}}"
                                                             Command="{Binding CancelCommand}"
                                                             Style="{StaticResource RoundedButtonStyle}"
+                                                            FocusVisualStyle="{StaticResource InsetKeyboardFocusVisualStyle}"
                                                             Height="32"
+                                                            MinWidth="112"
+                                                            Padding="12,0"
                                                             Background="#D9534F"
                                                             Foreground="White"
                                                             FontWeight="Bold"
@@ -220,10 +224,10 @@
                         Command="{Binding BackCommand}"
                         Style="{StaticResource RoundedButtonStyle}"
                         Height="42"
-                        Background="#EAEAEA"
-                        Foreground="#2C2A29"
+                        Background="#E6DDD0"
+                        Foreground="#333333"
                         FontWeight="Bold"
-                        BorderBrush="#2C2A29"
+                        BorderBrush="#A8885C"
                         BorderThickness="1.5"/>
             </StackPanel>
         </Border>

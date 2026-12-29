@@ -329,6 +329,10 @@ public sealed class PrivateRoomLobbyViewModel : ViewModelBase, IDisposable
         {
             return GetMessage(notice);
         }
+        if (!IsHost && update.Room.State == RoomState.Closed)
+        {
+            return GetMessage("PrivateRoom_Msg_NoLongerAvailable");
+        }
         if (update.IsStartRecovery)
         {
             string recoveryKey = update.Failure == ClientFailureReason.VersionConflict
@@ -360,6 +364,7 @@ public sealed class PrivateRoomLobbyViewModel : ViewModelBase, IDisposable
         return notice switch
         {
             RoomNotice.HostDisconnected => "PrivateRoom_Msg_HostDisconnected",
+            RoomNotice.HostClosedRoom => "PrivateRoom_Msg_HostClosedRoom",
             RoomNotice.OpponentDisconnected => IsHost ? "PrivateRoom_Msg_OpponentDisconnected"
                 : "Connection_Err_Unavailable",
             RoomNotice.StartRecovery when IsHost => "PrivateRoom_Err_StartRetry",

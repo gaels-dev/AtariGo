@@ -1,5 +1,7 @@
 using Grpc.Core;
 
+using Microsoft.Extensions.Options;
+
 using AtariGo.Contracts;
 using AtariGo.Server.Infrastructure.Configuration;
 using AtariGo.Server.Features.Authentication.Application;
@@ -11,16 +13,20 @@ public sealed class PasswordRecoveryGrpcService : PasswordRecovery.PasswordRecov
 {
     private readonly IPasswordRecoveryService _recovery;
     private readonly AuthenticationRequestLimiter _limiter;
+    private readonly PasswordRecoveryOptions _options;
     private readonly ILogger<PasswordRecoveryGrpcService> _logger;
 
     public PasswordRecoveryGrpcService(IPasswordRecoveryService recovery,
-        AuthenticationRequestLimiter limiter, ILogger<PasswordRecoveryGrpcService> logger)
+        AuthenticationRequestLimiter limiter, IOptions<PasswordRecoveryOptions> options,
+        ILogger<PasswordRecoveryGrpcService> logger)
     {
         ArgumentNullException.ThrowIfNull(recovery);
         ArgumentNullException.ThrowIfNull(limiter);
+        ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(logger);
         _recovery = recovery;
         _limiter = limiter;
+        _options = options.Value;
         _logger = logger;
     }
 
@@ -32,7 +38,7 @@ public sealed class PasswordRecoveryGrpcService : PasswordRecovery.PasswordRecov
     }
 
     private async Task<PasswordRecoveryResponse> ExecuteAsync(Func<Task<RecoveryResult>> operation,
-        ServerCallContext context)
+        ServerCallContext context, int resendAfterSeconds = 0)
     {
         try
         {
@@ -41,7 +47,7 @@ public sealed class PasswordRecoveryGrpcService : PasswordRecovery.PasswordRecov
             {
                 _logger.LogWarning("The password reset write was rolled back.");
             }
-            return CreateResponse(result);
+            return CreateResponse(result, resendAfterSeconds);
         }
         catch (OperationCanceledException)
         {
@@ -60,7 +66,8 @@ public sealed class PasswordRecoveryGrpcService : PasswordRecovery.PasswordRecov
         }
     }
 
-    private static PasswordRecoveryResponse CreateResponse(RecoveryResult result)
+    private static PasswordRecoveryResponse CreateResponse(RecoveryResult result,
+        int resendAfterSeconds = 0)
     {
         RecoveryStatus status = result switch
         {
@@ -74,7 +81,12 @@ public sealed class PasswordRecoveryGrpcService : PasswordRecovery.PasswordRecov
             RecoveryResult.NotSaved => RecoveryStatus.NotSaved,
             _ => RecoveryStatus.Unavailable
         };
-        return new PasswordRecoveryResponse { Status = status };
+        return new PasswordRecoveryResponse
+        {
+            Status = status,
+            ResendAfterSeconds = result is RecoveryResult.Accepted or RecoveryResult.DeliveryFailed
+                ? resendAfterSeconds : 0
+        };
     }
 
     public override Task<PasswordRecoveryResponse> RequestPasswordRecovery(
@@ -90,7 +102,7 @@ public sealed class PasswordRecoveryGrpcService : PasswordRecovery.PasswordRecov
             CultureName = request.CultureName
         };
         return ExecuteAsync(() => _recovery.RequestAsync(command, context.CancellationToken),
-            context);
+            context, _options.ResendSeconds);
     }
 
     public override Task<PasswordRecoveryResponse> ResetPassword(ResetPasswordRequest request,

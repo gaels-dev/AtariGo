@@ -129,13 +129,26 @@ public sealed class LoginVerificationDialogViewModelTests
         return new StubAuthenticationClient(_ => Task.FromResult(Pending()));
     }
 
-    private static LoginAttemptResult Pending()
+    [TestMethod]
+    public async Task ResendCommand_BeforeServerRetryTime_DoesNotRequestAnotherCodeAsync()
+    {
+        StubAuthenticationClient client = CreateClient();
+        long retryAt = DateTimeOffset.UtcNow.AddSeconds(30).ToUnixTimeSeconds();
+        using var model = new LoginVerificationDialogViewModel(client, Pending(retryAt), _ => { });
+
+        await CommandExecution.ExecuteAsync(model.ResendCommand, null);
+
+        Assert.AreEqual(0, client.ResendCalls);
+    }
+
+    private static LoginAttemptResult Pending(long retryAtUnixSeconds = 0)
     {
         return new LoginAttemptResult
         {
             Status = LoginAttemptStatus.ChallengeRequired,
             ChallengeToken = "pending-token",
-            MaskedEmail = "p***@example.test"
+            MaskedEmail = "p***@example.test",
+            RetryAtUnixSeconds = retryAtUnixSeconds
         };
     }
 }

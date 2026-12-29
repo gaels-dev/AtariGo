@@ -320,7 +320,7 @@ public sealed class RoomsService : IRoomsService
 
             if (room.Host.UserId == userId)
             {
-                CloseRoom(entry);
+                CloseRoom(entry, PrivateRoomNotice.HostClosedRoom);
             }
             else
             {

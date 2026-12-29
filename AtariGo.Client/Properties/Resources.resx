@@ -987,6 +987,7 @@
   <data name="LoginVerification_Lbl_Code" xml:space="preserve"><value>Code received by email</value></data>
   <data name="LoginVerification_Btn_Confirm" xml:space="preserve"><value>Confirm login</value></data>
   <data name="LoginVerification_Btn_Resend" xml:space="preserve"><value>Resend code</value></data>
+  <data name="Verification_Btn_RetryIn" xml:space="preserve"><value>Try again in {0} s</value></data>
   <data name="LoginVerification_Btn_Cancel" xml:space="preserve"><value>Cancel</value></data>
   <data name="LoginVerification_Msg_ExpiresAt" xml:space="preserve"><value>Code expires at {0:t}.</value></data>
   <data name="LoginVerification_Msg_RetryAt" xml:space="preserve"><value>Try again after {0:g}.</value></data>
@@ -1077,6 +1078,9 @@
   </data>
   <data name="PrivateRoom_Title_Notice" xml:space="preserve">
     <value>Private room</value>
+  </data>
+  <data name="PrivateRoom_Msg_HostClosedRoom" xml:space="preserve">
+    <value>The host closed the room.</value>
   </data>
   <data name="PrivateRoom_Msg_HostDisconnected" xml:space="preserve">
     <value>The host disconnected. The room was closed.</value>

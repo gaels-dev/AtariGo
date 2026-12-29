@@ -21,10 +21,14 @@ public sealed class StubPasswordRecoveryClient : IPasswordRecoveryClient
         get; private set;
     }
 
-    public Task<PasswordRecoveryResult> RequestAsync(string identifier,
+    public int RequestCalls { get; private set; }
+
+    public Task<PasswordRecoveryRequestResult> RequestAsync(string identifier,
         CancellationToken cancellationToken)
     {
-        return Task.FromResult(PasswordRecoveryResult.Accepted);
+        RequestCalls++;
+        return Task.FromResult(
+            new PasswordRecoveryRequestResult(PasswordRecoveryResult.Accepted, 30));
     }
 
     public Task<PasswordRecoveryResult> ResetAsync(PasswordRecoveryInput input,

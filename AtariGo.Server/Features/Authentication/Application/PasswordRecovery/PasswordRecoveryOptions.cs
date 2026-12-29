@@ -2,7 +2,7 @@ namespace AtariGo.Server.Features.Authentication.Application.PasswordRecovery;
 
 public sealed class PasswordRecoveryOptions
 {
-    public const int MinimumResendSeconds = 60;
+    public const int MinimumResendSeconds = 30;
 
     public string HmacKey { get; set; } = string.Empty;
 

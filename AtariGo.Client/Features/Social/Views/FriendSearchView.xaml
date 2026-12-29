@@ -61,20 +61,38 @@
                         <ColumnDefinition Width="110"/>
                     </Grid.ColumnDefinitions>
 
-                    <Border Grid.Column="0"
-                            BorderBrush="#2C2A29"
-                            BorderThickness="1.5"
-                            CornerRadius="8"
-                            Padding="8,2">
-                        <TextBox Text="{Binding SearchText,
-                                     UpdateSourceTrigger=PropertyChanged}"
-                                 MaxLength="15"
-                                 Height="36"
-                                 Padding="2,6"
-                                 BorderThickness="0"
-                                 Background="Transparent"
-                                 VerticalContentAlignment="Center"/>
-                    </Border>
+                    <TextBox Grid.Column="0"
+                             Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                             MaxLength="15"
+                             MinHeight="40"
+                             Padding="10,2"
+                             Background="Transparent"
+                             BorderBrush="#2C2A29"
+                             BorderThickness="1.5"
+                             FocusVisualStyle="{x:Null}"
+                             VerticalContentAlignment="Center">
+                        <TextBox.Template>
+                            <ControlTemplate TargetType="TextBox">
+                                <Border x:Name="SearchFieldBorder"
+                                        Background="{TemplateBinding Background}"
+                                        BorderBrush="{TemplateBinding BorderBrush}"
+                                        BorderThickness="{TemplateBinding BorderThickness}"
+                                        Padding="{TemplateBinding Padding}"
+                                        CornerRadius="8"
+                                        SnapsToDevicePixels="True">
+                                    <ScrollViewer x:Name="PART_ContentHost"
+                                                  Focusable="False"
+                                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                        <Setter TargetName="SearchFieldBorder"
+                                                Property="BorderBrush" Value="#1D4ED8"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </TextBox.Template>
+                    </TextBox>
 
                     <Button
                         Grid.Column="2"
@@ -90,15 +108,25 @@
                 </Grid>
 
                 <TextBlock Text="{Binding StatusMessage}"
-                           Foreground="#D9534F"
                            TextAlignment="Center"
                            TextWrapping="Wrap"
                            MinHeight="20"
-                           Margin="0,0,0,10"/>
+                           Margin="0,0,0,10">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Foreground" Value="#666666"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsStatusError}" Value="True">
+                                    <Setter Property="Foreground" Value="#D9534F"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
 
                 <Border Height="230"
                         Margin="0,0,0,15"
-                        Padding="5"
+                        Padding="8"
                         BorderBrush="#2C2A29"
                         BorderThickness="1.5"
                         CornerRadius="8"
@@ -106,6 +134,7 @@
                     <ListBox ItemsSource="{Binding SearchResults}"
                              Background="Transparent"
                              BorderThickness="0"
+                             FocusVisualStyle="{StaticResource InsetKeyboardFocusVisualStyle}"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                              ScrollViewer.VerticalScrollBarVisibility="Auto">
                         <ListBox.ItemContainerStyle>
@@ -115,6 +144,9 @@
                                         Value="Stretch"/>
                                 <Setter Property="Padding" Value="0"/>
                                 <Setter Property="BorderThickness" Value="0"/>
+                                <Setter Property="Margin" Value="3,4"/>
+                                <Setter Property="FocusVisualStyle"
+                                        Value="{StaticResource InsetKeyboardFocusVisualStyle}"/>
                             </Style>
                         </ListBox.ItemContainerStyle>
                         <ListBox.ItemTemplate>
@@ -123,8 +155,7 @@
                                         BorderThickness="1"
                                         CornerRadius="7"
                                         Background="White"
-                                        Padding="9,7"
-                                        Margin="2,3">
+                                        Padding="9,7">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*"/>
@@ -140,6 +171,7 @@
 
                                         <Button Grid.Column="1"
                                                 Style="{StaticResource RoundedButtonStyle}"
+                                                FocusVisualStyle="{StaticResource InsetKeyboardFocusVisualStyle}"
                                                 Content="{Binding ActionLabel}"
                                                 Command="{Binding DataContext.AddFriendCommand,
                                                     RelativeSource={

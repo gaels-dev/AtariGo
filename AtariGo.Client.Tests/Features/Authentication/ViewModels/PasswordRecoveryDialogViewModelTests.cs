@@ -18,6 +18,21 @@ namespace AtariGo.Client.Tests.Features.Authentication.ViewModels;
 public sealed class PasswordRecoveryDialogViewModelTests
 {
     [TestMethod]
+    public async Task RequestCommand_DuringResendWait_DoesNotRequestAnotherCodeAsync()
+    {
+        var client = new StubPasswordRecoveryClient();
+        INavigationService navigation = DispatchProxy.Create<INavigationService,
+            RecordingNavigationProxy>();
+        using var model = new PasswordRecoveryDialogViewModel(client, navigation);
+        model.Identifier = "Owner";
+        await CommandExecution.ExecuteAsync(model.RequestCommand, null);
+
+        await CommandExecution.ExecuteAsync(model.RequestCommand, null);
+
+        Assert.AreEqual(1, client.RequestCalls);
+    }
+
+    [TestMethod]
     public async Task ResetCommand_ConfirmedChange_ShowsSuccessDialogAsync()
     {
         var client = new StubPasswordRecoveryClient();

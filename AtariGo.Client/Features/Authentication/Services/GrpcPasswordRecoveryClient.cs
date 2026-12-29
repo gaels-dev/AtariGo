@@ -24,7 +24,7 @@ public sealed class GrpcPasswordRecoveryClient : IPasswordRecoveryClient
         _client = new PasswordRecovery.PasswordRecoveryClient(callInvoker);
     }
 
-    public Task<PasswordRecoveryResult> RequestAsync(string identifier,
+    public Task<PasswordRecoveryRequestResult> RequestAsync(string identifier,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(identifier);
@@ -55,8 +55,10 @@ public sealed class GrpcPasswordRecoveryClient : IPasswordRecoveryClient
         };
         try
         {
-            return await ExecuteAsync(() => _client.ResetPasswordAsync(request,
-                GrpcCallPolicy.CreateOptions(cancellationToken)).ResponseAsync);
+            PasswordRecoveryRequestResult result = await ExecuteAsync(
+                () => _client.ResetPasswordAsync(request,
+                    GrpcCallPolicy.CreateOptions(cancellationToken)).ResponseAsync);
+            return result.Status;
         }
         finally
         {
@@ -66,19 +68,20 @@ public sealed class GrpcPasswordRecoveryClient : IPasswordRecoveryClient
         }
     }
 
-    private static async Task<PasswordRecoveryResult> ExecuteAsync(
+    private static async Task<PasswordRecoveryRequestResult> ExecuteAsync(
         Func<Task<PasswordRecoveryResponse>> operation)
     {
         try
         {
             PasswordRecoveryResponse response = await operation();
-            return MapStatus(response.Status);
+            return new PasswordRecoveryRequestResult(MapStatus(response.Status),
+                response.ResendAfterSeconds);
         }
         catch (Exception exception) when ((exception is RpcException or OperationCanceledException)
             && !GrpcClientFailures.IsServerFailure(exception))
         {
             Trace.TraceWarning("Password recovery was not confirmed.");
-            return PasswordRecoveryResult.Unconfirmed;
+            return new PasswordRecoveryRequestResult(PasswordRecoveryResult.Unconfirmed, 0);
         }
     }
 

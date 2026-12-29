@@ -87,6 +87,7 @@ public sealed class RoomsGrpcServiceTests
         await ReadSnapshotAsync(watch.ResponseStream, timeout.Token);
         RoomSnapshot expected = joined.Room.Clone();
         expected.State = RoomState.Closed;
+        expected.Notice = RoomNotice.HostClosedRoom;
         expected.Version++;
 
         // Act

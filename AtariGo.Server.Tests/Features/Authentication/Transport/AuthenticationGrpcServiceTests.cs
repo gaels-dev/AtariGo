@@ -536,14 +536,18 @@ public sealed partial class AuthenticationGrpcServiceTests
     {
         await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
         LoginResponse pending = await LoginAsync(host);
+        host.Clock.Advance(TimeSpan.FromSeconds(29));
         LoginResponse early = await ResendAsync(host, pending.ChallengeToken);
         LoginResponse freshLogin = await LoginAsync(host);
+        host.Clock.Advance(TimeSpan.FromSeconds(1));
+        LoginResponse resent = await ResendAsync(host, pending.ChallengeToken);
         host.Clock.Advance(TimeSpan.FromMinutes(30));
         LoginResponse late = await ResendAsync(host, pending.ChallengeToken);
         Assert.AreEqual(LoginResult.RateLimited, early.Result);
         Assert.AreEqual(LoginResult.RateLimited, freshLogin.Result);
+        Assert.AreEqual(LoginResult.ChallengeRequired, resent.Result);
         Assert.AreEqual(LoginResult.InvalidChallenge, late.Result);
-        Assert.AreEqual(1, host.Email.Codes.Count);
+        Assert.AreEqual(2, host.Email.Codes.Count);
     }
 
     [TestMethod]

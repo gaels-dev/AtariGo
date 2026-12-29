@@ -33,6 +33,8 @@ public sealed class StubAuthenticationClient : IAuthenticationClient
         get; private set;
     }
 
+    public int ResendCalls { get; private set; }
+
     public int CancellationCalls
     {
         get; private set;
@@ -54,6 +56,7 @@ public sealed class StubAuthenticationClient : IAuthenticationClient
     public Task<LoginAttemptResult> ResendLoginCodeAsync(string token,
         CancellationToken cancellationToken)
     {
+        ResendCalls++;
         return Resend(cancellationToken);
     }
 

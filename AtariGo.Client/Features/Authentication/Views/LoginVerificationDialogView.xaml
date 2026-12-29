@@ -21,7 +21,7 @@
                          Margin="0,0,0,12"/>
                 <TextBlock FontSize="12" Margin="0,0,0,14"
                            HorizontalAlignment="Left" TextWrapping="Wrap">
-                    <Hyperlink Command="{Binding ResendCommand}" IsEnabled="{Binding CanEdit}"
+                    <Hyperlink Command="{Binding ResendCommand}" IsEnabled="{Binding CanResend}"
                                Foreground="#245B91">
                         <Run Text="{Binding ResendLabel, Mode=OneWay}"/>
                     </Hyperlink>

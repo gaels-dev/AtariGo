@@ -25,6 +25,20 @@
             </Setter>
         </Style>
 
+        <Style x:Key="InsetKeyboardFocusVisualStyle" TargetType="Control">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Control">
+                        <Border BorderBrush="#1D4ED8"
+                                BorderThickness="2"
+                                CornerRadius="8"
+                                IsHitTestVisible="False"
+                                SnapsToDevicePixels="True"/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <Style x:Key="{x:Static SystemParameters.FocusVisualStyleKey}" TargetType="Control"
                BasedOn="{StaticResource KeyboardFocusVisualStyle}"/>
 

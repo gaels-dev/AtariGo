@@ -6,7 +6,7 @@ public sealed class LoginVerificationOptions
 {
     public const int MaximumFailedAttempts = 3;
     public const int MaximumDeliveryFailures = 2;
-    public const int MinimumResendSeconds = 60;
+    public const int MinimumResendSeconds = 30;
     public const string Purpose = "TwoFactor";
 
     public static TimeSpan CodeLifetime { get; } = VerificationCodeRules.Lifetime;
