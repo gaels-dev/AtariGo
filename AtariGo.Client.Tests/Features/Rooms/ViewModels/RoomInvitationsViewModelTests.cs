@@ -19,6 +19,8 @@ namespace AtariGo.Client.Tests.Features.Rooms.ViewModels;
 [TestCategory("Unit")]
 public sealed class RoomInvitationsViewModelTests
 {
+    private const RoomInvitationState LegacyCancelledState = (RoomInvitationState)4;
+
     [TestMethod]
     [DataRow(RoomInvitationDeliveryStatus.EmailAccepted, false)]
     [DataRow(RoomInvitationDeliveryStatus.EmailUnavailable, true)]
@@ -522,11 +524,35 @@ public sealed class RoomInvitationsViewModelTests
     }
 
     [TestMethod]
-    public async Task AcceptCommand_InvitationExpired_DoesNotAcceptAsync()
+    [DataRow(RoomInvitationState.Expired)]
+    [DataRow(RoomInvitationState.Unavailable)]
+    [DataRow(LegacyCancelledState)]
+    public async Task AcceptCommand_InvitationNotPending_DoesNotAcceptAsync(
+        RoomInvitationState state)
     {
         // Arrange
         StubRoomInvitationsClient client = IncomingClient();
-        client.ListResponse.Invitations[0].State = RoomInvitationState.Expired;
+        client.ListResponse.Invitations[0].State = state;
+        using RoomInvitationsViewModel model = Create(
+            client, new RoomInvitationsNavigationContext(0));
+        model.IsAcceptanceAllowed = true;
+        model.RequestRefresh();
+        model.SelectedInvitation = model.Invitations[0];
+
+        // Act
+        await CommandExecution.ExecuteAsync(model.AcceptCommand, null);
+
+        // Assert
+        Assert.IsNull(client.Decision);
+    }
+
+    [TestMethod]
+    public async Task AcceptCommand_PendingInvitationPastDeadline_DoesNotAcceptAsync()
+    {
+        // Arrange
+        StubRoomInvitationsClient client = IncomingClient();
+        client.ListResponse.Invitations[0].ExpiresAtUnixMilliseconds =
+            DateTimeOffset.UnixEpoch.AddDays(1).ToUnixTimeMilliseconds();
         using RoomInvitationsViewModel model = Create(
             client, new RoomInvitationsNavigationContext(0));
         model.IsAcceptanceAllowed = true;
@@ -614,6 +640,26 @@ public sealed class RoomInvitationsViewModelTests
     }
 
     [TestMethod]
+    public void RequestRefresh_LegacyInvitationState_ShowsUnavailable()
+    {
+        // Arrange
+        StubRoomInvitationsClient client = IncomingClient();
+        RoomInvitation cancelled = client.ListResponse.Invitations[0];
+        cancelled.State = LegacyCancelledState;
+        RoomInvitation unavailable = cancelled.Clone();
+        unavailable.State = RoomInvitationState.Unavailable;
+        var expected = new RoomInvitationItemViewModel(unavailable);
+        using RoomInvitationsViewModel model = Create(
+            client, new RoomInvitationsNavigationContext(0));
+
+        // Act
+        model.RequestRefresh();
+
+        // Assert
+        Assert.AreEqual(expected.StateLabel, model.Invitations.Single().StateLabel);
+    }
+
+    [TestMethod]
     public async Task
         RequestRefresh_NotificationDuringLoad_ReconcilesLatestStateAutomaticallyAsync()
     {
@@ -626,7 +672,7 @@ public sealed class RoomInvitationsViewModelTests
             client, new RoomInvitationsNavigationContext(0));
         model.RequestRefresh();
         client.ListHandler = null;
-        client.ListResponse.Invitations[0].State = RoomInvitationState.Cancelled;
+        client.ListResponse.Invitations[0].State = RoomInvitationState.Unavailable;
 
         var loaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         void CompleteWhenInvitationAdded(object? sender, NotifyCollectionChangedEventArgs change)
@@ -651,7 +697,7 @@ public sealed class RoomInvitationsViewModelTests
         }
 
         // Assert
-        Assert.AreEqual(RoomInvitationState.Cancelled, model.Invitations[0].Invitation.State);
+        Assert.AreEqual(RoomInvitationState.Unavailable, model.Invitations[0].Invitation.State);
     }
 
     [TestMethod]

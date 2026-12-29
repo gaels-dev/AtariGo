@@ -240,7 +240,7 @@ public sealed class RoomInvitationsGrpcServiceTests
     }
 
     [TestMethod]
-    public async Task CancelRoomInvitation_Host_CanQueryCancellationAfterReconnectAsync()
+    public async Task CancelRoomInvitation_Host_ShowsUnavailableAfterReconnectAsync()
     {
         // Arrange
         await using SocialGrpcTestHost server = await SocialGrpcTestHost.StartAsync();
@@ -278,7 +278,7 @@ public sealed class RoomInvitationsGrpcServiceTests
             new ListRoomInvitationsRequest(), guest);
 
         // Assert
-        Assert.AreEqual(RoomInvitationState.Cancelled, cancelled.Invitation.State);
+        Assert.AreEqual(RoomInvitationState.Unavailable, cancelled.Invitation.State);
         Assert.AreEqual(cancelled.Invitation, received.Invitations.Single());
     }
 

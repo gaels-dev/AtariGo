@@ -5,7 +5,6 @@ public enum RoomInvitationStatus
     Pending,
     Accepted,
     Rejected,
-    Cancelled,
     Expired,
     Unavailable
 }

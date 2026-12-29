@@ -830,14 +830,14 @@
   <data name="RoomInvitations_State_Pending" xml:space="preserve">
     <value>Offen</value>
   </data>
+  <data name="RoomInvitations_Lbl_ExpiresIn" xml:space="preserve">
+    <value>{0} · läuft in {1} ab</value>
+  </data>
   <data name="RoomInvitations_State_Accepted" xml:space="preserve">
     <value>Angenommen</value>
   </data>
   <data name="RoomInvitations_State_Rejected" xml:space="preserve">
     <value>Abgelehnt</value>
-  </data>
-  <data name="RoomInvitations_State_Cancelled" xml:space="preserve">
-    <value>Zurückgezogen</value>
   </data>
   <data name="RoomInvitations_State_Expired" xml:space="preserve">
     <value>Abgelaufen</value>

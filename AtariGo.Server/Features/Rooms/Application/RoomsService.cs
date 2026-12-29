@@ -258,7 +258,7 @@ public sealed class RoomsService : IRoomsService
                 return new RoomInvitationResult(RoomInvitationOperationStatus.PermissionDenied);
             }
 
-            if (invitation.State == RoomInvitationStatus.Cancelled)
+            if (invitation.State == RoomInvitationStatus.Unavailable)
             {
                 return new RoomInvitationResult(RoomInvitationOperationStatus.Success, invitation);
             }
@@ -269,9 +269,9 @@ public sealed class RoomsService : IRoomsService
                     RoomInvitationOperationStatus.InvitationUnavailable);
             }
 
-            RoomInvitationEntry cancelled = _invitations.Transition(
-                invitation, RoomInvitationStatus.Cancelled);
-            return new RoomInvitationResult(RoomInvitationOperationStatus.Success, cancelled);
+            RoomInvitationEntry unavailable = _invitations.Transition(
+                invitation, RoomInvitationStatus.Unavailable);
+            return new RoomInvitationResult(RoomInvitationOperationStatus.Success, unavailable);
         }
     }
 

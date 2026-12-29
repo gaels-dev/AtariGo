@@ -111,7 +111,6 @@ public sealed class RoomInvitationsGrpcService : RoomInvitations.RoomInvitations
             RoomInvitationStatus.Pending => RoomInvitationState.Pending,
             RoomInvitationStatus.Accepted => RoomInvitationState.Accepted,
             RoomInvitationStatus.Rejected => RoomInvitationState.Rejected,
-            RoomInvitationStatus.Cancelled => RoomInvitationState.Cancelled,
             RoomInvitationStatus.Expired => RoomInvitationState.Expired,
             _ => RoomInvitationState.Unavailable
         };

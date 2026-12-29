@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Windows.Input;
+using System.Windows.Threading;
 
 using AtariGo.Client.Shared.ViewModels;
 using AtariGo.Client.Features.Social.ViewModels;
@@ -21,6 +22,8 @@ namespace AtariGo.Client.Features.Rooms.ViewModels;
 
 public sealed class RoomInvitationsViewModel : ViewModelBase, IDisposable
 {
+    private static readonly TimeSpan expirationRefreshInterval = TimeSpan.FromSeconds(1);
+
     private readonly INavigationService _navigation;
     private readonly IRoomInvitationsClient _client;
     private readonly CancellationTokenSource _lifetime = new CancellationTokenSource();
@@ -28,6 +31,10 @@ public sealed class RoomInvitationsViewModel : ViewModelBase, IDisposable
     private readonly HashSet<FriendItemViewModel> _observedFriends =
         new HashSet<FriendItemViewModel>();
     private readonly int _roomId;
+    private readonly DispatcherTimer _expirationTimer = new DispatcherTimer
+    {
+        Interval = expirationRefreshInterval
+    };
     private int _recipientUserId;
     private RoomInvitationItemViewModel? _selectedInvitation;
     private FriendItemViewModel? _selectedEmailFriend;
@@ -56,6 +63,7 @@ public sealed class RoomInvitationsViewModel : ViewModelBase, IDisposable
         _recipientUserId = context.InvitationRecipientUserId;
         _friends = context.Friends;
         _friends.CollectionChanged += OnFriendsChanged;
+        _expirationTimer.Tick += OnExpirationTimerTick;
         TrackFriends();
         OpenCommand = new RelayCommand(Open);
         CloseCommand = new RelayCommand(Close);
@@ -118,7 +126,22 @@ public sealed class RoomInvitationsViewModel : ViewModelBase, IDisposable
     public bool IsOpen
     {
         get => _isOpen;
-        private set => SetProperty(ref _isOpen, value);
+        private set
+        {
+            if (!SetProperty(ref _isOpen, value) || !IsIncoming)
+            {
+                return;
+            }
+            if (value)
+            {
+                RefreshExpirationLabels();
+                _expirationTimer.Start();
+            }
+            else
+            {
+                _expirationTimer.Stop();
+            }
+        }
     }
 
     public bool IsAcceptanceAllowed
@@ -234,6 +257,8 @@ public sealed class RoomInvitationsViewModel : ViewModelBase, IDisposable
         }
 
         _isDisposed = true;
+        _expirationTimer.Stop();
+        _expirationTimer.Tick -= OnExpirationTimerTick;
         _friends.CollectionChanged -= OnFriendsChanged;
         foreach (FriendItemViewModel friend in _observedFriends)
         {
@@ -263,6 +288,22 @@ public sealed class RoomInvitationsViewModel : ViewModelBase, IDisposable
             _recipientUserId = 0;
             UpdateOnlineFriends();
         }
+    }
+
+    private void OnExpirationTimerTick(object? sender, EventArgs eventArgs)
+    {
+        RefreshExpirationLabels();
+    }
+
+    private void RefreshExpirationLabels()
+    {
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        foreach (RoomInvitationItemViewModel invitation in Invitations)
+        {
+            invitation.RefreshStateLabel(now);
+        }
+        OnPropertyChanged(nameof(OpenLabel));
+        OnPropertyChanged(nameof(CanRespond));
     }
 
     private async Task RefreshQueuedAsync()

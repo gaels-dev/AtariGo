@@ -830,14 +830,14 @@
   <data name="RoomInvitations_State_Pending" xml:space="preserve">
     <value>Pendiente</value>
   </data>
+  <data name="RoomInvitations_Lbl_ExpiresIn" xml:space="preserve">
+    <value>{0} · vence en {1}</value>
+  </data>
   <data name="RoomInvitations_State_Accepted" xml:space="preserve">
     <value>Aceptada</value>
   </data>
   <data name="RoomInvitations_State_Rejected" xml:space="preserve">
     <value>Rechazada</value>
-  </data>
-  <data name="RoomInvitations_State_Cancelled" xml:space="preserve">
-    <value>Cancelada</value>
   </data>
   <data name="RoomInvitations_State_Expired" xml:space="preserve">
     <value>Vencida</value>

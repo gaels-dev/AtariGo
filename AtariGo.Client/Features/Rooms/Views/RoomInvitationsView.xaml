@@ -4,7 +4,8 @@
              FontSize="14" Foreground="#2C2A29">
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter"/>
-        <Style TargetType="Button" BasedOn="{StaticResource RoundedButtonStyle}">
+        <Style x:Key="InvitationButtonStyle" TargetType="Button"
+               BasedOn="{StaticResource RoundedButtonStyle}">
             <Setter Property="Background" Value="#4A90E2"/>
             <Setter Property="Foreground" Value="White"/>
             <Setter Property="BorderBrush" Value="#2C2A29"/>
@@ -20,6 +21,8 @@
                     </DataTemplate>
                 </Setter.Value>
             </Setter>
+        </Style>
+        <Style TargetType="Button" BasedOn="{StaticResource InvitationButtonStyle}">
             <Style.Triggers>
                 <Trigger Property="IsEnabled" Value="False">
                     <Setter Property="Background" Value="#EAEAEA"/>
@@ -27,9 +30,18 @@
                 </Trigger>
             </Style.Triggers>
         </Style>
+        <Style x:Key="RespondToInvitationButtonStyle" TargetType="Button"
+               BasedOn="{StaticResource InvitationButtonStyle}">
+            <Setter Property="Background" Value="#4A8FE7"/>
+            <Style.Triggers>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Foreground" Value="#222222"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
         <Style x:Key="RejectInvitationButtonStyle" TargetType="Button"
-               BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="Background" Value="#D9534F"/>
+               BasedOn="{StaticResource RespondToInvitationButtonStyle}">
+            <Setter Property="Background" Value="#D15252"/>
         </Style>
     </UserControl.Resources>
     <StackPanel>
@@ -186,6 +198,7 @@
                         Style="{StaticResource RejectInvitationButtonStyle}"
                         IsEnabled="{Binding CanRespond}" Margin="0,0,5,0"/>
                 <Button Content="{Binding AcceptLabel}" Command="{Binding AcceptCommand}"
+                        Style="{StaticResource RespondToInvitationButtonStyle}"
                         IsEnabled="{Binding CanRespond}" Margin="5,0,0,0"/>
             </UniformGrid>
         </StackPanel>
@@ -207,6 +220,9 @@
             </TextBlock.Style>
         </TextBlock>
         <Button Content="{Binding CloseLabel}" Command="{Binding CloseCommand}"
-                IsEnabled="{Binding CanInteract}" Background="#EAEAEA" Foreground="#333333" Margin="0,12,0,0"/>
+                IsEnabled="{Binding CanInteract}"
+                HorizontalAlignment="Left"
+                Background="#E6DDD0" Foreground="#222222" BorderBrush="#A8885C"
+                Margin="0,12,0,0"/>
     </StackPanel>
 </UserControl>
