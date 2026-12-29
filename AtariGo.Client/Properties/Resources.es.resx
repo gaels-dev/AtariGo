@@ -845,6 +845,18 @@
   <data name="RoomInvitations_State_Unavailable" xml:space="preserve">
     <value>No disponible</value>
   </data>
+  <data name="RoomInvitations_Lbl_OnlineFriends" xml:space="preserve">
+    <value>Amigos en línea ({0})</value>
+  </data>
+  <data name="RoomInvitations_Btn_ClearSearch" xml:space="preserve">
+    <value>Borrar búsqueda</value>
+  </data>
+  <data name="RoomInvitations_Msg_RoomDisconnected" xml:space="preserve">
+    <value>Se perdió la conexión con la sala. Las invitaciones en línea y por correo están desactivadas.</value>
+  </data>
+  <data name="RoomInvitations_Msg_OfflineMatches" xml:space="preserve">
+    <value>Sin coincidencias en línea. Puedes invitar por correo.</value>
+  </data>
   <data name="RoomInvitations_Msg_NoOnlineFriends" xml:space="preserve">
     <value>No hay amigos conectados en este momento.</value>
   </data>
@@ -1078,6 +1090,9 @@
   </data>
   <data name="PrivateRoom_Title_Notice" xml:space="preserve">
     <value>Sala privada</value>
+  </data>
+  <data name="PrivateRoom_Msg_RoomExpired" xml:space="preserve">
+    <value>La sala privada venció. Volviste al lobby.</value>
   </data>
   <data name="PrivateRoom_Msg_HostClosedRoom" xml:space="preserve">
     <value>El anfitrión cerró la sala.</value>

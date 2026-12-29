@@ -13,6 +13,7 @@ using AtariGo.Client.Features.Games.ViewModels;
 using AtariGo.Client.Features.Rooms.Models;
 using AtariGo.Client.Features.Rooms.Services;
 using AtariGo.Client.Features.Rooms.ViewModels;
+using AtariGo.Client.Features.Social.ViewModels;
 using AtariGo.Client.Properties;
 using AtariGo.Client.Shared.Models;
 using AtariGo.Client.Shared.Services.Navigation;
@@ -312,10 +313,13 @@ public sealed class PrivateRoomLobbyViewModelTests
     }
 
     [TestMethod]
-    [DataRow(RoomNotice.HostClosedRoom, "PrivateRoom_Msg_HostClosedRoom")]
-    [DataRow(RoomNotice.None, "PrivateRoom_Msg_NoLongerAvailable")]
-    public async Task WatchRoomAsync_ClosedRoom_NotifiesGuestInMainMenuAsync(
-        RoomNotice notice, string messageKey)
+    [DataRow(false, RoomNotice.HostClosedRoom, "PrivateRoom_Msg_HostClosedRoom")]
+    [DataRow(false, RoomNotice.None, "PrivateRoom_Msg_NoLongerAvailable")]
+    [DataRow(false, RoomNotice.RoomExpired, "PrivateRoom_Msg_RoomExpired")]
+    [DataRow(true, RoomNotice.RoomExpired, "PrivateRoom_Msg_RoomExpired")]
+    [DataRow(true, RoomNotice.StartExpired, "PrivateRoom_Msg_StartExpired")]
+    public async Task WatchRoomAsync_ClosedRoom_NotifiesPlayerInMainMenuAsync(
+        bool isHost, RoomNotice notice, string messageKey)
     {
         // Arrange
         StubRoomsClient client = CreateWaitingClient();
@@ -328,7 +332,7 @@ public sealed class PrivateRoomLobbyViewModelTests
             DispatchProxy.Create<INavigationService, RecordingNavigationProxy>();
         using var model = new PrivateRoomLobbyViewModel(navigation,
             new PrivateRoomSession(client, client.Room),
-            new PrivateRoomNavigationContext(client.Room, false));
+            new PrivateRoomNavigationContext(client.Room, isHost));
 
         // Act
         await model.WatchRoomAsync();
@@ -439,6 +443,64 @@ public sealed class PrivateRoomLobbyViewModelTests
         // Assert
         Assert.AreEqual(1, ((RecordingNavigationProxy)navigation).Calls.Count(
             call => call == nameof(INavigationService.NavigateToMainMenu)));
+    }
+
+    [TestMethod]
+    public async Task WatchRoomAsync_Disconnected_ShowsWarningAndDisablesBothChannelsAsync()
+    {
+        // Arrange
+        StubRoomsClient client = CreateWaitingClient();
+        client.Room.Participants.RemoveAt(1);
+        client.WatchHandler = (_, _) => FailedStream();
+        RecoveryTimeProvider clock = new RecoveryTimeProvider();
+        using var session = new PrivateRoomSession(client, client.Room, clock);
+        INavigationService navigation =
+            DispatchProxy.Create<INavigationService, RecordingNavigationProxy>();
+        using var lobby = new PrivateRoomLobbyViewModel(navigation, session,
+            new PrivateRoomNavigationContext(client.Room, true));
+        var context = new RoomInvitationsNavigationContext(client.Room.RoomId)
+        {
+            InvitationRecipientUserId = 7
+        };
+        context.Friends.Add(new FriendItemViewModel(7, "Friend", true));
+        var invitations = new RoomInvitationsViewModel(navigation,
+            new StubRoomInvitationsClient(), context);
+        lobby.AttachInvitations(invitations);
+        bool couldSend = invitations.CanSend && invitations.CanSendEmail;
+
+        // Act
+        Task observing = lobby.WatchRoomAsync();
+        await clock.RecoveryStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // Assert
+        Assert.IsTrue(couldSend);
+        Assert.IsTrue(invitations.IsOpen);
+        Assert.IsTrue(invitations.IsRoomDisconnected);
+        Assert.IsFalse(invitations.CanSend);
+        Assert.IsFalse(invitations.CanSendEmail);
+        Assert.IsTrue(invitations.CanInteract);
+        lobby.Dispose();
+        await observing.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    [TestMethod]
+    public void AttachInvitations_FullRoom_DisablesInvitationsWithoutConnectionWarning()
+    {
+        // Arrange
+        StubRoomsClient client = CreateWaitingClient();
+        using PrivateRoomLobbyViewModel lobby = CreateLobby(client);
+        INavigationService navigation =
+            DispatchProxy.Create<INavigationService, RecordingNavigationProxy>();
+        var context = new RoomInvitationsNavigationContext(client.Room.RoomId);
+        var invitations = new RoomInvitationsViewModel(navigation,
+            new StubRoomInvitationsClient(), context);
+
+        // Act
+        lobby.AttachInvitations(invitations);
+
+        // Assert
+        Assert.IsFalse(invitations.CanSend);
+        Assert.IsFalse(invitations.IsRoomDisconnected);
     }
 
     [TestMethod]

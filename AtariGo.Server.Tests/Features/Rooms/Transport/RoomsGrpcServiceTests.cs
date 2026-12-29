@@ -67,6 +67,44 @@ public sealed class RoomsGrpcServiceTests
     }
 
     [TestMethod]
+    public async Task WatchRoom_OneHourElapsed_NotifiesBothPlayersOfExpirationAsync()
+    {
+        // Arrange
+        var clock = new ManualTimeProvider();
+        await using WebApplication app = await StartServerAsync(timeProvider: clock);
+        using GrpcChannel channel = GrpcChannel.ForAddress(app.Urls.Single());
+        var client = new Contracts.Rooms.RoomsClient(channel);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(TestTimeoutSeconds));
+        CallOptions host = CreateOptions("host", timeout.Token);
+        CallOptions guest = CreateOptions("guest", timeout.Token);
+        CreatePrivateRoomResponse created = await client.CreatePrivateRoomAsync(
+            CreateRoomRequest(), host);
+        JoinRoomResponse joined = await client.JoinRoomAsync(new JoinRoomRequest
+        {
+            InvitationCode = created.Room.InvitationCode
+        }, guest);
+        var request = new WatchRoomRequest { RoomId = joined.Room.RoomId };
+        using var hostWatch = client.WatchRoom(request, host);
+        using var guestWatch = client.WatchRoom(request, guest);
+        await ReadSnapshotAsync(hostWatch.ResponseStream, timeout.Token);
+        await ReadSnapshotAsync(guestWatch.ResponseStream, timeout.Token);
+        IRoomsService rooms = app.Services.GetRequiredService<IRoomsService>();
+
+        // Act
+        clock.Advance(TimeSpan.FromHours(1));
+        rooms.RemoveExpiredRoomsAndInvitations();
+        RoomSnapshot hostRoom = await ReadSnapshotAsync(hostWatch.ResponseStream, timeout.Token);
+        RoomSnapshot guestRoom = await ReadSnapshotAsync(guestWatch.ResponseStream, timeout.Token);
+
+        // Assert
+        Assert.AreEqual(RoomState.Closed, hostRoom.State);
+        Assert.AreEqual(RoomNotice.RoomExpired, hostRoom.Notice);
+        Assert.AreEqual(hostRoom, guestRoom);
+        Assert.IsFalse(await hostWatch.ResponseStream.MoveNext(timeout.Token));
+        Assert.IsFalse(await guestWatch.ResponseStream.MoveNext(timeout.Token));
+    }
+
+    [TestMethod]
     public async Task WatchRoom_HostLeaves_PublishesClosureAndEndsStreamAsync()
     {
         // Arrange
@@ -475,13 +513,13 @@ public sealed class RoomsGrpcServiceTests
     }
 
     private static async Task<WebApplication> StartServerAsync(
-        IAccountSanctionService? sanctions = null)
+        IAccountSanctionService? sanctions = null, TimeProvider? timeProvider = null)
     {
         WebApplicationBuilder builder = WebApplication.CreateBuilder();
         builder.Configuration.Sources.Clear();
         builder.WebHost.ConfigureKestrel(ConfigureListener);
         builder.Services.AddGrpc();
-        builder.Services.AddSingleton(TimeProvider.System);
+        builder.Services.AddSingleton(timeProvider ?? TimeProvider.System);
         builder.Services.AddSingleton<IRoomInvitationNotifier, SessionConnectionRegistry>();
         builder.Services.AddSingleton<IRoomsService, RoomsService>();
         builder.Services.AddSingleton<ISessionService, TestRoomSessionService>();

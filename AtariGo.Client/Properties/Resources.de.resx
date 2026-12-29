@@ -845,6 +845,18 @@
   <data name="RoomInvitations_State_Unavailable" xml:space="preserve">
     <value>Nicht verfügbar</value>
   </data>
+  <data name="RoomInvitations_Lbl_OnlineFriends" xml:space="preserve">
+    <value>Freunde online ({0})</value>
+  </data>
+  <data name="RoomInvitations_Btn_ClearSearch" xml:space="preserve">
+    <value>Suche löschen</value>
+  </data>
+  <data name="RoomInvitations_Msg_RoomDisconnected" xml:space="preserve">
+    <value>Die Verbindung zum Raum wurde unterbrochen. Einladungen im Spiel und per E-Mail sind deaktiviert.</value>
+  </data>
+  <data name="RoomInvitations_Msg_OfflineMatches" xml:space="preserve">
+    <value>Keine Treffer online. Du kannst per E-Mail einladen.</value>
+  </data>
   <data name="RoomInvitations_Msg_NoOnlineFriends" xml:space="preserve">
     <value>Momentan sind keine Freunde online.</value>
   </data>
@@ -1078,6 +1090,9 @@
   </data>
   <data name="PrivateRoom_Title_Notice" xml:space="preserve">
     <value>Privater Raum</value>
+  </data>
+  <data name="PrivateRoom_Msg_RoomExpired" xml:space="preserve">
+    <value>Der private Raum ist abgelaufen. Du bist zur Lobby zurückgekehrt.</value>
   </data>
   <data name="PrivateRoom_Msg_HostClosedRoom" xml:space="preserve">
     <value>Der Gastgeber hat den Raum geschlossen.</value>

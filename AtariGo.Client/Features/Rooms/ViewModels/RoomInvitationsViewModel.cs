@@ -36,6 +36,7 @@ public sealed class RoomInvitationsViewModel : ViewModelBase, IDisposable
         Interval = expirationRefreshInterval
     };
     private int _recipientUserId;
+    private string _friendSearchText = string.Empty;
     private RoomInvitationItemViewModel? _selectedInvitation;
     private FriendItemViewModel? _selectedEmailFriend;
     private Task? _refreshTask;
@@ -45,6 +46,7 @@ public sealed class RoomInvitationsViewModel : ViewModelBase, IDisposable
     private bool _isDisposed;
     private bool _isAcceptanceAllowed;
     private bool _isRoomAvailable = true;
+    private bool _isRoomDisconnected;
     private bool _isMessageError;
     private int _refreshGeneration;
     private string _message = string.Empty;
@@ -62,27 +64,49 @@ public sealed class RoomInvitationsViewModel : ViewModelBase, IDisposable
         _roomId = context.RoomId;
         _recipientUserId = context.InvitationRecipientUserId;
         _friends = context.Friends;
+        if (IsOutgoing && _recipientUserId > 0)
+        {
+            SelectedEmailFriend = _friends.FirstOrDefault(
+                friend => friend.UserId == _recipientUserId);
+            _friendSearchText = SelectedEmailFriend?.UserName ?? string.Empty;
+            IsOpen = true;
+        }
         _friends.CollectionChanged += OnFriendsChanged;
         _expirationTimer.Tick += OnExpirationTimerTick;
         TrackFriends();
         OpenCommand = new RelayCommand(Open);
         CloseCommand = new RelayCommand(Close);
+        ClearSearchCommand = new RelayCommand(ClearSearch);
         SendCommand = new AsyncRelayCommand(SendAsync, HandleMutationFailure, _lifetime.Token);
         SendEmailCommand = new AsyncRelayCommand(
             SendEmailAsync, HandleMutationFailure, _lifetime.Token);
         AcceptCommand = new AsyncRelayCommand(AcceptAsync, HandleMutationFailure, _lifetime.Token);
         RejectCommand = new AsyncRelayCommand(RejectAsync, HandleMutationFailure, _lifetime.Token);
-        if (IsOutgoing && _recipientUserId > 0)
+    }
+
+    public IReadOnlyList<FriendItemViewModel> OnlineFriends { get; private set; } = [];
+
+    public IReadOnlyList<FriendItemViewModel> EmailFriends { get; private set; } = [];
+
+    public string FriendSearchText
+    {
+        get => _friendSearchText;
+        set
         {
-            SelectedEmailFriend = _friends.FirstOrDefault(
-                friend => friend.UserId == _recipientUserId);
-            IsOpen = true;
+            if (SetProperty(ref _friendSearchText, value))
+            {
+                _recipientUserId = 0;
+                UpdateFriendLists();
+            }
         }
     }
 
-    public ObservableCollection<FriendItemViewModel> OnlineFriends { get; } = new();
+    public ICommand ClearSearchCommand { get; }
 
-    public ObservableCollection<FriendItemViewModel> EmailFriends => _friends;
+    public string ClearSearchLabel => Text("Btn_ClearSearch");
+
+    public string OnlineFriendsLabel => string.Format(CultureInfo.CurrentCulture,
+        Text("Lbl_OnlineFriends"), OnlineFriends.Count);
 
     public ObservableCollection<RoomInvitationItemViewModel> Invitations { get; } = new();
 
@@ -107,7 +131,30 @@ public sealed class RoomInvitationsViewModel : ViewModelBase, IDisposable
 
     public string CloseLabel => Text("Btn_Close");
 
-    public string EmptyFriendsLabel => Text("Msg_NoOnlineFriends");
+    public string ConnectionWarning => Text("Msg_RoomDisconnected");
+
+    public bool IsRoomDisconnected
+    {
+        get => _isRoomDisconnected;
+        internal set => SetProperty(ref _isRoomDisconnected, value);
+    }
+
+    public string EmptyFriendsLabel
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(FriendSearchText))
+            {
+                return Text("Msg_NoOnlineFriends");
+            }
+            if (EmailFriends.Count == 0)
+            {
+                return Properties.Resources.ResourceManager.GetString(
+                    "FriendList_Msg_NoMatches", CultureInfo.CurrentUICulture) ?? string.Empty;
+            }
+            return Text("Msg_OfflineMatches");
+        }
+    }
 
     public string EmptyInvitationsLabel => Text("Msg_NoInvitations");
 
@@ -190,7 +237,7 @@ public sealed class RoomInvitationsViewModel : ViewModelBase, IDisposable
     public bool CanSend => CanInteract && IsOutgoing && IsRoomAvailable;
 
     public bool CanSendEmail => CanSend && SelectedEmailFriend is not null
-        && _friends.Contains(SelectedEmailFriend);
+        && EmailFriends.Contains(SelectedEmailFriend);
 
     public FriendItemViewModel? SelectedEmailFriend
     {
@@ -285,8 +332,7 @@ public sealed class RoomInvitationsViewModel : ViewModelBase, IDisposable
         if (CanInteract)
         {
             IsOpen = false;
-            _recipientUserId = 0;
-            UpdateOnlineFriends();
+            ClearSearch();
         }
     }
 
@@ -484,8 +530,7 @@ public sealed class RoomInvitationsViewModel : ViewModelBase, IDisposable
             }
         }
 
-        UpdateOnlineFriends();
-        OnPropertyChanged(nameof(CanSendEmail));
+        UpdateFriendLists();
     }
 
     private void OnFriendPresenceChanged(object? sender, PropertyChangedEventArgs args)
@@ -494,16 +539,43 @@ public sealed class RoomInvitationsViewModel : ViewModelBase, IDisposable
         {
             UpdateOnlineFriends();
         }
+        else if (args.PropertyName == nameof(FriendItemViewModel.UserName))
+        {
+            UpdateFriendLists();
+        }
+    }
+
+    private void ClearSearch()
+    {
+        _recipientUserId = 0;
+        SetProperty(ref _friendSearchText, string.Empty, nameof(FriendSearchText));
+        UpdateFriendLists();
+    }
+
+    private void UpdateFriendLists()
+    {
+        string query = FriendSearchText.Trim();
+        FriendItemViewModel? selected = SelectedEmailFriend;
+        EmailFriends = _friends
+            .Where(friend => _recipientUserId > 0
+                ? friend.UserId == _recipientUserId
+                : friend.UserName.Contains(query, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(friend => friend.UserName.StartsWith(query,
+                StringComparison.OrdinalIgnoreCase))
+            .ThenBy(friend => friend.UserName, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        OnPropertyChanged(nameof(EmailFriends));
+        SelectedEmailFriend = selected is not null && EmailFriends.Contains(selected)
+            ? selected : null;
+        UpdateOnlineFriends();
     }
 
     private void UpdateOnlineFriends()
     {
-        OnlineFriends.Clear();
-        foreach (FriendItemViewModel friend in _friends.Where(friend => friend.IsOnline
-            && (_recipientUserId == 0 || friend.UserId == _recipientUserId)))
-        {
-            OnlineFriends.Add(friend);
-        }
+        OnlineFriends = EmailFriends.Where(friend => friend.IsOnline).ToArray();
+        OnPropertyChanged(nameof(OnlineFriends));
+        OnPropertyChanged(nameof(OnlineFriendsLabel));
+        OnPropertyChanged(nameof(EmptyFriendsLabel));
     }
 
     private void HandleMutationFailure(Exception exception)

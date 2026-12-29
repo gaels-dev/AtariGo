@@ -9,5 +9,6 @@ public enum PrivateRoomNotice
     StartExpired,
     SavedStartDisconnected,
     ParticipantSuspended,
-    HostClosedRoom
+    HostClosedRoom,
+    RoomExpired
 }

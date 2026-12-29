@@ -151,6 +151,103 @@ public sealed class RoomInvitationsViewModelTests
     }
 
     [TestMethod]
+    public void FriendSearchText_MixedCaseQuery_FiltersBothListsLocallyWithPrefixesFirst()
+    {
+        // Arrange
+        var client = new StubRoomInvitationsClient();
+        var context = new RoomInvitationsNavigationContext(42);
+        var osvaldo = new FriendItemViewModel(1, "Osvaldo", true);
+        var valentin = new FriendItemViewModel(2, "ValentinB", true);
+        var valeria = new FriendItemViewModel(3, "Valeria", false);
+        context.Friends.Add(osvaldo);
+        context.Friends.Add(valeria);
+        context.Friends.Add(valentin);
+        context.Friends.Add(new FriendItemViewModel(4, "Ana", true));
+        using RoomInvitationsViewModel model = Create(client, context);
+
+        // Act
+        model.FriendSearchText = " VaL ";
+
+        // Assert
+        CollectionAssert.AreEqual(new[] { valentin, osvaldo }, model.OnlineFriends.ToArray());
+        CollectionAssert.AreEqual(new[] { valentin, valeria, osvaldo },
+            model.EmailFriends.ToArray());
+        Assert.HasCount(4, context.Friends);
+        Assert.AreEqual(0, client.ListCount);
+        Assert.AreEqual(0, client.SendCount);
+    }
+
+    [TestMethod]
+    public void ClearSearchCommand_MenuRecipient_RestoresAllFriendsAndKeepsSelection()
+    {
+        // Arrange
+        var context = new RoomInvitationsNavigationContext(42) { InvitationRecipientUserId = 7 };
+        var chosen = new FriendItemViewModel(7, "Chosen", false);
+        var other = new FriendItemViewModel(8, "Other", true);
+        context.Friends.Add(other);
+        context.Friends.Add(chosen);
+        using RoomInvitationsViewModel model = Create(new StubRoomInvitationsClient(), context);
+        string initialQuery = model.FriendSearchText;
+
+        // Act
+        model.ClearSearchCommand.Execute(null);
+
+        // Assert
+        Assert.AreEqual(chosen.UserName, initialQuery);
+        Assert.AreEqual(string.Empty, model.FriendSearchText);
+        Assert.AreSame(chosen, model.SelectedEmailFriend);
+        CollectionAssert.AreEqual(new[] { chosen, other }, model.EmailFriends.ToArray());
+        CollectionAssert.AreEqual(new[] { other }, model.OnlineFriends.ToArray());
+    }
+
+    [TestMethod]
+    public async Task FriendSearchText_HidesRecipient_PreventsSendingToHiddenFriendAsync()
+    {
+        // Arrange
+        var client = new StubRoomInvitationsClient();
+        var context = new RoomInvitationsNavigationContext(42) { InvitationRecipientUserId = 7 };
+        var chosen = new FriendItemViewModel(7, "Chosen", true);
+        var other = new FriendItemViewModel(8, "Other", true);
+        context.Friends.Add(chosen);
+        context.Friends.Add(other);
+        using RoomInvitationsViewModel model = Create(client, context);
+
+        // Act
+        model.FriendSearchText = "oth";
+        await CommandExecution.ExecuteAsync(model.SendEmailCommand, null);
+        await CommandExecution.ExecuteAsync(model.SendCommand, chosen);
+
+        // Assert
+        Assert.IsNull(model.SelectedEmailFriend);
+        Assert.IsFalse(model.CanSendEmail);
+        CollectionAssert.AreEqual(new[] { other }, model.OnlineFriends.ToArray());
+        Assert.AreEqual(0, client.SendCount);
+    }
+
+    [TestMethod]
+    public void FriendSearchText_FriendsChange_ReflectsCurrentMatches()
+    {
+        // Arrange
+        var context = new RoomInvitationsNavigationContext(42);
+        var friend = new FriendItemViewModel(7, "ValentinB", true);
+        context.Friends.Add(friend);
+        using RoomInvitationsViewModel model = Create(new StubRoomInvitationsClient(), context);
+        model.FriendSearchText = "val";
+        model.SelectedEmailFriend = friend;
+
+        // Act
+        friend.UserName = "Tino";
+        var added = new FriendItemViewModel(8, "Valeria", false);
+        context.Friends.Add(added);
+        added.IsOnline = true;
+
+        // Assert
+        Assert.IsNull(model.SelectedEmailFriend);
+        CollectionAssert.AreEqual(new[] { added }, model.EmailFriends.ToArray());
+        CollectionAssert.AreEqual(new[] { added }, model.OnlineFriends.ToArray());
+    }
+
+    [TestMethod]
     public async Task SendCommand_MenuRecipient_TargetsChosenFriendAsync()
     {
         // Arrange

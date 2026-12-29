@@ -29,6 +29,7 @@ public sealed class PrivateRoomLobbyViewModel : ViewModelBase, IDisposable
     private RoomSnapshot _room;
     private bool _isBusy;
     private bool _isSynchronized = true;
+    private bool _isStartRecovery;
     private bool _isDisposed;
     private bool _hasNavigated;
     private bool _hasShownSuspensionNotice;
@@ -257,6 +258,7 @@ public sealed class PrivateRoomLobbyViewModel : ViewModelBase, IDisposable
             return;
         }
         _isSynchronized = update.IsSynchronized;
+        _isStartRecovery = update.IsStartRecovery;
         ApplyRoom(update.Room);
         ErrorMessage = GetFailureMessage(update);
         NotifyConfigurationState();
@@ -365,6 +367,7 @@ public sealed class PrivateRoomLobbyViewModel : ViewModelBase, IDisposable
         {
             RoomNotice.HostDisconnected => "PrivateRoom_Msg_HostDisconnected",
             RoomNotice.HostClosedRoom => "PrivateRoom_Msg_HostClosedRoom",
+            RoomNotice.RoomExpired => "PrivateRoom_Msg_RoomExpired",
             RoomNotice.OpponentDisconnected => IsHost ? "PrivateRoom_Msg_OpponentDisconnected"
                 : "Connection_Err_Unavailable",
             RoomNotice.StartRecovery when IsHost => "PrivateRoom_Err_StartRetry",
@@ -397,6 +400,7 @@ public sealed class PrivateRoomLobbyViewModel : ViewModelBase, IDisposable
     {
         if (RoomInvitations is not null)
         {
+            RoomInvitations.IsRoomDisconnected = !_isSynchronized && !_isStartRecovery;
             RoomInvitations.IsRoomAvailable = CanLeaveRoom && _isSynchronized
                 && _room.State == RoomState.Waiting
                 && !_room.Participants.Any(participant => !participant.IsHost);

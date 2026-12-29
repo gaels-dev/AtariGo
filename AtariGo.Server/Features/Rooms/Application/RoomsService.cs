@@ -808,7 +808,7 @@ public sealed class RoomsService : IRoomsService
         }
         else if (entry.ExpiresAt <= now)
         {
-            CloseRoom(entry);
+            CloseRoom(entry, PrivateRoomNotice.RoomExpired);
         }
         else if (entry.Snapshot.StartAttemptId is not null || notice != PrivateRoomNotice.None)
         {
@@ -1008,7 +1008,7 @@ public sealed class RoomsService : IRoomsService
         {
             if (!nextSnapshot.IsCompletedSuccessfully && !entry.IsStarting)
             {
-                CloseRoom(entry);
+                CloseRoom(entry, PrivateRoomNotice.RoomExpired);
             }
 
             return nextSnapshot;
@@ -1024,11 +1024,11 @@ public sealed class RoomsService : IRoomsService
             .ToArray();
         foreach (RoomEntry entry in expiredRooms)
         {
-            CloseRoom(entry);
+            CloseRoom(entry, PrivateRoomNotice.RoomExpired);
         }
     }
 
-    private void CloseRoom(RoomEntry entry, PrivateRoomNotice notice = PrivateRoomNotice.None)
+    private void CloseRoom(RoomEntry entry, PrivateRoomNotice notice)
     {
         PrivateRoom room = entry.Snapshot;
         _invitations.Invalidate(room.RoomId);

@@ -66,6 +66,7 @@
 
                     <TextBlock Text="{Binding ErrorMessage}"
                                Foreground="#D9534F"
+                               FontWeight="SemiBold"
                                TextWrapping="Wrap"
                                TextAlignment="Center"
                                Margin="0,0,0,16">
