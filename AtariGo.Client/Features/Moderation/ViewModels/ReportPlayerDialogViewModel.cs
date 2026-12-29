@@ -22,7 +22,6 @@ public sealed class ReportPlayerDialogViewModel : DialogViewModelBase, IDisposab
     private ReportCategoryOption _selectedReason;
     private string _details = string.Empty;
     private string _statusMessage = string.Empty;
-    private bool _isSubmitted;
     private bool _isDisposed;
 
     public ReportPlayerDialogViewModel(
@@ -81,7 +80,7 @@ public sealed class ReportPlayerDialogViewModel : DialogViewModelBase, IDisposab
         private set => SetProperty(ref _statusMessage, value);
     }
 
-    public string CancelLabel => _isSubmitted
+    public string CancelLabel => IsSubmitted
         ? Localize("ReportPlayer_Btn_Close")
         : Localize("ReportPlayer_Btn_Cancel");
 
@@ -90,7 +89,9 @@ public sealed class ReportPlayerDialogViewModel : DialogViewModelBase, IDisposab
     public string DetailsLengthLabel => string.Format(CultureInfo.CurrentCulture,
         Localize("ReportPlayer_DetailsLength"), Details.Length, MaximumDetailsLength);
 
-    public bool CanSubmit => !_isDisposed && !_isSubmitted;
+    public bool IsSubmitted { get; private set; }
+
+    public bool CanSubmit => !_isDisposed && !IsSubmitted;
 
     public ICommand SubmitCommand { get; }
 
@@ -130,7 +131,8 @@ public sealed class ReportPlayerDialogViewModel : DialogViewModelBase, IDisposab
             && result.Status is PlayerReportStatus.Accepted
                 or PlayerReportStatus.AlreadyReported)
         {
-            _isSubmitted = true;
+            IsSubmitted = true;
+            OnPropertyChanged(nameof(IsSubmitted));
             OnPropertyChanged(nameof(CanSubmit));
             OnPropertyChanged(nameof(CancelLabel));
         }

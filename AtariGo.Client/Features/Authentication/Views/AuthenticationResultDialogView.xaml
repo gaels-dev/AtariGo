@@ -24,7 +24,7 @@
                     Width="160"
                     MinHeight="42"
                     HorizontalAlignment="Center"
-                    Background="#4A90E2"
+                    Background="#2C2A29"
                     Foreground="White"
                     FontWeight="Bold"
                     FontSize="14"

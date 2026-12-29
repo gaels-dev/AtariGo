@@ -7,10 +7,11 @@
              xmlns:converters="clr-namespace:AtariGo.Client.Shared.Converters"
              mc:Ignorable="d"
              d:DesignHeight="700" d:DesignWidth="1000"
-             Background="#E5D8C5">
+             Background="#E3D5C1">
 
     <UserControl.Resources>
         <converters:AvatarIdToImageConverter x:Key="AvatarImageConverter"/>
+        <SolidColorBrush x:Key="LobbySecondaryButtonBackground" Color="#506F83"/>
         <Style x:Key="FriendListStatusTextStyle" TargetType="TextBlock">
             <Setter Property="Foreground" Value="#666666"/>
             <Setter Property="FontSize" Value="11"/>
@@ -31,7 +32,7 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <Border Grid.Row="0" Background="#2C2A29" Padding="25,15">
+        <Border Grid.Row="0" Background="#2C2C2C" Padding="25,15">
             <Grid>
                 <TextBlock Text="ATARI GO"
                            FontSize="20"
@@ -62,7 +63,7 @@
 
             <StackPanel Grid.Column="0" Margin="0,5,10,0" VerticalAlignment="Top">
                 <Border Background="White"
-                        BorderBrush="#2C2A29"
+                        BorderBrush="#2C2C2C"
                         BorderThickness="1.5"
                         CornerRadius="8"
                         Padding="15"
@@ -104,17 +105,17 @@
                                     properties:Resources.RegisterPlayerLobby_Btn_Customize}"
                                 Command="{Binding CustomizeProfileCommand}"
                                 Height="35"
-                                Background="#EAEAEA"
+                                Background="#E6DDD0"
                                 Foreground="#333333"
                                 FontWeight="Bold"
                                 FontSize="13"
-                                BorderBrush="#2C2A29"
+                                BorderBrush="#A8885C"
                                 BorderThickness="1"/>
                     </StackPanel>
                 </Border>
 
                 <Border Background="White"
-                        BorderBrush="#2C2A29"
+                        BorderBrush="#2C2C2C"
                         BorderThickness="1.5"
                         CornerRadius="8"
                         Padding="15">
@@ -212,7 +213,7 @@
                        Margin="10,0"/>
 
             <Border Grid.Column="2"
-                    Background="#E5D8C5"
+                    Background="#E3D5C1"
                     Padding="15"
                     VerticalAlignment="Center"
                     HorizontalAlignment="Center">
@@ -231,7 +232,7 @@
                                 properties:Resources.RegisterPlayerLobby_Btn_PlayMultiplayer}"
                             Command="{Binding PlayMultiplayerCommand}"
                             Height="45"
-                            Background="#4A90E2"
+                            Background="#4A8FE7"
                             Foreground="White"
                             FontWeight="Bold"
                             FontSize="14"
@@ -251,7 +252,7 @@
                                     properties:Resources.RegisterPlayerLobby_Btn_CreatePrivateRoom}"
                                 Command="{Binding CreatePrivateRoomCommand}"
                                 Height="45"
-                                Background="#4A90E2"
+                                Background="#54728C"
                                 Foreground="White"
                                 FontWeight="Bold"
                                 FontSize="12"
@@ -265,7 +266,7 @@
                                     properties:Resources.RegisterPlayerLobby_Btn_JoinWithCode}"
                                 Command="{Binding JoinWithCodeCommand}"
                                 Height="45"
-                                Background="#8C939A"
+                                Background="#78848F"
                                 Foreground="White"
                                 FontWeight="Bold"
                                 FontSize="12"
@@ -277,7 +278,7 @@
                     <Button Style="{StaticResource RoundedButtonStyle}"
                             Content="{Binding GameHistoryLabel}"
                             Command="{Binding GameHistoryCommand}"
-                            Height="45" Background="#4A90E2" Foreground="White"
+                            Height="45" Background="#A8885C" Foreground="White"
                             FontWeight="Bold" FontSize="14" BorderBrush="#2C2A29"
                             BorderThickness="1" Margin="0,0,0,12"/>
 
@@ -285,7 +286,7 @@
                             Content="{x:Static properties:Resources.RegisterPlayerLobby_Btn_Options}"
                             Command="{Binding OptionsCommand}"
                             Height="42"
-                            Background="#DCDCDC"
+                            Background="#D3D3D3"
                             Foreground="#2C2A29"
                             FontWeight="Bold"
                             FontSize="14"
@@ -296,7 +297,7 @@
                             Content="{x:Static properties:Resources.RegisterPlayerLobby_Btn_SignOut}"
                             Command="{Binding SignOutCommand}"
                             Height="42"
-                            Background="#D9534F"
+                            Background="#D15252"
                             Foreground="White"
                             FontWeight="Bold"
                             FontSize="14"
@@ -312,7 +313,7 @@
 
             <Border Grid.Column="4"
                     Background="White"
-                    BorderBrush="#2C2A29"
+                    BorderBrush="#2C2C2C"
                     BorderThickness="1.5"
                     CornerRadius="8"
                     Padding="15"
@@ -355,7 +356,7 @@
                             Content="{Binding ManageFriendRequestsLabel}"
                             Command="{Binding ManageFriendRequestsCommand}"
                             Height="36"
-                            Background="#4A90E2"
+                            Background="#78848F"
                             Foreground="White"
                             FontWeight="Bold"
                             FontSize="12"
@@ -367,7 +368,9 @@
                             Content="{Binding RoomInvitations.OpenLabel}"
                             Command="{Binding RoomInvitations.OpenCommand}"
                             IsEnabled="{Binding RoomInvitations.CanOpen}"
-                            Height="36" Background="#4A90E2" Foreground="White"
+                            Height="36"
+                            Background="{StaticResource LobbySecondaryButtonBackground}"
+                            Foreground="White"
                             FontWeight="Bold" FontSize="12"
                             BorderBrush="#2C2A29" BorderThickness="1" Margin="0,0,0,12"/>
 
@@ -446,7 +449,7 @@
                             <ItemsControl ItemsSource="{Binding FilteredFriends}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Border BorderBrush="#2C2A29"
+                                        <Border BorderBrush="#2C2C2C"
                                                 BorderThickness="1.5"
                                                 CornerRadius="6"
                                                 Padding="10,8"

@@ -68,17 +68,27 @@
                        AutomationProperties.LiveSetting="Polite"/>
 
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                <Button Style="{StaticResource RoundedButtonStyle}"
-                        Content="{Binding CancelLabel}"
+                <Button Content="{Binding CancelLabel}"
                         Command="{Binding CancelCommand}"
                         Width="110"
                         Height="36"
-                        Background="#DCDCDC"
-                        Foreground="#2C2A29"
                         FontWeight="Bold"
                         BorderBrush="#2C2A29"
                         BorderThickness="1"
-                        Margin="0,0,15,0"/>
+                        Margin="0,0,15,0">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource RoundedButtonStyle}">
+                            <Setter Property="Background" Value="#DCDCDC"/>
+                            <Setter Property="Foreground" Value="#2C2A29"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsSubmitted}" Value="True">
+                                    <Setter Property="Background" Value="#2C2A29"/>
+                                    <Setter Property="Foreground" Value="White"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
 
                 <Button Style="{StaticResource RoundedButtonStyle}"
                         Content="{x:Static properties:Resources.ReportPlayer_Btn_Submit}"
