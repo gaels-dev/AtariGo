@@ -6,31 +6,32 @@ using AtariGo.Client.Shared.Services.Diagnostics;
 namespace AtariGo.Client.Tests.Shared.Services.Diagnostics;
 
 [TestClass]
-[TestCategory("Unit")]
+[TestCategory("Integration")]
 public sealed class ClientFileTraceListenerTests
 {
     [TestMethod]
-    public void TraceEvent_FormattedFailure_PersistsTimestampSeverityAndArguments()
+    [DataRow("-06:00")]
+    [DataRow("[Warning] AtariGo.Client")]
+    [DataRow("  Friend request failed: Unavailable.")]
+    public void TraceEvent_FormattedFailure_PersistsExpectedDetail(string expectedDetail)
     {
-        // Arrange
         string path = Path.GetTempFileName();
-
         try
         {
-            // Act
-            using (var listener = new ClientFileTraceListener(path))
+            using (ClientFileTraceListener listener = new ClientFileTraceListener(path))
             {
-                listener.TraceEvent(null, "test", TraceEventType.Warning, 0,
-                    "Friend request failed: {0}.", "Unavailable");
+                listener.TraceEvent(
+                    null,
+                    "test",
+                    TraceEventType.Warning,
+                    0,
+                    "Friend request failed: {0}.",
+                    "Unavailable");
             }
 
             string content = File.ReadAllText(path);
 
-            // Assert
-            StringAssert.Contains(content, "-06:00");
-            StringAssert.Contains(content, "[Warning] AtariGo.Client");
-            StringAssert.Contains(content, $"{Environment.NewLine}  "
-                + "Friend request failed: Unavailable.");
+            StringAssert.Contains(content, expectedDetail);
         }
         finally
         {

@@ -28,10 +28,11 @@ refactorización fuera del alcance solicitado.
 
 ## Comentarios en código
 
-Está prohibido añadir comentarios al código, incluidos los proyectos de pruebas, salvo
-los marcadores exactos `// Arrange`, `// Act` y `// Assert` en las pruebas donde el estándar
-los permite. Los comentarios explicativos, XML, TODO y FIXME tampoco se permiten por el
-hecho de estar en pruebas. Si un comentario específico resulta importante, solicitar
+Está prohibido añadir comentarios al código, incluidos los proyectos de pruebas.
+Las fases de las pruebas se distinguen mediante estructura y líneas en blanco, sin
+marcadores de comentarios. Cada método de prueba contiene exactamente una llamada de
+aserción, conforme a la sección 9.4 del estándar. Los comentarios explicativos, XML, TODO
+y FIXME también requieren autorización. Si un comentario específico resulta importante, solicitar
 autorización explícita al usuario antes de añadirlo. Esta regla no exige eliminar los
 comentarios existentes fuera del alcance de la tarea.
 

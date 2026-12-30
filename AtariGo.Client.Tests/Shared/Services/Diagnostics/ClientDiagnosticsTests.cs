@@ -10,22 +10,21 @@ using AtariGo.Contracts;
 namespace AtariGo.Client.Tests.Shared.Services.Diagnostics;
 
 [TestClass]
-[TestCategory("Unit")]
+[TestCategory("Integration")]
 public sealed class ClientDiagnosticsTests
 {
+    private const string PrivateDetail = "PRIVATE_DETAIL dbo.Credentials C:/Users/Example";
+
     [TestMethod]
     [DoNotParallelize]
     [DataRow("Exception type: System.InvalidOperationException")]
     [DataRow("ClientDiagnosticsTests.CreateUnexpectedFailure")]
     public void ReportFailure_LocalCommandFailure_RecordsDiagnosticDetail(string expectedDetail)
     {
-        // Arrange
         InvalidOperationException failure = CreateUnexpectedFailure();
 
-        // Act
         string log = CaptureUnexpectedFailure(failure, reportUnhandled: false);
 
-        // Assert
         StringAssert.Contains(log, expectedDetail);
     }
 
@@ -36,13 +35,10 @@ public sealed class ClientDiagnosticsTests
     [DataRow("ClientDiagnosticsTests.CreateUnexpectedFailure")]
     public void ReportUnexpectedFailure_ThrownFailure_RecordsDiagnosticDetail(string expectedDetail)
     {
-        // Arrange
         InvalidOperationException failure = CreateUnexpectedFailure();
 
-        // Act
         string log = CaptureUnexpectedFailure(failure);
 
-        // Assert
         StringAssert.Contains(log, expectedDetail);
     }
 
@@ -55,52 +51,117 @@ public sealed class ClientDiagnosticsTests
     public void ReportUnexpectedFailure_PrivateDetails_DoesNotRecordSensitiveData(
         string privateDetail)
     {
-        // Arrange
         InvalidOperationException failure = CreateUnexpectedFailure();
 
-        // Act
         string log = CaptureUnexpectedFailure(failure);
 
-        // Assert
         Assert.IsFalse(log.Contains(privateDetail, StringComparison.Ordinal));
     }
 
     [TestMethod]
     [DoNotParallelize]
-    [DataRow(StatusCode.Unavailable, null, "ConnectionUnavailable")]
-    [DataRow(StatusCode.FailedPrecondition, GrpcFailureCodes.DatabaseSchemaMissing,
-        "ServerUnavailable")]
-    public void ReportFailure_RemoteFailure_WritesOnlyPublicDetails(StatusCode statusCode,
-        string? errorCode, string expectedResult)
+    [DataRow(StatusCode.Unavailable, null)]
+    [DataRow(StatusCode.FailedPrecondition, GrpcFailureCodes.DatabaseSchemaMissing)]
+    public void ReportFailure_RemoteFailure_RecordsOperation(
+        StatusCode statusCode,
+        string? errorCode)
     {
-        // Arrange
-        const string privateDetail = "PRIVATE_DETAIL dbo.Credentials C:/Users/Example";
         ActivityTraceId traceId = ActivityTraceId.CreateRandom();
-        var trailers = new Metadata();
+
+        string log = CaptureRemoteFailure(statusCode, errorCode, traceId);
+
+        StringAssert.Contains(log, "Operation: GetTopPlayers");
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    [DataRow(StatusCode.Unavailable, null, "ConnectionUnavailable")]
+    [DataRow(
+        StatusCode.FailedPrecondition,
+        GrpcFailureCodes.DatabaseSchemaMissing,
+        "ServerUnavailable")]
+    public void ReportFailure_RemoteFailure_RecordsPublicResult(
+        StatusCode statusCode,
+        string? errorCode,
+        string expectedResult)
+    {
+        ActivityTraceId traceId = ActivityTraceId.CreateRandom();
+
+        string log = CaptureRemoteFailure(statusCode, errorCode, traceId);
+
+        StringAssert.Contains(log, $"Result: {expectedResult}");
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    [DataRow(StatusCode.Unavailable, null)]
+    [DataRow(StatusCode.FailedPrecondition, GrpcFailureCodes.DatabaseSchemaMissing)]
+    public void ReportFailure_RemoteFailure_RecordsTraceId(
+        StatusCode statusCode,
+        string? errorCode)
+    {
+        ActivityTraceId traceId = ActivityTraceId.CreateRandom();
+
+        string log = CaptureRemoteFailure(statusCode, errorCode, traceId);
+
+        StringAssert.Contains(log, $"TraceId: {traceId.ToHexString()}");
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    [DataRow(StatusCode.Unavailable, null, PrivateDetail)]
+    [DataRow(StatusCode.Unavailable, null, "Stack trace:")]
+    [DataRow(StatusCode.Unavailable, null, nameof(RpcException))]
+    [DataRow(StatusCode.Unavailable, null, "DatabaseSchemaMissing")]
+    [DataRow(
+        StatusCode.FailedPrecondition,
+        GrpcFailureCodes.DatabaseSchemaMissing,
+        PrivateDetail)]
+    [DataRow(
+        StatusCode.FailedPrecondition,
+        GrpcFailureCodes.DatabaseSchemaMissing,
+        "Stack trace:")]
+    [DataRow(
+        StatusCode.FailedPrecondition,
+        GrpcFailureCodes.DatabaseSchemaMissing,
+        nameof(RpcException))]
+    [DataRow(
+        StatusCode.FailedPrecondition,
+        GrpcFailureCodes.DatabaseSchemaMissing,
+        "DatabaseSchemaMissing")]
+    public void ReportFailure_RemoteFailure_DoesNotRecordPrivateOrInternalDetails(
+        StatusCode statusCode,
+        string? errorCode,
+        string forbiddenDetail)
+    {
+        ActivityTraceId traceId = ActivityTraceId.CreateRandom();
+
+        string log = CaptureRemoteFailure(statusCode, errorCode, traceId);
+
+        Assert.IsFalse(log.Contains(forbiddenDetail, StringComparison.Ordinal));
+    }
+
+    private static string CaptureRemoteFailure(
+        StatusCode statusCode,
+        string? errorCode,
+        ActivityTraceId traceId)
+    {
+        Metadata trailers = new Metadata();
         if (errorCode is not null)
         {
             trailers.Add(GrpcFailureCodes.TrailerKey, errorCode);
         }
-        var failure = new RpcException(new Status(statusCode, privateDetail,
-            new InvalidOperationException(privateDetail)), trailers);
+        RpcException failure = new RpcException(
+            new Status(statusCode, PrivateDetail, new InvalidOperationException(PrivateDetail)),
+            trailers);
         string path = Path.GetTempFileName();
-        using var listener = new ClientFileTraceListener(path);
+        using ClientFileTraceListener listener = new ClientFileTraceListener(path);
         Trace.Listeners.Add(listener);
         try
         {
-            // Act
             ClientDiagnostics.ReportFailure(failure, "GetTopPlayers", traceId);
             listener.Close();
-            string log = File.ReadAllText(path);
-
-            // Assert
-            StringAssert.Contains(log, "Operation: GetTopPlayers");
-            StringAssert.Contains(log, $"Result: {expectedResult}");
-            StringAssert.Contains(log, $"TraceId: {traceId.ToHexString()}");
-            Assert.IsFalse(log.Contains(privateDetail, StringComparison.Ordinal));
-            Assert.IsFalse(log.Contains("Stack trace:", StringComparison.Ordinal));
-            Assert.IsFalse(log.Contains(nameof(RpcException), StringComparison.Ordinal));
-            Assert.IsFalse(log.Contains("DatabaseSchemaMissing", StringComparison.Ordinal));
+            return File.ReadAllText(path);
         }
         finally
         {
@@ -115,7 +176,8 @@ public sealed class ClientDiagnosticsTests
     {
         try
         {
-            throw new InvalidOperationException("SECRET_TOKEN C:/Users/Private",
+            throw new InvalidOperationException(
+                "SECRET_TOKEN C:/Users/Private",
                 new ArgumentException("PRIVATE_PASSWORD"));
         }
         catch (InvalidOperationException exception)
@@ -128,14 +190,17 @@ public sealed class ClientDiagnosticsTests
     private static string CaptureUnexpectedFailure(Exception exception, bool reportUnhandled = true)
     {
         string path = Path.GetTempFileName();
-        using var listener = new ClientFileTraceListener(path);
+        using ClientFileTraceListener listener = new ClientFileTraceListener(path);
         Trace.Listeners.Add(listener);
         try
         {
-            ClientDiagnostics.ReportFailure(exception, "Complete client request");
             if (reportUnhandled)
             {
                 ClientDiagnostics.ReportUnexpectedFailure(exception);
+            }
+            else
+            {
+                ClientDiagnostics.ReportFailure(exception, "Complete client request");
             }
             listener.Close();
             return File.ReadAllText(path);

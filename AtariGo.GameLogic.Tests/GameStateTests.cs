@@ -6,53 +6,165 @@ namespace AtariGo.GameLogic.Tests;
 [TestCategory("Unit")]
 public sealed class GameStateTests
 {
+    private const string ExpectedInitialPosition =
+        "000000000" + "000000000" + "000000000" +
+        "000021000" + "000012000" + "000000000" +
+        "000000000" + "000000000" + "000000000";
+
     [TestMethod]
-    public void Constructor_NewGame_PlacesCentralCrossBeforeFirstTurn()
+    public void BoardSize_Constant_IsNine()
     {
-        // Arrange
-        string[] rows =
-        {
-            "000000000", "000000000", "000000000",
-            "000021000", "000012000", "000000000",
-            "000000000", "000000000", "000000000"
-        };
-
-        // Act
-        GameState state = new GameState();
-
-        // Assert
         Assert.AreEqual(9, GameState.BoardSize);
-        Assert.HasCount(81, state.Board);
-        Assert.AreEqual(StoneColor.Black, state.Board[4 * 9 + 4]);
-        Assert.AreEqual(StoneColor.White, state.Board[3 * 9 + 4]);
-        Assert.AreEqual(StoneColor.White, state.Board[4 * 9 + 5]);
-        Assert.AreEqual(StoneColor.Black, state.Board[3 * 9 + 5]);
-        Assert.AreEqual(2, state.Board.Count(stone => stone == StoneColor.Black));
-        Assert.AreEqual(2, state.Board.Count(stone => stone == StoneColor.White));
-        Assert.AreEqual(77, state.Board.Count(stone => stone == StoneColor.Empty));
-        Assert.AreEqual(0, state.BlackCaptures);
-        Assert.AreEqual(0, state.WhiteCaptures);
-        Assert.AreEqual(StoneColor.Black, state.CurrentTurn);
-        Assert.AreEqual(1, state.TurnNumber);
-        Assert.AreEqual(StoneColor.Empty, state.Winner);
-        Assert.IsNull(state.LastMove);
-        CollectionAssert.AreEqual(new[] { string.Concat(rows) }, state.PositionHistory);
     }
 
     [TestMethod]
-    public void Constructor_IndependentGames_DoNotShareMutableInitialState()
+    public void Constructor_NewGame_CreatesBoardWith81Cells()
     {
-        // Arrange
+        GameState state = new GameState();
+
+        Assert.HasCount(81, state.Board);
+    }
+
+    [TestMethod]
+    public void Constructor_NewGame_PlacesBlackStoneAtRow4Col4()
+    {
+        GameState state = new GameState();
+
+        Assert.AreEqual(StoneColor.Black, state.Board[4 * GameState.BoardSize + 4]);
+    }
+
+    [TestMethod]
+    public void Constructor_NewGame_PlacesWhiteStoneAtRow3Col4()
+    {
+        GameState state = new GameState();
+
+        Assert.AreEqual(StoneColor.White, state.Board[3 * GameState.BoardSize + 4]);
+    }
+
+    [TestMethod]
+    public void Constructor_NewGame_PlacesWhiteStoneAtRow4Col5()
+    {
+        GameState state = new GameState();
+
+        Assert.AreEqual(StoneColor.White, state.Board[4 * GameState.BoardSize + 5]);
+    }
+
+    [TestMethod]
+    public void Constructor_NewGame_PlacesBlackStoneAtRow3Col5()
+    {
+        GameState state = new GameState();
+
+        Assert.AreEqual(StoneColor.Black, state.Board[3 * GameState.BoardSize + 5]);
+    }
+
+    [TestMethod]
+    public void Constructor_NewGame_InitializesTwoBlackStones()
+    {
+        GameState state = new GameState();
+
+        Assert.AreEqual(2, state.Board.Count(stone => stone == StoneColor.Black));
+    }
+
+    [TestMethod]
+    public void Constructor_NewGame_InitializesTwoWhiteStones()
+    {
+        GameState state = new GameState();
+
+        Assert.AreEqual(2, state.Board.Count(stone => stone == StoneColor.White));
+    }
+
+    [TestMethod]
+    public void Constructor_NewGame_InitializesSeventySevenEmptyCells()
+    {
+        GameState state = new GameState();
+
+        Assert.AreEqual(77, state.Board.Count(stone => stone == StoneColor.Empty));
+    }
+
+    [TestMethod]
+    public void Constructor_NewGame_InitializesBlackCapturesToZero()
+    {
+        GameState state = new GameState();
+
+        Assert.AreEqual(0, state.BlackCaptures);
+    }
+
+    [TestMethod]
+    public void Constructor_NewGame_InitializesWhiteCapturesToZero()
+    {
+        GameState state = new GameState();
+
+        Assert.AreEqual(0, state.WhiteCaptures);
+    }
+
+    [TestMethod]
+    public void Constructor_NewGame_SetsCaptureGoalToOne()
+    {
+        GameState state = new GameState();
+
+        Assert.AreEqual(1, state.CaptureGoal);
+    }
+
+    [TestMethod]
+    public void Constructor_NewGame_SetsCurrentTurnToBlack()
+    {
+        GameState state = new GameState();
+
+        Assert.AreEqual(StoneColor.Black, state.CurrentTurn);
+    }
+
+    [TestMethod]
+    public void Constructor_NewGame_SetsTurnNumberToOne()
+    {
+        GameState state = new GameState();
+
+        Assert.AreEqual(1, state.TurnNumber);
+    }
+
+    [TestMethod]
+    public void Constructor_NewGame_SetsWinnerToEmpty()
+    {
+        GameState state = new GameState();
+
+        Assert.AreEqual(StoneColor.Empty, state.Winner);
+    }
+
+    [TestMethod]
+    public void Constructor_NewGame_LeavesLastMoveNull()
+    {
+        GameState state = new GameState();
+
+        Assert.IsNull(state.LastMove);
+    }
+
+    [TestMethod]
+    public void Constructor_NewGame_RecordsInitialPositionHistory()
+    {
+        GameState state = new GameState();
+
+        CollectionAssert.AreEqual(new[] { ExpectedInitialPosition }, state.PositionHistory);
+    }
+
+    [TestMethod]
+    public void Constructor_IndependentGames_MutatingFirstBoardDoesNotAffectSecond()
+    {
+        GameState first = new GameState();
+        GameState second = new GameState();
+
+        first.Board[4 * GameState.BoardSize + 4] = StoneColor.Empty;
+
+        Assert.AreEqual(StoneColor.Black, second.Board[4 * GameState.BoardSize + 4]);
+    }
+
+    [TestMethod]
+    public void Constructor_IndependentGames_MutatingFirstHistoryDoesNotAffectSecond()
+    {
         GameState first = new GameState();
         GameState second = new GameState();
         string secondPosition = second.PositionHistory.Single();
 
-        // Act
-        first.Board[4 * 9 + 4] = StoneColor.Empty;
         first.PositionHistory[0] = string.Empty;
 
-        // Assert
-        Assert.AreEqual(StoneColor.Black, second.Board[4 * 9 + 4]);
         Assert.AreEqual(secondPosition, second.PositionHistory.Single());
     }
 }

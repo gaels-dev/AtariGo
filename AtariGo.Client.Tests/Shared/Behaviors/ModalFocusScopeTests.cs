@@ -16,10 +16,9 @@ public sealed class ModalFocusScopeTests
     [STATestMethod]
     public void FindTopScope_NullChildBeforeModal_FindsActiveModal()
     {
-        // Arrange
         Border modal = new Border();
         Window window = new Window();
-        using var source = new HwndSource(new HwndSourceParameters("Modal scope test")
+        using HwndSource source = new HwndSource(new HwndSourceParameters("Modal scope test")
         {
             Width = 100,
             Height = 100,
@@ -29,14 +28,13 @@ public sealed class ModalFocusScopeTests
         try
         {
             object state = CreateFocusState(window, modal);
-            MethodInfo findScope = state.GetType().GetMethod("FindTopScope",
+            MethodInfo findScope = state.GetType().GetMethod(
+                "FindTopScope",
                 BindingFlags.Instance | BindingFlags.NonPublic)!;
             NullChildVisual visual = new NullChildVisual(modal);
 
-            // Act
             object? activeScope = findScope.Invoke(state, new object[] { visual });
 
-            // Assert
             Assert.AreSame(modal, activeScope);
         }
         finally
@@ -47,7 +45,8 @@ public sealed class ModalFocusScopeTests
 
     private static object CreateFocusState(Window window, FrameworkElement modal)
     {
-        Type stateType = typeof(ModalFocusScope).GetNestedType("WindowFocusState",
+        Type stateType = typeof(ModalFocusScope).GetNestedType(
+            "WindowFocusState",
             BindingFlags.NonPublic)!;
         object state = Activator.CreateInstance(stateType, window)!;
         MethodInfo activate = stateType.GetMethod("Activate")!;

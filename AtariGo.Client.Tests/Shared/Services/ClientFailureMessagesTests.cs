@@ -2,10 +2,10 @@ using System.Globalization;
 
 using Grpc.Core;
 
+using AtariGo.Client.Properties;
+using AtariGo.Client.Shared.Models;
 using AtariGo.Client.Shared.Services;
 using AtariGo.Client.Shared.Services.Transport;
-using AtariGo.Client.Shared.Models;
-using AtariGo.Client.Properties;
 using AtariGo.Contracts;
 
 namespace AtariGo.Client.Tests.Shared.Services;
@@ -14,45 +14,48 @@ namespace AtariGo.Client.Tests.Shared.Services;
 [TestCategory("Unit")]
 public sealed class ClientFailureMessagesTests
 {
+    private const string PrivateSqlDetail = "PRIVATE_SQL_DETAIL";
+    private const string PrivateTestMarker = "PRIVATE_TEST_MARKER";
+    private const string PrivateAuthDetail = "PRIVATE_AUTH_DETAIL";
+
     [TestMethod]
     [DataRow("es", false)]
     [DataRow("es", true)]
     [DataRow("en", true)]
     [DataRow("de", true)]
     public void GetGameAccessMessage_SuspendedAccount_ShowsLocalizedReasonAndExpiry(
-        string cultureName, bool wrapped)
+        string cultureName,
+        bool wrapped)
     {
-        // Arrange
         CultureInfo previous = CultureInfo.CurrentUICulture;
         try
         {
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(cultureName);
             DateTimeOffset endsAt = new DateTimeOffset(2030, 1, 1, 12, 30, 0, TimeSpan.Zero);
-            var rpc = new RpcException(new Status(StatusCode.PermissionDenied, "PRIVATE_DETAIL"),
-                new Metadata
-                {
-                    { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.AccountSuspended },
-                    { GrpcFailureCodes.SuspensionCategoryTrailerKey, "Inactivity" },
-                    { GrpcFailureCodes.SuspensionEndsAtTrailerKey,
-                        endsAt.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture) }
-                });
-            Exception failure = rpc;
-            if (wrapped)
-            {
-                failure = new ClientRequestException(ClientFailureReason.PermissionDenied,
-                    GrpcFailureCodes.AccountSuspended, rpc);
-            }
-            string expected = Resources.ResourceManager.GetString("GameAccess_Err_Suspended",
-                CultureInfo.CurrentUICulture) + " " + Resources.ResourceManager.GetString(
-                    "LoginVerification_Restriction_Inactivity", CultureInfo.CurrentUICulture)
-                + " " + string.Format(CultureInfo.CurrentUICulture,
-                    Resources.ResourceManager.GetString("GameAccess_Msg_SuspensionUntil",
-                        CultureInfo.CurrentUICulture)!, endsAt.ToLocalTime());
+            RpcException rpc = CreateSuspendedAccountException(endsAt);
+            Exception failure = wrapped
+                ? new ClientRequestException(
+                    ClientFailureReason.PermissionDenied,
+                    GrpcFailureCodes.AccountSuspended,
+                    rpc)
+                : rpc;
+            string expected = Resources.ResourceManager.GetString(
+                    "GameAccess_Err_Suspended",
+                    CultureInfo.CurrentUICulture)
+                + " "
+                + Resources.ResourceManager.GetString(
+                    "LoginVerification_Restriction_Inactivity",
+                    CultureInfo.CurrentUICulture)
+                + " "
+                + string.Format(
+                    CultureInfo.CurrentUICulture,
+                    Resources.ResourceManager.GetString(
+                        "GameAccess_Msg_SuspensionUntil",
+                        CultureInfo.CurrentUICulture)!,
+                    endsAt.ToLocalTime());
 
-            // Act
             string message = ClientFailureMessages.GetGameAccessMessage(failure);
 
-            // Assert
             Assert.AreEqual(expected, message);
         }
         finally
@@ -64,23 +67,23 @@ public sealed class ClientFailureMessagesTests
     [TestMethod]
     [DataRow("not-a-date")]
     [DataRow("9223372036854775807")]
-    public void GetGameAccessMessage_InvalidSuspensionDetails_UsesSafeGeneralMessage(string expiry)
+    public void GetGameAccessMessage_InvalidSuspensionDetails_UsesSafeGeneralMessage(
+        string expiry)
     {
-        // Arrange
-        var failure = new RpcException(new Status(StatusCode.PermissionDenied, "PRIVATE_DETAIL"),
+        RpcException failure = new RpcException(
+            new Status(StatusCode.PermissionDenied, "PRIVATE_DETAIL"),
             new Metadata
             {
                 { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.AccountSuspended },
                 { GrpcFailureCodes.SuspensionCategoryTrailerKey, "PRIVATE_CATEGORY" },
                 { GrpcFailureCodes.SuspensionEndsAtTrailerKey, expiry }
             });
-        string expected = Resources.ResourceManager.GetString("GameAccess_Err_Suspended",
+        string expected = Resources.ResourceManager.GetString(
+            "GameAccess_Err_Suspended",
             CultureInfo.CurrentUICulture)!;
 
-        // Act
         string message = ClientFailureMessages.GetGameAccessMessage(failure);
 
-        // Assert
         Assert.AreEqual(expected, message);
     }
 
@@ -90,20 +93,18 @@ public sealed class ClientFailureMessagesTests
     [DataRow("de")]
     public void GetMessage_InvalidAccess_UsesGeneralLocalizedText(string culture)
     {
-        // Arrange
         CultureInfo previous = CultureInfo.CurrentUICulture;
         try
         {
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
-            var invalid = new RpcException(new Status(StatusCode.Unauthenticated,
-                "PRIVATE_ACCESS_DETAIL"));
+            RpcException invalid = new RpcException(
+                new Status(StatusCode.Unauthenticated, "PRIVATE_ACCESS_DETAIL"));
             string expected = Resources.ResourceManager.GetString(
-                "Connection_Err_SessionExpired", CultureInfo.CurrentUICulture)!;
+                "Connection_Err_SessionExpired",
+                CultureInfo.CurrentUICulture)!;
 
-            // Act
             string message = ClientFailureMessages.GetMessage(invalid);
 
-            // Assert
             Assert.AreEqual(expected, message);
         }
         finally
@@ -113,36 +114,103 @@ public sealed class ClientFailureMessagesTests
     }
 
     [TestMethod]
+    public void GetReason_RuntimeDatabaseFailure_ReturnsServerUnavailable()
+    {
+        RpcException failure = CreateServerUnavailableException(
+            StatusCode.Unavailable,
+            PrivateSqlDetail);
+
+        ClientFailureReason reason = GrpcClientFailures.GetReason(failure);
+
+        Assert.AreEqual(ClientFailureReason.ServerUnavailable, reason);
+    }
+
+    [TestMethod]
+    public void IsServerFailure_RuntimeDatabaseFailure_ReturnsTrue()
+    {
+        RpcException failure = CreateServerUnavailableException(
+            StatusCode.Unavailable,
+            PrivateSqlDetail);
+
+        bool isServerFailure = GrpcClientFailures.IsServerFailure(failure);
+
+        Assert.IsTrue(isServerFailure);
+    }
+
+    [TestMethod]
     public void GetMessage_RuntimeDatabaseFailure_UsesGeneralServerMessage()
     {
-        var failure = new RpcException(new Status(StatusCode.Unavailable, "PRIVATE_SQL_DETAIL"),
-            new Metadata { { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.ServerUnavailable } });
-        Assert.AreEqual(ClientFailureReason.ServerUnavailable,
-            GrpcClientFailures.GetReason(failure));
-        Assert.IsTrue(GrpcClientFailures.IsServerFailure(failure));
-        Assert.AreEqual(Resources.ResourceManager.GetString("Server_Err_Unavailable",
-                CultureInfo.CurrentUICulture),
-            ClientFailureMessages.GetMessage(failure));
-        Assert.IsFalse(ClientFailureMessages.GetMessage(failure).Contains("PRIVATE_SQL_DETAIL",
-            StringComparison.Ordinal));
+        RpcException failure = CreateServerUnavailableException(
+            StatusCode.Unavailable,
+            PrivateSqlDetail);
+        string? expected = Resources.ResourceManager.GetString(
+            "Server_Err_Unavailable",
+            CultureInfo.CurrentUICulture);
+
+        string message = ClientFailureMessages.GetMessage(failure);
+
+        Assert.AreEqual(expected, message);
+    }
+
+    [TestMethod]
+    public void GetMessage_RuntimeDatabaseFailure_DoesNotLeakSqlDetail()
+    {
+        RpcException failure = CreateServerUnavailableException(
+            StatusCode.Unavailable,
+            PrivateSqlDetail);
+
+        string message = ClientFailureMessages.GetMessage(failure);
+
+        Assert.IsFalse(message.Contains(PrivateSqlDetail, StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    public void GetReason_UnexpectedServerFailure_ReturnsServerUnavailable()
+    {
+        RpcException failure = CreateServerUnavailableException(
+            StatusCode.Internal,
+            PrivateTestMarker);
+
+        ClientFailureReason reason = GrpcClientFailures.GetReason(failure);
+
+        Assert.AreEqual(ClientFailureReason.ServerUnavailable, reason);
     }
 
     [TestMethod]
     public void GetMessage_UnexpectedServerFailure_UsesGeneralServerMessage()
     {
-        // Arrange
-        var failure = new RpcException(new Status(StatusCode.Internal, "PRIVATE_TEST_MARKER"),
-            new Metadata { { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.ServerUnavailable } });
+        RpcException failure = CreateServerUnavailableException(
+            StatusCode.Internal,
+            PrivateTestMarker);
+        string? expected = Resources.ResourceManager.GetString(
+            "Server_Err_Unavailable",
+            CultureInfo.CurrentUICulture);
 
-        // Act
         string message = ClientFailureMessages.GetMessage(failure);
 
-        // Assert
-        Assert.AreEqual(ClientFailureReason.ServerUnavailable,
-            GrpcClientFailures.GetReason(failure));
-        Assert.AreEqual(Resources.ResourceManager.GetString("Server_Err_Unavailable",
-            CultureInfo.CurrentUICulture), message);
-        Assert.IsFalse(message.Contains("PRIVATE_TEST_MARKER", StringComparison.Ordinal));
+        Assert.AreEqual(expected, message);
+    }
+
+    [TestMethod]
+    public void GetMessage_UnexpectedServerFailure_DoesNotLeakMarker()
+    {
+        RpcException failure = CreateServerUnavailableException(
+            StatusCode.Internal,
+            PrivateTestMarker);
+
+        string message = ClientFailureMessages.GetMessage(failure);
+
+        Assert.IsFalse(message.Contains(PrivateTestMarker, StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    public void GetReason_RevokedCredential_ReturnsCredentialRevoked()
+    {
+        RpcException failure = CreateRevokedCredentialException();
+
+        ClientFailureReason reason = GrpcClientFailures.GetReason(failure);
+
+        Assert.AreEqual(ClientFailureReason.CredentialRevoked, reason);
     }
 
     [TestMethod]
@@ -151,27 +219,40 @@ public sealed class ClientFailureMessagesTests
     [DataRow("de")]
     public void GetMessage_RevokedCredential_UsesSpecificLocalizedReason(string cultureName)
     {
-        // Arrange
         CultureInfo previous = CultureInfo.CurrentUICulture;
         try
         {
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(cultureName);
-            var failure = new RpcException(new Status(StatusCode.Unauthenticated,
-                "PRIVATE_AUTH_DETAIL"), new Metadata
-                {
-                    { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.CredentialRevoked }
-                });
+            RpcException failure = CreateRevokedCredentialException();
             string expected = Resources.ResourceManager.GetString(
-                "Connection_Err_CredentialRevoked", CultureInfo.CurrentUICulture)!;
+                "Connection_Err_CredentialRevoked",
+                CultureInfo.CurrentUICulture)!;
 
-            // Act
             string message = ClientFailureMessages.GetMessage(failure);
 
-            // Assert
-            Assert.AreEqual(ClientFailureReason.CredentialRevoked,
-                GrpcClientFailures.GetReason(failure));
             Assert.AreEqual(expected, message);
-            Assert.IsFalse(message.Contains("PRIVATE_AUTH_DETAIL", StringComparison.Ordinal));
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previous;
+        }
+    }
+
+    [TestMethod]
+    [DataRow("es")]
+    [DataRow("en")]
+    [DataRow("de")]
+    public void GetMessage_RevokedCredential_DoesNotLeakAuthDetail(string cultureName)
+    {
+        CultureInfo previous = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(cultureName);
+            RpcException failure = CreateRevokedCredentialException();
+
+            string message = ClientFailureMessages.GetMessage(failure);
+
+            Assert.IsFalse(message.Contains(PrivateAuthDetail, StringComparison.Ordinal));
         }
         finally
         {
@@ -190,32 +271,109 @@ public sealed class ClientFailureMessagesTests
     [DataRow(GrpcFailureCodes.ServerUnavailable, "Server_Err_Unavailable", "en")]
     [DataRow(GrpcFailureCodes.ServerUnavailable, "Server_Err_Unavailable", "de")]
     public void GetMessage_ConfirmedDatabaseFailure_UsesLocalizedSafeMessage(
-        string code, string key, string cultureName)
+        string code,
+        string key,
+        string cultureName)
     {
-        // Arrange
         CultureInfo previous = CultureInfo.CurrentUICulture;
         try
         {
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(cultureName);
-            var failure = new RpcException(new Status(StatusCode.FailedPrecondition,
-                "PRIVATE_SQL_DETAIL"), new Metadata { { GrpcFailureCodes.TrailerKey, code } });
-            string? expected = Resources.ResourceManager.GetString(key,
-                CultureInfo.CurrentUICulture);
+            RpcException failure = CreateDatabaseFailureException(code);
+            string expected = Resources.ResourceManager.GetString(
+                key,
+                CultureInfo.CurrentUICulture)!;
 
-            // Act
             string message = ClientFailureMessages.GetMessage(failure);
+
+            Assert.AreEqual(expected, message);
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previous;
+        }
+    }
+
+    [TestMethod]
+    [DataRow(GrpcFailureCodes.DatabaseSchemaMissing, "Database_Err_SchemaMissing", "es")]
+    [DataRow(GrpcFailureCodes.DatabaseSchemaMissing, "Database_Err_SchemaMissing", "en")]
+    [DataRow(GrpcFailureCodes.DatabaseSchemaMissing, "Database_Err_SchemaMissing", "de")]
+    [DataRow(GrpcFailureCodes.DatabaseUnavailable, "Database_Err_Unavailable", "es")]
+    [DataRow(GrpcFailureCodes.DatabaseUnavailable, "Database_Err_Unavailable", "en")]
+    [DataRow(GrpcFailureCodes.DatabaseUnavailable, "Database_Err_Unavailable", "de")]
+    [DataRow(GrpcFailureCodes.ServerUnavailable, "Server_Err_Unavailable", "es")]
+    [DataRow(GrpcFailureCodes.ServerUnavailable, "Server_Err_Unavailable", "en")]
+    [DataRow(GrpcFailureCodes.ServerUnavailable, "Server_Err_Unavailable", "de")]
+    public void GetRegistrationMessage_ConfirmedDatabaseFailure_UsesLocalizedSafeMessage(
+        string code,
+        string key,
+        string cultureName)
+    {
+        CultureInfo previous = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(cultureName);
+            RpcException failure = CreateDatabaseFailureException(code);
+            string expected = Resources.ResourceManager.GetString(
+                key,
+                CultureInfo.CurrentUICulture)!;
+
             string registrationMessage = ClientFailureMessages.GetRegistrationMessage(failure);
 
-            // Assert
-            Assert.IsNotNull(expected);
-            Assert.AreEqual(expected, message);
             Assert.AreEqual(expected, registrationMessage);
-            Assert.IsFalse(message.Contains("PRIVATE_SQL_DETAIL", StringComparison.Ordinal));
-            if (cultureName == "es" && code == GrpcFailureCodes.DatabaseSchemaMissing)
-            {
-                Assert.AreEqual("No se pudo completar la operación por un problema del servidor. "
-                    + "Inténtalo más tarde.", message);
-            }
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previous;
+        }
+    }
+
+    [TestMethod]
+    [DataRow(GrpcFailureCodes.DatabaseSchemaMissing, "es")]
+    [DataRow(GrpcFailureCodes.DatabaseSchemaMissing, "en")]
+    [DataRow(GrpcFailureCodes.DatabaseSchemaMissing, "de")]
+    [DataRow(GrpcFailureCodes.DatabaseUnavailable, "es")]
+    [DataRow(GrpcFailureCodes.DatabaseUnavailable, "en")]
+    [DataRow(GrpcFailureCodes.DatabaseUnavailable, "de")]
+    [DataRow(GrpcFailureCodes.ServerUnavailable, "es")]
+    [DataRow(GrpcFailureCodes.ServerUnavailable, "en")]
+    [DataRow(GrpcFailureCodes.ServerUnavailable, "de")]
+    public void GetMessage_ConfirmedDatabaseFailure_DoesNotLeakSqlDetail(
+        string code,
+        string cultureName)
+    {
+        CultureInfo previous = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(cultureName);
+            RpcException failure = CreateDatabaseFailureException(code);
+
+            string message = ClientFailureMessages.GetMessage(failure);
+
+            Assert.IsFalse(message.Contains(PrivateSqlDetail, StringComparison.Ordinal));
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previous;
+        }
+    }
+
+    [TestMethod]
+    public void GetMessage_SpanishDatabaseSchemaMissing_UsesExpectedServerMessage()
+    {
+        CultureInfo previous = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("es");
+            RpcException failure = CreateDatabaseFailureException(
+                GrpcFailureCodes.DatabaseSchemaMissing);
+
+            string message = ClientFailureMessages.GetMessage(failure);
+
+            Assert.AreEqual(
+                "No se pudo completar la operación por un problema del servidor. "
+                    + "Inténtalo más tarde.",
+                message);
         }
         finally
         {
@@ -227,62 +385,116 @@ public sealed class ClientFailureMessagesTests
     [DataRow(StatusCode.Unavailable, false)]
     [DataRow(StatusCode.Unavailable, true)]
     [DataRow(StatusCode.FailedPrecondition, false)]
-    public void GetReason_UnconfirmedDatabaseCause_DoesNotLabelTransportAsDatabaseFailure(
-        StatusCode status, bool metadata)
+    public void IsServerFailure_UnconfirmedDatabaseCause_ReturnsFalse(
+        StatusCode status,
+        bool metadata)
     {
-        // Arrange
-        var trailers = new Metadata();
-        if (metadata)
-        {
-            trailers.Add(GrpcFailureCodes.TrailerKey, GrpcFailureCodes.DatabaseSchemaMissing);
-        }
-        var failure = new RpcException(new Status(status, GrpcFailureCodes.DatabaseSchemaMissing),
-            trailers);
+        RpcException failure = CreateUnconfirmedDatabaseException(status, metadata);
 
-        // Act
         bool databaseFailure = GrpcClientFailures.IsServerFailure(failure);
 
-        // Assert
         Assert.IsFalse(databaseFailure);
-        Assert.AreNotEqual(ClientFailureReason.DatabaseSchemaMissing,
-            GrpcClientFailures.GetReason(failure));
+    }
+
+    [TestMethod]
+    [DataRow(StatusCode.Unavailable, false)]
+    [DataRow(StatusCode.Unavailable, true)]
+    [DataRow(StatusCode.FailedPrecondition, false)]
+    public void GetReason_UnconfirmedDatabaseCause_DoesNotLabelTransportAsDatabaseFailure(
+        StatusCode status,
+        bool metadata)
+    {
+        RpcException failure = CreateUnconfirmedDatabaseException(status, metadata);
+
+        ClientFailureReason reason = GrpcClientFailures.GetReason(failure);
+
+        Assert.AreNotEqual(ClientFailureReason.DatabaseSchemaMissing, reason);
     }
 
     [TestMethod]
     [DataRow(GrpcFailureCodes.AccountSuspended, "GameAccess_Err_Suspended")]
-    [DataRow(GrpcFailureCodes.ParticipantSuspended,
-        "GameAccess_Err_ParticipantSuspended")]
+    [DataRow(GrpcFailureCodes.ParticipantSuspended, "GameAccess_Err_ParticipantSuspended")]
     [DataRow("room-membership-required", "GameAccess_Err_PermissionDenied")]
     public void GetGameAccessMessage_PermissionDenied_UsesExactReason(
-        string errorCode, string expectedResourceKey)
+        string errorCode,
+        string expectedResourceKey)
     {
-        // Arrange
-        var trailers = new Metadata { { GrpcFailureCodes.TrailerKey, errorCode } };
-        var failure = new RpcException(new Status(StatusCode.PermissionDenied,
-            "Transport detail"), trailers);
+        Metadata trailers = new Metadata { { GrpcFailureCodes.TrailerKey, errorCode } };
+        RpcException failure = new RpcException(
+            new Status(StatusCode.PermissionDenied, "Transport detail"),
+            trailers);
         string expected = Resources.ResourceManager.GetString(
-            expectedResourceKey, CultureInfo.CurrentUICulture)!;
+            expectedResourceKey,
+            CultureInfo.CurrentUICulture)!;
 
-        // Act
         string message = ClientFailureMessages.GetGameAccessMessage(failure);
 
-        // Assert
         Assert.AreEqual(expected, message);
     }
 
     [TestMethod]
     public void GetRoomJoinMessage_UnrelatedPermissionDenied_UsesGenericMessage()
     {
-        // Arrange
-        var failure = new RpcException(new Status(StatusCode.PermissionDenied,
-            "Room membership is required."));
+        RpcException failure = new RpcException(
+            new Status(StatusCode.PermissionDenied, "Room membership is required."));
         string expected = Resources.ResourceManager.GetString(
-            "GameAccess_Err_PermissionDenied", CultureInfo.CurrentUICulture)!;
+            "GameAccess_Err_PermissionDenied",
+            CultureInfo.CurrentUICulture)!;
 
-        // Act
         string message = ClientFailureMessages.GetRoomJoinMessage(failure);
 
-        // Assert
         Assert.AreEqual(expected, message);
+    }
+
+    private static RpcException CreateSuspendedAccountException(DateTimeOffset endsAt)
+    {
+        return new RpcException(
+            new Status(StatusCode.PermissionDenied, "PRIVATE_DETAIL"),
+            new Metadata
+            {
+                { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.AccountSuspended },
+                { GrpcFailureCodes.SuspensionCategoryTrailerKey, "Inactivity" },
+                {
+                    GrpcFailureCodes.SuspensionEndsAtTrailerKey,
+                    endsAt.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture)
+                }
+            });
+    }
+
+    private static RpcException CreateServerUnavailableException(
+        StatusCode statusCode,
+        string detail)
+    {
+        return new RpcException(
+            new Status(statusCode, detail),
+            new Metadata { { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.ServerUnavailable } });
+    }
+
+    private static RpcException CreateRevokedCredentialException()
+    {
+        return new RpcException(
+            new Status(StatusCode.Unauthenticated, PrivateAuthDetail),
+            new Metadata { { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.CredentialRevoked } });
+    }
+
+    private static RpcException CreateDatabaseFailureException(string code)
+    {
+        return new RpcException(
+            new Status(StatusCode.FailedPrecondition, PrivateSqlDetail),
+            new Metadata { { GrpcFailureCodes.TrailerKey, code } });
+    }
+
+    private static RpcException CreateUnconfirmedDatabaseException(
+        StatusCode status,
+        bool metadata)
+    {
+        Metadata trailers = new Metadata();
+        if (metadata)
+        {
+            trailers.Add(GrpcFailureCodes.TrailerKey, GrpcFailureCodes.DatabaseSchemaMissing);
+        }
+        return new RpcException(
+            new Status(status, GrpcFailureCodes.DatabaseSchemaMissing),
+            trailers);
     }
 }

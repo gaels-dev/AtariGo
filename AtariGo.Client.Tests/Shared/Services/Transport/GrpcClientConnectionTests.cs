@@ -1,68 +1,66 @@
 using AtariGo.Client.Features.Leaderboard.Services;
 using AtariGo.Client.Shared.Services.Transport;
 
-namespace AtariGo.Client.Tests.Shared.Services.Transport
+namespace AtariGo.Client.Tests.Shared.Services.Transport;
+
+[TestClass]
+[TestCategory("Unit")]
+public sealed class GrpcClientConnectionTests
 {
-    [TestClass]
-    [TestCategory("Unit")]
-    public sealed class GrpcClientConnectionTests
+    private const int LeaderboardLimit = 10;
+    private const string SecureServerAddress = "https://localhost:7061";
+    private const string InsecureServerAddress = "http://localhost:7061";
+
+    [TestMethod]
+    public void Shared_RepeatedAccess_ReturnsSameConnection()
     {
-        private const int LeaderboardLimit = 10;
+        GrpcClientConnection firstConnection = GrpcClientConnection.Shared;
 
-        [TestMethod]
-        public void Shared_RepeatedAccess_ReturnsSameConnectionAndInvoker()
-        {
-            // Arrange
-            GrpcClientConnection firstConnection = GrpcClientConnection.Shared;
+        GrpcClientConnection secondConnection = GrpcClientConnection.Shared;
 
-            // Act
-            GrpcClientConnection secondConnection = GrpcClientConnection.Shared;
+        Assert.AreSame(firstConnection, secondConnection);
+    }
 
-            // Assert
-            Assert.AreSame(firstConnection, secondConnection);
-            Assert.AreSame(firstConnection.CallInvoker, secondConnection.CallInvoker);
-        }
+    [TestMethod]
+    public void Shared_RepeatedAccess_ReturnsSameInvoker()
+    {
+        GrpcClientConnection firstConnection = GrpcClientConnection.Shared;
 
-        [TestMethod]
-        public void Constructor_InsecureAddress_ThrowsArgumentException()
-        {
-            // Arrange
-            var insecureAddress = new Uri("http://localhost:7061");
+        GrpcClientConnection secondConnection = GrpcClientConnection.Shared;
 
-            // Act
-            Action createConnection = () => new GrpcClientConnection(insecureAddress);
+        Assert.AreSame(firstConnection.CallInvoker, secondConnection.CallInvoker);
+    }
 
-            // Assert
-            Assert.ThrowsExactly<ArgumentException>(createConnection);
-        }
+    [TestMethod]
+    public void Constructor_InsecureAddress_ThrowsArgumentException()
+    {
+        Uri insecureAddress = new Uri(InsecureServerAddress);
 
-        [TestMethod]
-        public void Constructor_RelativeAddress_ThrowsArgumentException()
-        {
-            // Arrange
-            var relativeAddress = new Uri(string.Empty, UriKind.Relative);
+        Action createConnection = () => new GrpcClientConnection(insecureAddress);
 
-            // Act
-            Action createConnection = () => new GrpcClientConnection(relativeAddress);
+        Assert.ThrowsExactly<ArgumentException>(createConnection);
+    }
 
-            // Assert
-            Assert.ThrowsExactly<ArgumentException>(createConnection);
-        }
+    [TestMethod]
+    public void Constructor_RelativeAddress_ThrowsArgumentException()
+    {
+        Uri relativeAddress = new Uri(string.Empty, UriKind.Relative);
 
-        [TestMethod]
-        public async Task Dispose_RepeatedCalls_RejectsFurtherRpcCallsAsync()
-        {
-            // Arrange
-            var connection = new GrpcClientConnection(new Uri("https://localhost:7061"));
-            var leaderboard = new GrpcLeaderboardClient(connection.CallInvoker);
+        Action createConnection = () => new GrpcClientConnection(relativeAddress);
 
-            // Act
-            connection.Dispose();
-            connection.Dispose();
+        Assert.ThrowsExactly<ArgumentException>(createConnection);
+    }
 
-            // Assert
-            await Assert.ThrowsExactlyAsync<ObjectDisposedException>(
-                () => leaderboard.GetTopPlayersAsync(LeaderboardLimit));
-        }
+    [TestMethod]
+    public async Task Dispose_RepeatedCalls_RejectsFurtherRpcCallsAsync()
+    {
+        GrpcClientConnection connection = new GrpcClientConnection(new Uri(SecureServerAddress));
+        GrpcLeaderboardClient leaderboard = new GrpcLeaderboardClient(connection.CallInvoker);
+
+        connection.Dispose();
+        connection.Dispose();
+
+        await Assert.ThrowsExactlyAsync<ObjectDisposedException>(
+            () => leaderboard.GetTopPlayersAsync(LeaderboardLimit));
     }
 }

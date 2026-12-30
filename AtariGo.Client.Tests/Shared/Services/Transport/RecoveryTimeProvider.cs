@@ -14,9 +14,13 @@ internal sealed class RecoveryTimeProvider : TimeProvider
         _timer?.Advance(elapsed);
     }
 
-    public override ITimer CreateTimer(TimerCallback callback, object? state,
-        TimeSpan dueTime, TimeSpan period)
+    public override ITimer CreateTimer(
+        TimerCallback callback,
+        object? state,
+        TimeSpan dueTime,
+        TimeSpan period)
     {
+        ArgumentNullException.ThrowIfNull(callback);
         _timer = new RecoveryTimer(callback, state);
         _timer.Change(dueTime, period);
         ScheduledTimers++;

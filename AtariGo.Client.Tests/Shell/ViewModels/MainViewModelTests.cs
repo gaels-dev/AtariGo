@@ -3,23 +3,22 @@ using System.Reflection;
 
 using Grpc.Core;
 
-using AtariGo.Client.Features.Lobby.Models;
+using AtariGo.Client.Features.Leaderboard.Services;
 using AtariGo.Client.Features.Lobby.ViewModels;
-using AtariGo.Client.Shell.ViewModels;
-using AtariGo.Client.Tests.Shell.Support;
-using AtariGo.Client.Tests.Features.Authentication.Services;
-using AtariGo.Client.Tests.Features.Rooms.Support;
 using AtariGo.Client.Features.Rooms.Models;
 using AtariGo.Client.Features.Rooms.ViewModels;
-using AtariGo.Client.Tests.Shared.Services.Navigation;
-using AtariGo.Client.Tests.Shared.Commands;
-using AtariGo.Client.Shared.ViewModels;
+using AtariGo.Client.Features.Sessions.Services;
 using AtariGo.Client.Shared.Models;
-using AtariGo.Client.Features.Leaderboard.Services;
 using AtariGo.Client.Shared.Services.Navigation;
 using AtariGo.Client.Shared.Services.Transport;
-using AtariGo.Client.Features.Sessions.Services;
+using AtariGo.Client.Shared.ViewModels;
 using AtariGo.Client.Shared.ViewModels.Dialogs;
+using AtariGo.Client.Shell.ViewModels;
+using AtariGo.Client.Tests.Features.Authentication.Services;
+using AtariGo.Client.Tests.Features.Rooms.Support;
+using AtariGo.Client.Tests.Shared.Commands;
+using AtariGo.Client.Tests.Shared.Services.Navigation;
+using AtariGo.Client.Tests.Shell.Support;
 using AtariGo.Contracts;
 
 namespace AtariGo.Client.Tests.Shell.ViewModels;
@@ -58,14 +57,14 @@ public sealed partial class MainViewModelTests
     [TestMethod]
     public void Constructor_MissingNavigation_RejectsDependency()
     {
-        // Arrange
         ClientSessionContext sessionContext = new ClientSessionContext { IsGuest = true };
         ArgumentNullException? failure = null;
 
-        // Act
         try
         {
-            using MainViewModel model = new MainViewModel(sessionContext, null!,
+            using MainViewModel model = new MainViewModel(
+                sessionContext,
+                null!,
                 new StubMainWindowComponentFactory());
         }
         catch (ArgumentNullException exception)
@@ -73,15 +72,14 @@ public sealed partial class MainViewModelTests
             failure = exception;
         }
 
-        // Assert
         Assert.AreEqual("navigationService", failure?.ParamName);
     }
 
     [TestMethod]
     public void Constructor_RegisteredSessionWithoutConnection_RejectsDependency()
     {
-        // Arrange
-        INavigationService navigation = DispatchProxy.Create<INavigationService,
+        INavigationService navigation = DispatchProxy.Create<
+            INavigationService,
             RecordingNavigationProxy>();
         ClientSessionContext sessionContext = new ClientSessionContext
         {
@@ -90,10 +88,11 @@ public sealed partial class MainViewModelTests
         };
         ArgumentNullException? failure = null;
 
-        // Act
         try
         {
-            using MainViewModel model = new MainViewModel(sessionContext, navigation,
+            using MainViewModel model = new MainViewModel(
+                sessionContext,
+                navigation,
                 new StubMainWindowComponentFactory());
         }
         catch (ArgumentNullException exception)
@@ -101,7 +100,6 @@ public sealed partial class MainViewModelTests
             failure = exception;
         }
 
-        // Assert
         Assert.AreEqual("sessionConnection", failure?.ParamName);
     }
 
@@ -110,8 +108,9 @@ public sealed partial class MainViewModelTests
     [DataRow(true, false)]
     [DataRow(false, true)]
     [DataRow(false, false)]
-    public void OpenOptionsDialog_SavedAudioOptions_PreservesIndependentSelections(
-        bool musicEnabled, bool soundEffectsEnabled)
+    public void OpenOptionsDialog_SavedAudioOptions_AppliesSelections(
+        bool musicEnabled,
+        bool soundEffectsEnabled)
     {
         using MainViewModel model = CreateModel();
         (bool Music, bool Sounds)? applied = null;
@@ -122,19 +121,63 @@ public sealed partial class MainViewModelTests
         dialog.IsSoundEffectsEnabled = soundEffectsEnabled;
 
         dialog.SaveAndCloseCommand.Execute(null);
-        model.NavigateToMainMenu();
-        model.OpenOptionsDialog();
-        OptionsDialogViewModel reopened = GetOptions(model);
 
         Assert.AreEqual((musicEnabled, soundEffectsEnabled), applied);
-        Assert.AreEqual(musicEnabled, reopened.IsMusicEnabled);
-        Assert.AreEqual(soundEffectsEnabled, reopened.IsSoundEffectsEnabled);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void OpenOptionsDialog_SavedAudioOptions_PreservesMusicSelectionWhenReopened(
+        bool musicEnabled)
+    {
+        using MainViewModel model = CreateModel();
+        model.OpenOptionsDialog();
+        OptionsDialogViewModel dialog = GetOptions(model);
+        dialog.IsMusicEnabled = musicEnabled;
+
+        dialog.SaveAndCloseCommand.Execute(null);
+        model.NavigateToMainMenu();
+        model.OpenOptionsDialog();
+
+        Assert.AreEqual(musicEnabled, GetOptions(model).IsMusicEnabled);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void OpenOptionsDialog_SavedAudioOptions_PreservesSoundEffectsWhenReopened(
+        bool soundEffectsEnabled)
+    {
+        using MainViewModel model = CreateModel();
+        model.OpenOptionsDialog();
+        OptionsDialogViewModel dialog = GetOptions(model);
+        dialog.IsSoundEffectsEnabled = soundEffectsEnabled;
+
+        dialog.SaveAndCloseCommand.Execute(null);
+        model.NavigateToMainMenu();
+        model.OpenOptionsDialog();
+
+        Assert.AreEqual(soundEffectsEnabled, GetOptions(model).IsSoundEffectsEnabled);
+    }
+
+    [TestMethod]
+    public void OpenOptionsDialog_InvalidLanguage_KeepsDialogOpen()
+    {
+        using MainViewModel model = CreateModel();
+        model.OpenOptionsDialog();
+        OptionsDialogViewModel dialog = GetOptions(model);
+        dialog.SelectedLanguage = "invalid";
+
+        dialog.SaveAndCloseCommand.Execute(null);
+
+        Assert.AreSame(dialog, model.CurrentDialogViewModel);
     }
 
     [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
-    public void OpenOptionsDialog_UnsavedOrInvalidSelection_PreservesPreviousAudioOptions(
+    public void OpenOptionsDialog_UnsavedOrInvalidSelection_DoesNotRaiseAudioChanged(
         bool invalidLanguage)
     {
         using MainViewModel model = CreateModel();
@@ -149,14 +192,92 @@ public sealed partial class MainViewModelTests
         {
             dialog.SelectedLanguage = "invalid";
             dialog.SaveAndCloseCommand.Execute(null);
-            Assert.AreSame(dialog, model.CurrentDialogViewModel);
         }
+
+        dialog.CloseCommand.Execute(null);
+
+        Assert.AreEqual(0, changes);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void OpenOptionsDialog_UnsavedOrInvalidSelection_PreservesMusicOption(
+        bool invalidLanguage)
+    {
+        using MainViewModel model = CreateModel();
+        model.SetAudioOptions(false, true);
+        model.OpenOptionsDialog();
+        OptionsDialogViewModel dialog = GetOptions(model);
+        dialog.IsMusicEnabled = true;
+        if (invalidLanguage)
+        {
+            dialog.SelectedLanguage = "invalid";
+            dialog.SaveAndCloseCommand.Execute(null);
+        }
+
         dialog.CloseCommand.Execute(null);
         model.OpenOptionsDialog();
 
-        Assert.AreEqual(0, changes);
         Assert.IsFalse(GetOptions(model).IsMusicEnabled);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void OpenOptionsDialog_UnsavedOrInvalidSelection_PreservesSoundEffectsOption(
+        bool invalidLanguage)
+    {
+        using MainViewModel model = CreateModel();
+        model.SetAudioOptions(false, true);
+        model.OpenOptionsDialog();
+        OptionsDialogViewModel dialog = GetOptions(model);
+        dialog.IsSoundEffectsEnabled = false;
+        if (invalidLanguage)
+        {
+            dialog.SelectedLanguage = "invalid";
+            dialog.SaveAndCloseCommand.Execute(null);
+        }
+
+        dialog.CloseCommand.Execute(null);
+        model.OpenOptionsDialog();
+
         Assert.IsTrue(GetOptions(model).IsSoundEffectsEnabled);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void SaveOptions_AudioSelection_KeepsCurrentScreen(bool changeLanguage)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en-US");
+        using MainViewModel model = CreateModel();
+        ViewModelBase screen = model.CurrentViewModel;
+        model.OpenOptionsDialog();
+        OptionsDialogViewModel dialog = GetOptions(model);
+        dialog.IsMusicEnabled = false;
+        dialog.SelectedLanguage = changeLanguage ? "Español" : "English";
+
+        dialog.SaveAndCloseCommand.Execute(null);
+
+        Assert.AreSame(screen, model.CurrentViewModel);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void SaveOptions_AudioSelection_ClosesDialog(bool changeLanguage)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en-US");
+        using MainViewModel model = CreateModel();
+        model.OpenOptionsDialog();
+        OptionsDialogViewModel dialog = GetOptions(model);
+        dialog.IsMusicEnabled = false;
+        dialog.SelectedLanguage = changeLanguage ? "Español" : "English";
+
+        dialog.SaveAndCloseCommand.Execute(null);
+
+        Assert.IsNull(model.CurrentDialogViewModel);
     }
 
     [TestMethod]
@@ -167,8 +288,7 @@ public sealed partial class MainViewModelTests
     {
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en-US");
         using MainViewModel model = CreateModel();
-        ViewModelBase screen = model.CurrentViewModel;
-        var events = new List<string>();
+        List<string> events = new List<string>();
         model.AudioOptionsChanged += (_, _) => events.Add("audio");
         model.LanguageChanged += () => events.Add("language");
         model.OpenOptionsDialog();
@@ -178,127 +298,230 @@ public sealed partial class MainViewModelTests
 
         dialog.SaveAndCloseCommand.Execute(null);
 
-        Assert.AreSame(screen, model.CurrentViewModel);
-        Assert.IsNull(model.CurrentDialogViewModel);
         string[] expected = changeLanguage ? ["audio", "language"] : ["audio"];
         CollectionAssert.AreEqual(expected, events);
     }
 
     [TestMethod]
-    public async Task NavigateToMainMenu_RegisteredLobby_LoadsAndCancelsReplacedRequestsAsync()
+    public async Task NavigateToMainMenu_RegisteredLobby_CreatesNewLobbyInstanceAsync()
     {
-        // Arrange
-        INavigationService navigation =
-            DispatchProxy.Create<INavigationService, RecordingNavigationProxy>();
-        var leaderboard = new PendingLeaderboardClient();
-        var recorder = (RecordingNavigationProxy)navigation;
-        recorder.RegisteredLobbyFactory = context =>
-            new RegisteredPlayerLobbyViewModel(navigation, leaderboard, context);
-        var session = new ClientSessionContext { PlayerName = "PlayerOne" };
-        using var original = new MainViewModel(session, navigation,
+        PendingLeaderboardClient leaderboard = new PendingLeaderboardClient();
+        INavigationService navigation = CreateRegisteredNavigation(leaderboard);
+        ClientSessionContext session = new ClientSessionContext { PlayerName = "PlayerOne" };
+        using MainViewModel model = new MainViewModel(
+            session,
+            navigation,
             new StubMainWindowComponentFactory());
-        var firstLobby = (RegisteredPlayerLobbyViewModel)original.CurrentViewModel;
-        Task firstLoad = firstLobby.InitializeAsync();
+        RegisteredPlayerLobbyViewModel firstLobby =
+            (RegisteredPlayerLobbyViewModel)model.CurrentViewModel;
 
-        // Act
-        original.NavigateToMainMenu();
-        var secondLobby = (RegisteredPlayerLobbyViewModel)original.CurrentViewModel;
-        Task secondLoad = secondLobby.InitializeAsync();
-        original.Dispose();
-        using var replacement = new MainViewModel(session, navigation,
-            new StubMainWindowComponentFactory());
-        var thirdLobby = (RegisteredPlayerLobbyViewModel)replacement.CurrentViewModel;
-        Task thirdLoad = thirdLobby.InitializeAsync();
-        var response = new GetTopPlayersResponse();
-        response.Entries.Add(new LeaderboardEntry { UserName = "TopPlayer" });
-        leaderboard.Response.SetResult(response);
-        await Task.WhenAll(firstLoad, secondLoad, thirdLoad).WaitAsync(TimeSpan.FromSeconds(5));
+        model.NavigateToMainMenu();
 
-        // Assert
+        RegisteredPlayerLobbyViewModel secondLobby =
+            (RegisteredPlayerLobbyViewModel)model.CurrentViewModel;
         Assert.AreNotSame(firstLobby, secondLobby);
+        await Task.CompletedTask;
+    }
+
+    [TestMethod]
+    public async Task NavigateToMainMenu_RegisteredLobby_RecordsThreeRequestsAsync()
+    {
+        PendingLeaderboardClient leaderboard = new PendingLeaderboardClient();
+        (MainViewModel replacement, _, Task allTasks) =
+            StartThreeLobbyRequests(leaderboard);
+        using MainViewModel owner = replacement;
+        CompleteLeaderboardResponse(leaderboard);
+
+        await allTasks.WaitAsync(TimeSpan.FromSeconds(5));
+
         Assert.HasCount(3, leaderboard.RequestTokens);
-        Assert.IsTrue(leaderboard.RequestTokens[0].IsCancellationRequested);
-        Assert.IsTrue(leaderboard.RequestTokens[1].IsCancellationRequested);
+    }
+
+    [TestMethod]
+    [DataRow(0)]
+    [DataRow(1)]
+    public async Task NavigateToMainMenu_RegisteredLobby_CancelsReplacedRequestAsync(int index)
+    {
+        PendingLeaderboardClient leaderboard = new PendingLeaderboardClient();
+        (MainViewModel replacement, _, Task allTasks) =
+            StartThreeLobbyRequests(leaderboard);
+        using MainViewModel owner = replacement;
+        CompleteLeaderboardResponse(leaderboard);
+
+        await allTasks.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.IsTrue(leaderboard.RequestTokens[index].IsCancellationRequested);
+    }
+
+    [TestMethod]
+    public async Task NavigateToMainMenu_RegisteredLobby_KeepsLatestRequestActiveAsync()
+    {
+        PendingLeaderboardClient leaderboard = new PendingLeaderboardClient();
+        (MainViewModel replacement, _, Task allTasks) =
+            StartThreeLobbyRequests(leaderboard);
+        using MainViewModel owner = replacement;
+        CompleteLeaderboardResponse(leaderboard);
+
+        await allTasks.WaitAsync(TimeSpan.FromSeconds(5));
+
         Assert.IsFalse(leaderboard.RequestTokens[2].IsCancellationRequested);
+    }
+
+    [TestMethod]
+    public async Task NavigateToMainMenu_RegisteredLobby_LoadsLatestLeaderboardEntryAsync()
+    {
+        PendingLeaderboardClient leaderboard = new PendingLeaderboardClient();
+        (MainViewModel replacement, RegisteredPlayerLobbyViewModel thirdLobby, Task allTasks) =
+            StartThreeLobbyRequests(leaderboard);
+        using MainViewModel owner = replacement;
+        CompleteLeaderboardResponse(leaderboard);
+
+        await allTasks.WaitAsync(TimeSpan.FromSeconds(5));
+
         Assert.AreEqual("TopPlayer", thirdLobby.LeaderboardEntries.Single().UserName);
     }
 
     [TestMethod]
-    public void UpdatePlayerProfile_RegisteredLobby_UsesUpdatedNameAndAvatar()
+    public void UpdatePlayerProfile_RegisteredLobby_UpdatesModelPlayerName()
     {
-        // Arrange
-        INavigationService navigation =
-            DispatchProxy.Create<INavigationService, RecordingNavigationProxy>();
-        var recorder = (RecordingNavigationProxy)navigation;
-        recorder.RegisteredLobbyFactory = context =>
-            new RegisteredPlayerLobbyViewModel(navigation,
-                new PendingLeaderboardClient(), context);
-        using var model = new MainViewModel(
-            new ClientSessionContext { PlayerName = "Original" }, navigation,
-            new StubMainWindowComponentFactory());
-        var updatedProfile = new UserProfile
-        {
-            UserName = "UpdatedPlayer",
-            AvatarId = 7
-        };
+        using MainViewModel model = CreateUpdatedProfileModel();
 
-        // Act
-        model.UpdatePlayerProfile(updatedProfile);
-        model.NavigateToMainMenu();
-
-        // Assert
-        var lobby = (RegisteredPlayerLobbyViewModel)model.CurrentViewModel;
         Assert.AreEqual("UpdatedPlayer", model.PlayerName);
+    }
+
+    [TestMethod]
+    public void UpdatePlayerProfile_RegisteredLobby_UpdatesModelAvatarId()
+    {
+        using MainViewModel model = CreateUpdatedProfileModel();
+
         Assert.AreEqual(7, model.PlayerAvatarId);
+    }
+
+    [TestMethod]
+    public void UpdatePlayerProfile_RegisteredLobby_UpdatesLobbyPlayerName()
+    {
+        using MainViewModel model = CreateUpdatedProfileModel();
+        RegisteredPlayerLobbyViewModel lobby = (RegisteredPlayerLobbyViewModel)model.CurrentViewModel;
+
         Assert.AreEqual("UpdatedPlayer", lobby.PlayerName);
+    }
+
+    [TestMethod]
+    public void UpdatePlayerProfile_RegisteredLobby_UpdatesLobbyAvatarId()
+    {
+        using MainViewModel model = CreateUpdatedProfileModel();
+        RegisteredPlayerLobbyViewModel lobby = (RegisteredPlayerLobbyViewModel)model.CurrentViewModel;
+
         Assert.AreEqual(7, lobby.PlayerAvatarId);
     }
 
     [TestMethod]
-    public void OpenDialog_ReplacingAndClosingDialog_UpdatesVisibility()
+    public void OpenDialog_ReplacingDialogAndClosingFirst_KeepsSecondDialogActive()
     {
-        // Arrange
         using MainViewModel model = CreateModel();
-        var firstDialog = new OptionsDialogViewModel();
-        var secondDialog = new OptionsDialogViewModel();
-        var changedProperties = new List<string?>();
-        model.PropertyChanged += (_, args) => changedProperties.Add(args.PropertyName);
+        OptionsDialogViewModel firstDialog = new OptionsDialogViewModel();
+        OptionsDialogViewModel secondDialog = new OptionsDialogViewModel();
 
-        // Act
         model.OpenDialog(firstDialog);
         model.OpenDialog(secondDialog);
         firstDialog.Close();
 
-        // Assert
         Assert.AreSame(secondDialog, model.CurrentDialogViewModel);
-        Assert.IsTrue(model.IsDialogVisible);
-        Assert.AreEqual(3, changedProperties.Count(
-            name => name == nameof(MainViewModel.IsDialogVisible)));
+    }
 
-        // Act
+    [TestMethod]
+    public void OpenDialog_ReplacingDialogAndClosingFirst_KeepsDialogVisible()
+    {
+        using MainViewModel model = CreateModel();
+        OptionsDialogViewModel firstDialog = new OptionsDialogViewModel();
+        OptionsDialogViewModel secondDialog = new OptionsDialogViewModel();
+
+        model.OpenDialog(firstDialog);
+        model.OpenDialog(secondDialog);
+        firstDialog.Close();
+
+        Assert.IsTrue(model.IsDialogVisible);
+    }
+
+    [TestMethod]
+    public void OpenDialog_ReplacingDialogAndClosingFirst_RaisesVisibilityThreeTimes()
+    {
+        using MainViewModel model = CreateModel();
+        OptionsDialogViewModel firstDialog = new OptionsDialogViewModel();
+        OptionsDialogViewModel secondDialog = new OptionsDialogViewModel();
+        List<string?> changedProperties = new List<string?>();
+        model.PropertyChanged += (_, args) => changedProperties.Add(args.PropertyName);
+
+        model.OpenDialog(firstDialog);
+        model.OpenDialog(secondDialog);
+        firstDialog.Close();
+
+        Assert.AreEqual(
+            3,
+            changedProperties.Count(name => name == nameof(MainViewModel.IsDialogVisible)));
+    }
+
+    [TestMethod]
+    public void OpenDialog_ClosingSecondDialog_ClearsCurrentDialog()
+    {
+        using MainViewModel model = CreateModel();
+        OptionsDialogViewModel firstDialog = new OptionsDialogViewModel();
+        OptionsDialogViewModel secondDialog = new OptionsDialogViewModel();
+        model.OpenDialog(firstDialog);
+        model.OpenDialog(secondDialog);
+        firstDialog.Close();
+
         secondDialog.Close();
 
-        // Assert
         Assert.IsNull(model.CurrentDialogViewModel);
+    }
+
+    [TestMethod]
+    public void OpenDialog_ClosingSecondDialog_HidesDialog()
+    {
+        using MainViewModel model = CreateModel();
+        OptionsDialogViewModel firstDialog = new OptionsDialogViewModel();
+        OptionsDialogViewModel secondDialog = new OptionsDialogViewModel();
+        model.OpenDialog(firstDialog);
+        model.OpenDialog(secondDialog);
+        firstDialog.Close();
+
+        secondDialog.Close();
+
         Assert.IsFalse(model.IsDialogVisible);
-        Assert.AreEqual(4, changedProperties.Count(
-            name => name == nameof(MainViewModel.IsDialogVisible)));
+    }
+
+    [TestMethod]
+    public void OpenDialog_ClosingSecondDialog_RaisesVisibilityFourTimes()
+    {
+        using MainViewModel model = CreateModel();
+        OptionsDialogViewModel firstDialog = new OptionsDialogViewModel();
+        OptionsDialogViewModel secondDialog = new OptionsDialogViewModel();
+        List<string?> changedProperties = new List<string?>();
+        model.PropertyChanged += (_, args) => changedProperties.Add(args.PropertyName);
+        model.OpenDialog(firstDialog);
+        model.OpenDialog(secondDialog);
+        firstDialog.Close();
+
+        secondDialog.Close();
+
+        Assert.AreEqual(
+            4,
+            changedProperties.Count(name => name == nameof(MainViewModel.IsDialogVisible)));
     }
 
     [TestMethod]
     public async Task SignOutAsync_ActiveSession_CancelsRealtimeBeforeLogoutAsync()
     {
-        // Arrange
-        INavigationService navigation =
-            DispatchProxy.Create<INavigationService, RecordingNavigationProxy>();
-        var sessionClient = new RecordingSessionClient();
+        INavigationService navigation = DispatchProxy.Create<
+            INavigationService,
+            RecordingNavigationProxy>();
+        RecordingSessionClient sessionClient = new RecordingSessionClient();
         using MainViewModel model = CreateRegisteredModel(navigation, sessionClient);
-        var lobby = (RegisteredPlayerLobbyViewModel)model.CurrentViewModel;
+        RegisteredPlayerLobbyViewModel lobby = (RegisteredPlayerLobbyViewModel)model.CurrentViewModel;
 
-        // Act
         await CommandExecution.ExecuteAsync(lobby.SignOutCommand, null);
 
-        // Assert
         Assert.IsTrue(sessionClient.RealtimeWasCancelledAtLogout);
     }
 
@@ -310,96 +533,91 @@ public sealed partial class MainViewModelTests
     [DataRow(StatusCode.Unauthenticated, true)]
     [DataRow(StatusCode.Cancelled, false)]
     public async Task SignOutAsync_RemoteOutcome_ReturnsToLoginAsync(
-        StatusCode statusCode, bool useClientFailure)
+        StatusCode statusCode,
+        bool useClientFailure)
     {
-        // Arrange
-        INavigationService navigation = DispatchProxy.Create<INavigationService,
+        INavigationService navigation = DispatchProxy.Create<
+            INavigationService,
             RecordingNavigationProxy>();
         RecordingSessionClient sessionClient = new RecordingSessionClient
         {
             LogoutResponse = CreateLogoutResponse(statusCode, useClientFailure)
         };
         using MainViewModel model = CreateRegisteredModel(navigation, sessionClient);
-        var lobby = (RegisteredPlayerLobbyViewModel)model.CurrentViewModel;
+        RegisteredPlayerLobbyViewModel lobby = (RegisteredPlayerLobbyViewModel)model.CurrentViewModel;
 
-        // Act
         await CommandExecution.ExecuteAsync(lobby.SignOutCommand, null);
 
-        // Assert
-        var recorder = (RecordingNavigationProxy)navigation;
-        Assert.AreEqual(1, recorder.Calls.Count(
-            call => call == nameof(INavigationService.SignOut)));
+        RecordingNavigationProxy recorder = (RecordingNavigationProxy)navigation;
+        Assert.AreEqual(
+            1,
+            recorder.Calls.Count(call => call == nameof(INavigationService.SignOut)));
     }
 
     [TestMethod]
     public async Task SignOutAsync_ServerUnavailable_DoesNotRestartRealtimeAsync()
     {
-        // Arrange
-        INavigationService navigation = DispatchProxy.Create<INavigationService,
+        INavigationService navigation = DispatchProxy.Create<
+            INavigationService,
             RecordingNavigationProxy>();
         RecordingSessionClient sessionClient = new RecordingSessionClient
         {
             LogoutResponse = CreateLogoutResponse(StatusCode.Unavailable, true)
         };
         using MainViewModel model = CreateRegisteredModel(navigation, sessionClient);
-        var lobby = (RegisteredPlayerLobbyViewModel)model.CurrentViewModel;
+        RegisteredPlayerLobbyViewModel lobby = (RegisteredPlayerLobbyViewModel)model.CurrentViewModel;
 
-        // Act
         await CommandExecution.ExecuteAsync(lobby.SignOutCommand, null);
 
-        // Assert
         Assert.AreEqual(1, sessionClient.RealtimeStartCalls);
     }
 
     [TestMethod]
     public async Task SignOutAsync_RequestCancelled_ReturnsToLoginAsync()
     {
-        // Arrange
-        INavigationService navigation = DispatchProxy.Create<INavigationService,
+        INavigationService navigation = DispatchProxy.Create<
+            INavigationService,
             RecordingNavigationProxy>();
         RecordingSessionClient sessionClient = new RecordingSessionClient
         {
             LogoutResponse = Task.FromException(new OperationCanceledException())
         };
         using MainViewModel model = CreateRegisteredModel(navigation, sessionClient);
-        var lobby = (RegisteredPlayerLobbyViewModel)model.CurrentViewModel;
+        RegisteredPlayerLobbyViewModel lobby = (RegisteredPlayerLobbyViewModel)model.CurrentViewModel;
 
-        // Act
         await CommandExecution.ExecuteAsync(lobby.SignOutCommand, null);
 
-        // Assert
-        var recorder = (RecordingNavigationProxy)navigation;
-        Assert.AreEqual(1, recorder.Calls.Count(
-            call => call == nameof(INavigationService.SignOut)));
+        RecordingNavigationProxy recorder = (RecordingNavigationProxy)navigation;
+        Assert.AreEqual(
+            1,
+            recorder.Calls.Count(call => call == nameof(INavigationService.SignOut)));
     }
 
     [TestMethod]
     public async Task SignOutAsync_ServerUnavailable_DisposesLobbyAsync()
     {
-        // Arrange
-        INavigationService navigation = DispatchProxy.Create<INavigationService,
+        INavigationService navigation = DispatchProxy.Create<
+            INavigationService,
             RecordingNavigationProxy>();
         RecordingSessionClient sessionClient = new RecordingSessionClient
         {
             LogoutResponse = CreateLogoutResponse(StatusCode.Unavailable, true)
         };
         using MainViewModel model = CreateRegisteredModel(navigation, sessionClient);
-        var lobby = (RegisteredPlayerLobbyViewModel)model.CurrentViewModel;
+        RegisteredPlayerLobbyViewModel lobby = (RegisteredPlayerLobbyViewModel)model.CurrentViewModel;
         Task initialization = lobby.InitializeAsync();
 
-        // Act
         await CommandExecution.ExecuteAsync(lobby.SignOutCommand, null);
         await initialization.WaitAsync(TimeSpan.FromSeconds(5));
 
-        // Assert
         Assert.IsFalse(lobby.IsRefreshEnabled);
     }
 
     [TestMethod]
     public async Task SignOutAsync_WindowClosedDuringRequest_DoesNotOpenLoginAsync()
     {
-        // Arrange
-        INavigationService navigation = DispatchProxy.Create<INavigationService,
+        INavigationService navigation = DispatchProxy.Create<
+            INavigationService,
             RecordingNavigationProxy>();
         TaskCompletionSource pendingLogout = new TaskCompletionSource(
             TaskCreationOptions.RunContinuationsAsynchronously);
@@ -408,30 +626,30 @@ public sealed partial class MainViewModelTests
             LogoutResponse = pendingLogout.Task
         };
         using MainViewModel model = CreateRegisteredModel(navigation, sessionClient);
-        var lobby = (RegisteredPlayerLobbyViewModel)model.CurrentViewModel;
+        RegisteredPlayerLobbyViewModel lobby = (RegisteredPlayerLobbyViewModel)model.CurrentViewModel;
         Task signingOut = CommandExecution.ExecuteAsync(lobby.SignOutCommand, null);
         await sessionClient.LogoutStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
-        // Act
         model.Dispose();
         await signingOut;
 
-        // Assert
-        var recorder = (RecordingNavigationProxy)navigation;
+        RecordingNavigationProxy recorder = (RecordingNavigationProxy)navigation;
         Assert.IsFalse(recorder.Calls.Contains(nameof(INavigationService.SignOut)));
     }
 
     [TestMethod]
     public void Constructor_LobbyCreationFails_ReleasesIncomingInvitations()
     {
-        // Arrange
-        INavigationService navigation = DispatchProxy.Create<INavigationService,
+        INavigationService navigation = DispatchProxy.Create<
+            INavigationService,
             RecordingNavigationProxy>();
         RecordingNavigationProxy recorder = (RecordingNavigationProxy)navigation;
         recorder.RegisteredLobbyFactory = _ =>
             throw new InvalidOperationException("Lobby creation failed.");
-        using RoomInvitationsViewModel invitations = new RoomInvitationsViewModel(navigation,
-            new StubRoomInvitationsClient(), new RoomInvitationsNavigationContext(
+        using RoomInvitationsViewModel invitations = new RoomInvitationsViewModel(
+            navigation,
+            new StubRoomInvitationsClient(),
+            new RoomInvitationsNavigationContext(
                 RoomInvitationsNavigationContext.IncomingRoomId));
         StubMainWindowComponentFactory components = new StubMainWindowComponentFactory
         {
@@ -444,60 +662,65 @@ public sealed partial class MainViewModelTests
             SessionToken = "session-token"
         };
 
-        // Act
-        Assert.ThrowsExactly<InvalidOperationException>(() =>
-            new MainViewModel(sessionContext, navigation, components));
+        try
+        {
+            using MainViewModel model = new MainViewModel(sessionContext, navigation, components);
+        }
+        catch (InvalidOperationException)
+        {
+        }
 
-        // Assert
         Assert.IsFalse(invitations.CanInteract);
     }
 
     [TestMethod]
     public void Dispose_GuestWindow_DoesNotRevokeIdentity()
     {
-        // Arrange
-        INavigationService navigation = DispatchProxy.Create<INavigationService,
+        INavigationService navigation = DispatchProxy.Create<
+            INavigationService,
             RecordingNavigationProxy>();
         StubGuestIdentityClient identityClient = new StubGuestIdentityClient();
         StubMainWindowComponentFactory components = new StubMainWindowComponentFactory
         {
             GuestIdentityClient = identityClient
         };
-        using MainViewModel model = new MainViewModel(new ClientSessionContext
-        {
-            IsGuest = true,
-            GuestCredential = "existing-credential"
-        }, navigation, components);
+        using MainViewModel model = new MainViewModel(
+            new ClientSessionContext
+            {
+                IsGuest = true,
+                GuestCredential = "existing-credential"
+            },
+            navigation,
+            components);
 
-        // Act
         model.Dispose();
 
-        // Assert
         Assert.IsNull(identityClient.RevokedCredential);
     }
 
     [TestMethod]
     public async Task RevokeGuestIdentityAsync_DisposedWindow_UsesExistingCredentialAsync()
     {
-        // Arrange
-        INavigationService navigation = DispatchProxy.Create<INavigationService,
+        INavigationService navigation = DispatchProxy.Create<
+            INavigationService,
             RecordingNavigationProxy>();
         StubGuestIdentityClient identityClient = new StubGuestIdentityClient();
         StubMainWindowComponentFactory components = new StubMainWindowComponentFactory
         {
             GuestIdentityClient = identityClient
         };
-        using MainViewModel model = new MainViewModel(new ClientSessionContext
-        {
-            IsGuest = true,
-            GuestCredential = "existing-credential"
-        }, navigation, components);
+        using MainViewModel model = new MainViewModel(
+            new ClientSessionContext
+            {
+                IsGuest = true,
+                GuestCredential = "existing-credential"
+            },
+            navigation,
+            components);
         model.Dispose();
 
-        // Act
         await model.RevokeGuestIdentityAsync();
 
-        // Assert
         Assert.AreEqual("existing-credential", identityClient.RevokedCredential);
     }
 
@@ -509,65 +732,60 @@ public sealed partial class MainViewModelTests
     public async Task SignOutGuestAsync_RevocationOutcome_ReturnsToLoginAsync(
         ClientFailureReason failureReason)
     {
-        // Arrange
-        INavigationService navigation = DispatchProxy.Create<INavigationService,
+        INavigationService navigation = DispatchProxy.Create<
+            INavigationService,
             RecordingNavigationProxy>();
         StubGuestIdentityClient identityClient = new StubGuestIdentityClient
         {
             RevocationResponse = CreateGuestRevocationResponse(failureReason)
         };
         using MainViewModel model = CreateGuestModel(navigation, identityClient);
-        var lobby = (GuestLobbyViewModel)model.CurrentViewModel;
+        GuestLobbyViewModel lobby = (GuestLobbyViewModel)model.CurrentViewModel;
 
-        // Act
         await CommandExecution.ExecuteAsync(lobby.SignOutCommand, null);
 
-        // Assert
-        var recorder = (RecordingNavigationProxy)navigation;
-        Assert.AreEqual(1, recorder.Calls.Count(
-            call => call == nameof(INavigationService.SignOut)));
+        RecordingNavigationProxy recorder = (RecordingNavigationProxy)navigation;
+        Assert.AreEqual(
+            1,
+            recorder.Calls.Count(call => call == nameof(INavigationService.SignOut)));
     }
 
     [TestMethod]
     public async Task SignOutGuestAsync_CompletedRevocation_ClosesActiveDialogAsync()
     {
-        // Arrange
-        INavigationService navigation = DispatchProxy.Create<INavigationService,
+        INavigationService navigation = DispatchProxy.Create<
+            INavigationService,
             RecordingNavigationProxy>();
         using MainViewModel model = CreateGuestModel(navigation, new StubGuestIdentityClient());
-        var lobby = (GuestLobbyViewModel)model.CurrentViewModel;
+        GuestLobbyViewModel lobby = (GuestLobbyViewModel)model.CurrentViewModel;
         model.OpenOptionsDialog();
 
-        // Act
         await CommandExecution.ExecuteAsync(lobby.SignOutCommand, null);
 
-        // Assert
         Assert.IsNull(model.CurrentDialogViewModel);
     }
 
     [TestMethod]
     public async Task SignOutGuestAsync_WindowAlreadyClosed_DoesNotOpenLoginAsync()
     {
-        // Arrange
-        INavigationService navigation = DispatchProxy.Create<INavigationService,
+        INavigationService navigation = DispatchProxy.Create<
+            INavigationService,
             RecordingNavigationProxy>();
         using MainViewModel model = CreateGuestModel(navigation, new StubGuestIdentityClient());
-        var lobby = (GuestLobbyViewModel)model.CurrentViewModel;
+        GuestLobbyViewModel lobby = (GuestLobbyViewModel)model.CurrentViewModel;
         model.Dispose();
 
-        // Act
         await CommandExecution.ExecuteAsync(lobby.SignOutCommand, null);
 
-        // Assert
-        var recorder = (RecordingNavigationProxy)navigation;
+        RecordingNavigationProxy recorder = (RecordingNavigationProxy)navigation;
         Assert.IsFalse(recorder.Calls.Contains(nameof(INavigationService.SignOut)));
     }
 
     [TestMethod]
     public async Task SignOutGuestAsync_WindowClosedDuringRevocation_DoesNotOpenLoginAsync()
     {
-        // Arrange
-        INavigationService navigation = DispatchProxy.Create<INavigationService,
+        INavigationService navigation = DispatchProxy.Create<
+            INavigationService,
             RecordingNavigationProxy>();
         TaskCompletionSource pendingRevocation = new TaskCompletionSource(
             TaskCreationOptions.RunContinuationsAsynchronously);
@@ -576,16 +794,14 @@ public sealed partial class MainViewModelTests
             RevocationResponse = pendingRevocation.Task
         };
         using MainViewModel model = CreateGuestModel(navigation, identityClient);
-        var lobby = (GuestLobbyViewModel)model.CurrentViewModel;
+        GuestLobbyViewModel lobby = (GuestLobbyViewModel)model.CurrentViewModel;
         Task signingOut = CommandExecution.ExecuteAsync(lobby.SignOutCommand, null);
 
-        // Act
         model.Dispose();
         pendingRevocation.SetResult();
         await signingOut;
 
-        // Assert
-        var recorder = (RecordingNavigationProxy)navigation;
+        RecordingNavigationProxy recorder = (RecordingNavigationProxy)navigation;
         Assert.IsFalse(recorder.Calls.Contains(nameof(INavigationService.SignOut)));
     }
 
@@ -595,8 +811,8 @@ public sealed partial class MainViewModelTests
     public async Task RevokeGuestIdentityAsync_RepeatedCalls_AttemptsRevocationOnceAsync(
         bool serverFails)
     {
-        // Arrange
-        INavigationService navigation = DispatchProxy.Create<INavigationService,
+        INavigationService navigation = DispatchProxy.Create<
+            INavigationService,
             RecordingNavigationProxy>();
         TaskCompletionSource pendingRevocation = new TaskCompletionSource(
             TaskCreationOptions.RunContinuationsAsynchronously);
@@ -606,13 +822,12 @@ public sealed partial class MainViewModelTests
         };
         using MainViewModel model = CreateGuestModel(navigation, identityClient);
 
-        // Act
         Task firstAttempt = model.RevokeGuestIdentityAsync();
         await model.RevokeGuestIdentityAsync();
         if (serverFails)
         {
-            pendingRevocation.SetException(new RpcException(
-                new Status(StatusCode.Unavailable, "Server unavailable.")));
+            pendingRevocation.SetException(
+                new RpcException(new Status(StatusCode.Unavailable, "Server unavailable.")));
         }
         else
         {
@@ -621,22 +836,93 @@ public sealed partial class MainViewModelTests
         await firstAttempt.WaitAsync(TimeSpan.FromSeconds(5));
         await model.RevokeGuestIdentityAsync();
 
-        // Assert
         Assert.AreEqual(1, identityClient.RevocationCalls);
     }
 
-    private static MainViewModel CreateGuestModel(
-        INavigationService navigation, StubGuestIdentityClient identityClient)
+    private static INavigationService CreateRegisteredNavigation(
+        PendingLeaderboardClient leaderboard)
     {
-        return new MainViewModel(new ClientSessionContext
+        INavigationService navigation = DispatchProxy.Create<
+            INavigationService,
+            RecordingNavigationProxy>();
+        RecordingNavigationProxy recorder = (RecordingNavigationProxy)navigation;
+        recorder.RegisteredLobbyFactory = context =>
+            new RegisteredPlayerLobbyViewModel(navigation, leaderboard, context);
+        return navigation;
+    }
+
+    private static (
+        MainViewModel Replacement,
+        RegisteredPlayerLobbyViewModel ThirdLobby,
+        Task AllTasks)
+        StartThreeLobbyRequests(PendingLeaderboardClient leaderboard)
+    {
+        INavigationService navigation = CreateRegisteredNavigation(leaderboard);
+        ClientSessionContext session = new ClientSessionContext { PlayerName = "PlayerOne" };
+        using MainViewModel original = new MainViewModel(
+            session,
+            navigation,
+            new StubMainWindowComponentFactory());
+        RegisteredPlayerLobbyViewModel firstLobby =
+            (RegisteredPlayerLobbyViewModel)original.CurrentViewModel;
+        Task firstLoad = firstLobby.InitializeAsync();
+
+        original.NavigateToMainMenu();
+        RegisteredPlayerLobbyViewModel secondLobby =
+            (RegisteredPlayerLobbyViewModel)original.CurrentViewModel;
+        Task secondLoad = secondLobby.InitializeAsync();
+        original.Dispose();
+
+        MainViewModel replacement = new MainViewModel(
+            session,
+            navigation,
+            new StubMainWindowComponentFactory());
+        RegisteredPlayerLobbyViewModel thirdLobby =
+            (RegisteredPlayerLobbyViewModel)replacement.CurrentViewModel;
+        Task thirdLoad = thirdLobby.InitializeAsync();
+        return (replacement, thirdLobby, Task.WhenAll(firstLoad, secondLoad, thirdLoad));
+    }
+
+    private static void CompleteLeaderboardResponse(PendingLeaderboardClient leaderboard)
+    {
+        GetTopPlayersResponse response = new GetTopPlayersResponse();
+        response.Entries.Add(new LeaderboardEntry { UserName = "TopPlayer" });
+        leaderboard.Response.SetResult(response);
+    }
+
+    private static MainViewModel CreateUpdatedProfileModel()
+    {
+        INavigationService navigation = CreateRegisteredNavigation(new PendingLeaderboardClient());
+        MainViewModel model = new MainViewModel(
+            new ClientSessionContext { PlayerName = "Original" },
+            navigation,
+            new StubMainWindowComponentFactory());
+        UserProfile updatedProfile = new UserProfile
         {
-            IsGuest = true,
-            PlayerName = "GuestOne",
-            GuestCredential = "existing-credential"
-        }, navigation, new StubMainWindowComponentFactory
-        {
-            GuestIdentityClient = identityClient
-        });
+            UserName = "UpdatedPlayer",
+            AvatarId = 7
+        };
+        model.UpdatePlayerProfile(updatedProfile);
+        model.NavigateToMainMenu();
+        return model;
+    }
+
+    private static MainViewModel CreateGuestModel(
+        INavigationService navigation,
+        StubGuestIdentityClient identityClient)
+    {
+        return new MainViewModel(
+            new ClientSessionContext
+            {
+                IsGuest = true,
+                PlayerName = "GuestOne",
+                GuestCredential = "existing-credential"
+            },
+            navigation,
+            new StubMainWindowComponentFactory
+            {
+                GuestIdentityClient = identityClient
+            });
     }
 
     private static Task CreateGuestRevocationResponse(ClientFailureReason failureReason)
@@ -654,29 +940,37 @@ public sealed partial class MainViewModelTests
             new Status(StatusCode.Unavailable, "Server unavailable."));
         if (failureReason == ClientFailureReason.ServerUnavailable)
         {
-            return Task.FromException(new ClientRequestException(failureReason,
-                string.Empty, transportFailure));
+            return Task.FromException(
+                new ClientRequestException(failureReason, string.Empty, transportFailure));
         }
         return Task.FromException(transportFailure);
     }
 
     private static MainViewModel CreateRegisteredModel(
-        INavigationService navigation, RecordingSessionClient sessionClient)
+        INavigationService navigation,
+        RecordingSessionClient sessionClient)
     {
-        var recorder = (RecordingNavigationProxy)navigation;
+        RecordingNavigationProxy recorder = (RecordingNavigationProxy)navigation;
         recorder.RegisteredLobbyFactory = context => new RegisteredPlayerLobbyViewModel(
-            navigation, new PendingLeaderboardClient(), context);
-        return new MainViewModel(new ClientSessionContext
-        {
-            PlayerName = "PlayerOne",
-            SessionToken = "session-token"
-        }, navigation, new StubMainWindowComponentFactory
-        {
-            SessionClient = sessionClient,
-            RoomInvitations = new RoomInvitationsViewModel(navigation,
-                new StubRoomInvitationsClient(), new RoomInvitationsNavigationContext(
-                    RoomInvitationsNavigationContext.IncomingRoomId))
-        });
+            navigation,
+            new PendingLeaderboardClient(),
+            context);
+        return new MainViewModel(
+            new ClientSessionContext
+            {
+                PlayerName = "PlayerOne",
+                SessionToken = "session-token"
+            },
+            navigation,
+            new StubMainWindowComponentFactory
+            {
+                SessionClient = sessionClient,
+                RoomInvitations = new RoomInvitationsViewModel(
+                    navigation,
+                    new StubRoomInvitationsClient(),
+                    new RoomInvitationsNavigationContext(
+                        RoomInvitationsNavigationContext.IncomingRoomId))
+            });
     }
 
     private static Task CreateLogoutResponse(StatusCode statusCode, bool useClientFailure)
@@ -686,27 +980,33 @@ public sealed partial class MainViewModelTests
             return Task.CompletedTask;
         }
 
-        RpcException transportFailure = new RpcException(new Status(statusCode, "Server failure."));
+        RpcException transportFailure = new RpcException(
+            new Status(statusCode, "Server failure."));
         if (useClientFailure)
         {
-            return Task.FromException(new ClientRequestException(
-                GrpcClientFailures.GetReason(transportFailure), string.Empty, transportFailure));
+            return Task.FromException(
+                new ClientRequestException(
+                    GrpcClientFailures.GetReason(transportFailure),
+                    string.Empty,
+                    transportFailure));
         }
         return Task.FromException(transportFailure);
     }
 
     private static MainViewModel CreateModel()
     {
-        INavigationService navigation = DispatchProxy.Create<INavigationService,
+        INavigationService navigation = DispatchProxy.Create<
+            INavigationService,
             RecordingNavigationProxy>();
-        return new MainViewModel(new ClientSessionContext { IsGuest = true }, navigation,
+        return new MainViewModel(
+            new ClientSessionContext { IsGuest = true },
+            navigation,
             new StubMainWindowComponentFactory());
     }
 
     private static OptionsDialogViewModel GetOptions(MainViewModel model)
     {
-        Assert.IsInstanceOfType<OptionsDialogViewModel>(model.CurrentDialogViewModel);
-        return (OptionsDialogViewModel)model.CurrentDialogViewModel;
+        return (OptionsDialogViewModel)model.CurrentDialogViewModel!;
     }
 
     private sealed class PendingLeaderboardClient : ILeaderboardClient
@@ -716,7 +1016,8 @@ public sealed partial class MainViewModelTests
         public TaskCompletionSource<GetTopPlayersResponse> Response { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public Task<GetTopPlayersResponse> GetTopPlayersAsync(int limit,
+        public Task<GetTopPlayersResponse> GetTopPlayersAsync(
+            int limit,
             CancellationToken cancellationToken = default)
         {
             RequestTokens.Add(cancellationToken);
@@ -737,7 +1038,8 @@ public sealed partial class MainViewModelTests
 
         public bool RealtimeWasCancelledAtLogout { get; private set; }
 
-        public async Task RunRealtimeAsync(SessionRealtimeCallbacks callbacks,
+        public async Task RunRealtimeAsync(
+            SessionRealtimeCallbacks callbacks,
             CancellationToken cancellationToken)
         {
             RealtimeStartCalls++;

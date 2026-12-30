@@ -1,28 +1,27 @@
 using System.Windows.Input;
 
-namespace AtariGo.Client.Tests.Shared.Commands
+namespace AtariGo.Client.Tests.Shared.Commands;
+
+public static class CommandExecution
 {
-    public static class CommandExecution
+    private const int CommandCompletionSeconds = 5;
+
+    public static Task ExecuteAsync(ICommand command, object? parameter)
     {
-        private const int CommandCompletionSeconds = 5;
-
-        public static Task ExecuteAsync(ICommand command, object? parameter)
+        TaskCompletionSource completion = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        EventHandler? handler = null;
+        handler = (_, _) =>
         {
-            var completion = new TaskCompletionSource(
-                TaskCreationOptions.RunContinuationsAsynchronously);
-            EventHandler? handler = null;
-            handler = (_, _) =>
+            if (command.CanExecute(parameter))
             {
-                if (command.CanExecute(parameter))
-                {
-                    command.CanExecuteChanged -= handler;
-                    completion.TrySetResult();
-                }
-            };
+                command.CanExecuteChanged -= handler;
+                completion.TrySetResult();
+            }
+        };
 
-            command.CanExecuteChanged += handler;
-            command.Execute(parameter);
-            return completion.Task.WaitAsync(TimeSpan.FromSeconds(CommandCompletionSeconds));
-        }
+        command.CanExecuteChanged += handler;
+        command.Execute(parameter);
+        return completion.Task.WaitAsync(TimeSpan.FromSeconds(CommandCompletionSeconds));
     }
 }

@@ -2819,18 +2819,14 @@ El código debe expresar su intención mediante nombres y responsabilidades clar
 prohibido añadir comentarios al código de producción salvo autorización explícita para
 un comentario específico. 
 
-En los proyectos de pruebas solo se permiten los marcadores exactos `// Arrange`,
-`// Act` y `// Assert`, para identificar las fases de 9.4. Los demás comentarios están
-prohibidos también en pruebas, incluidos los explicativos, XML, TODO y FIXME, salvo
-autorización explícita para un comentario específico. La necesidad de justificar varias
-aserciones no autoriza añadir comentarios; el nombre, la estructura y las comprobaciones
-de la prueba deben expresar su propósito. Se conserva la excepción sin
-comentarios del módulo MFA y sus pruebas relacionadas de autenticación, credenciales,
-correo de autenticación, recuperación y protección de códigos. La excepción no se extiende
-a cualquier otra prueba por utilizar un servicio que también intervenga en MFA.
+Está prohibido añadir comentarios también en los proyectos de pruebas, incluidos los
+marcadores de fases, los explicativos, XML, TODO y FIXME, salvo autorización explícita
+para un comentario específico. Las fases de 9.4 se distinguen mediante estructura y
+líneas en blanco. El nombre y la única aserción de cada prueba expresan su propósito.
+Esta política se aplica a todos los módulos, incluido MFA y sus pruebas relacionadas.
 
 Los ejemplos de comentarios de este capítulo describen formato para contextos con
-autorización explícita, excepto los tres marcadores permitidos en pruebas. No autorizan
+autorización explícita. No autorizan
 incorporar otros comentarios automáticamente en producción ni en pruebas.
 
 <a id="seccion-7-2"></a>
@@ -2839,14 +2835,17 @@ incorporar otros comentarios automáticamente en producción ni en pruebas.
 
 Cuando se autorice expresamente un comentario explicativo, usar `//` en una línea
 independiente, redactar en inglés y explicar
-una intención no evidente. Una oración comienza con mayúscula y termina con punto. Los
-marcadores estructurales `// Arrange`, `// Act` y `// Assert` no requieren punto.
+una intención no evidente. Una oración comienza con mayúscula y termina con punto.
 
-**Correcto en una prueba fuera de la excepción de 9.4**
+**Correcto al distinguir las fases de una prueba**
 
 ```csharp
-// Arrange
-var position = new BoardPosition(0, 0);
+public void Constructor_NewGame_SetsCaptureGoalToOne()
+{
+    GameState state = new GameState();
+
+    Assert.AreEqual(1, state.CaptureGoal);
+}
 ```
 
 **Incorrecto**
@@ -3021,10 +3020,9 @@ SQLite, SQL Server, transporte local o una conexión real entre computadoras.
 ### 9.4 Estructura Arrange-Act-Assert
 
 Las pruebas se organizan en preparar (Arrange), ejecutar (Act) y validar (Assert).
-Fuera de la excepción sin comentarios definida en 7.1, esas fases se identifican con
-`// Arrange`, `// Act` y `// Assert`, únicos comentarios permitidos en pruebas sin
-autorización específica. Las pruebas del módulo exceptuado conservan las
-fases reconocibles mediante estructura y espacios, sin añadir esos marcadores.
+Las fases se distinguen solo mediante estructura y líneas en blanco, sin comentarios.
+Se omiten las fases que no tengan instrucciones. Al probar un constructor, crear el
+objeto corresponde a Act; al comprobar una constante, puede existir solo Assert.
 
 - Arrange: Configura el estado inicial, inicializa variables y prepara los objetos necesarios.
 
@@ -3037,13 +3035,12 @@ fases reconocibles mediante estructura y espacios, sin añadir esos marcadores.
 ```csharp
 public void PlaceStone_ValidMove_UpdatesBoardState()
 {
-    // Arrange
     var board = new GameBoard();
     var player = new Player(StoneColor.Black);
     var position = new Vector2Int(4, 4);
-    // Act
+
     board.PlaceStone(player, position);
-    // Assert
+
     Assert.AreEqual(StoneColor.Black, board.GetStoneAt(position));
 }
 ```
@@ -3056,20 +3053,23 @@ public void TestPlaceStone()
     var board = new GameBoard();
     var player = new Player(StoneColor.Black);
     bool result = board.PlaceStone(player, new Vector2Int(4, 4));
-    Assert.IsTrue(result);
-    Assert.AreEqual(StoneColor.Black, board.GetStoneAt(new Vector2Int(4, 4)));
+    Assert.IsTrue(result && board.GetStoneAt(new Vector2Int(4, 4)) == StoneColor.Black);
 }
 ```
 
+Aunque contiene una sola llamada de aserción, el ejemplo incorrecto agrupa dos
+comprobaciones independientes y no separa sus fases mediante líneas en blanco.
+
 Cada prueba debe recorrer un solo flujo y verificar un comportamiento identificable.
-Por defecto, debe tener una sola aserción. Solo se permiten varias cuando sea
-estrictamente necesario comprobar más de un efecto indispensable del mismo resultado;
-por ejemplo, verificar que una operación fallida no guardó cambios parciales en
-distintos datos. En ese caso, el nombre y las comprobaciones de la prueba deben dejar
-claro por qué todos esos efectos pertenecen al mismo flujo. Si una comprobación puede
-probarse de forma independiente sin perder el sentido del resultado, debe ir en otra
-prueba. No agrupar comprobaciones en una expresión o un helper solo para aparentar una
-única aserción, ni mezclar flujos distintos en una prueba.
+Cada método de prueba debe contener exactamente una llamada de aserción, ya sea
+`Assert`, `CollectionAssert`, `StringAssert` o un equivalente, incluidas las
+aserciones de excepciones. No se permiten excepciones por necesitar comprobar varios
+efectos; cada comprobación independiente se convierte en otra prueba.
+No agrupar comprobaciones independientes en una expresión, una colección artificial
+o un helper para aparentar una única aserción. Una comparación de colección es válida
+cuando la colección completa constituye el resultado que se verifica.
+Los helpers de preparación y ejecución no ocultan aserciones. En pruebas con
+`[DataRow]`, cada fila ejecuta la misma y única aserción del método.
 
 <a id="seccion-9-5"></a>
 
@@ -3114,13 +3114,12 @@ distinto, escribir una prueba separada en lugar de ocultar esa diferencia en con
 ```csharp
 public void ValidateMove_OccupiedPosition_RejectsMove()
 {
-    // Arrange
     GameState gameState = CreateGameWithOccupiedPosition();
-    // Act
+
     MoveValidationResult result = _gameRules.ValidateMove(
         gameState,
         CreateMoveForOccupiedPosition());
-    // Assert
+
     Assert.AreEqual(MoveValidationResult.Rejected, result);
 }
 ```

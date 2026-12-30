@@ -18,11 +18,24 @@ public sealed class DescriptionRulesTests
     }
 
     [TestMethod]
-    public void IsValid_OptionalAndWhitespaceDescriptions_EnforcesRawLength()
+    public void IsValid_NullDescription_ReturnsTrue()
     {
         Assert.IsTrue(DescriptionRules.IsValid(null));
+    }
+
+    [TestMethod]
+    public void IsValid_EmptyDescription_ReturnsTrue()
+    {
         Assert.IsTrue(DescriptionRules.IsValid(string.Empty));
-        Assert.IsTrue(DescriptionRules.IsValid(new string(' ', 200)));
-        Assert.IsFalse(DescriptionRules.IsValid(new string(' ', 201)));
+    }
+
+    [TestMethod]
+    [DataRow(200, true)]
+    [DataRow(201, false)]
+    public void IsValid_WhitespaceDescription_EnforcesRawLength(int count, bool expected)
+    {
+        string description = new string(' ', count);
+
+        Assert.AreEqual(expected, DescriptionRules.IsValid(description));
     }
 }

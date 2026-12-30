@@ -227,6 +227,12 @@
   <data name="GameBoard_Lbl_Opponent" xml:space="preserve">
     <value>Opponent</value>
   </data>
+  <data name="GameBoard_Lbl_SameNameYou" xml:space="preserve">
+    <value>{0} (you)</value>
+  </data>
+  <data name="GameBoard_Lbl_SameNameOpponent" xml:space="preserve">
+    <value>{0} (opponent)</value>
+  </data>
   <data name="GameBoard_Lbl_White" xml:space="preserve">
     <value>White</value>
   </data>

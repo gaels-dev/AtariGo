@@ -18,7 +18,6 @@ public sealed class GameScreenFactoryTests
     [TestMethod]
     public async Task CreatePublicGame_PreparedSession_TransfersOwnershipToBoardAsync()
     {
-        // Arrange
         StubGameSessionStream stream = new StubGameSessionStream();
         await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
         await context.StartAsync();
@@ -27,19 +26,16 @@ public sealed class GameScreenFactoryTests
         ClientSessionContext player = new ClientSessionContext { IsGuest = true };
         PublicMatchNavigationContext navigationContext = CreatePublicContext(context);
 
-        // Act
         using GameBoardViewModel gameBoard = factory.CreatePublicGame(player, navigationContext);
         gameBoard.Dispose();
         await running.WaitAsync(TimeSpan.FromSeconds(5));
 
-        // Assert
         Assert.IsTrue(stream.IsDisposed);
     }
 
     [TestMethod]
     public async Task CreatePublicGame_InvalidGameId_ReleasesPreparedSessionAsync()
     {
-        // Arrange
         StubGameSessionStream stream = new StubGameSessionStream();
         await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
         await context.StartAsync();
@@ -50,11 +46,11 @@ public sealed class GameScreenFactoryTests
         navigationContext.Game.GameId = 0;
         bool failedSessionReleased = false;
 
-        // Act
         try
         {
             using GameBoardViewModel gameBoard = factory.CreatePublicGame(
-                player, navigationContext);
+                player,
+                navigationContext);
         }
         catch (ArgumentOutOfRangeException)
         {
@@ -62,13 +58,13 @@ public sealed class GameScreenFactoryTests
             failedSessionReleased = stream.IsDisposed;
         }
 
-        // Assert
         Assert.IsTrue(failedSessionReleased);
     }
 
     private static GameScreenFactory CreateFactory()
     {
-        INavigationService navigation = DispatchProxy.Create<INavigationService,
+        INavigationService navigation = DispatchProxy.Create<
+            INavigationService,
             RecordingNavigationProxy>();
         return new GameScreenFactory(navigation);
     }

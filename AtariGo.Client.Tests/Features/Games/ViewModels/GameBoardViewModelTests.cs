@@ -1032,12 +1032,12 @@ public sealed partial class GameBoardViewModelTests
         return OpenModel(client, navigation, isGuest);
     }
 
-    private static GameBoardViewModel CreateChatModel(StubChatSession session)
+    private static GameBoardViewModel CreateChatModel(StubChatSession session, bool isGuest = false)
     {
         INavigationService navigation = DispatchProxy.Create<INavigationService,
             RecordingNavigationProxy>();
         var model = new GameBoardViewModel(navigation,
-            new GameBoardViewModelContext(session, false, "Black"));
+            new GameBoardViewModelContext(session, isGuest, "Black"));
         session.PublishSnapshot();
         return model;
     }

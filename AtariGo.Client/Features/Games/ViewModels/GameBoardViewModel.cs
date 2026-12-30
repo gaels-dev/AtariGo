@@ -33,6 +33,7 @@ namespace AtariGo.Client.Features.Games.ViewModels
         private StoneColor _myColor;
         private string _myPlayerName;
         private string _opponentName;
+        private bool _hasMatchingGuestNames;
         private int _blackCaptures;
         private int _whiteCaptures;
         private int _targetCaptures;
@@ -190,6 +191,12 @@ namespace AtariGo.Client.Features.Games.ViewModels
             set => SetProperty(ref _opponentName, value);
         }
 
+        public bool HasMatchingGuestNames
+        {
+            get => _hasMatchingGuestNames;
+            private set => SetProperty(ref _hasMatchingGuestNames, value);
+        }
+
         public int BlackCaptures
         {
             get => _blackCaptures;
@@ -312,8 +319,7 @@ namespace AtariGo.Client.Features.Games.ViewModels
             ArgumentNullException.ThrowIfNull(navigationContext);
             PublicGameStarted game = navigationContext.Game;
             GameId = game.GameId;
-            MyPlayerName = navigationContext.PlayerName;
-            OpponentName = game.OpponentName;
+            SetPlayerNames(navigationContext.PlayerName, game.OpponentName);
             TargetCaptures = game.CaptureGoal;
             if (game.StoneColor == BlackStoneColorName)
             {
@@ -655,10 +661,31 @@ namespace AtariGo.Client.Features.Games.ViewModels
                 : "GameBoard_Status_WaitingOpponent";
         }
 
+        private void SetPlayerNames(string playerName, string opponentName)
+        {
+            HasMatchingGuestNames = _isGuest
+                && opponentName.StartsWith(UserNameRules.GuestPrefix, StringComparison.Ordinal)
+                && string.Equals(playerName, opponentName, StringComparison.OrdinalIgnoreCase);
+            MyPlayerName = GetDisplayName(playerName, isLocalPlayer: true);
+            OpponentName = GetDisplayName(opponentName, isLocalPlayer: false);
+        }
+
+        private string GetDisplayName(string name, bool isLocalPlayer)
+        {
+            if (!HasMatchingGuestNames)
+            {
+                return name;
+            }
+
+            string format = GetLocalizedMessage(isLocalPlayer
+                ? "GameBoard_Lbl_SameNameYou"
+                : "GameBoard_Lbl_SameNameOpponent");
+            return string.Format(CultureInfo.CurrentCulture, format, name);
+        }
+
         private void ApplyPlayerInformation(GameSessionSnapshot snapshot)
         {
-            MyPlayerName = snapshot.PlayerName;
-            OpponentName = snapshot.OpponentName;
+            SetPlayerNames(snapshot.PlayerName, snapshot.OpponentName);
             TargetCaptures = snapshot.CaptureGoal;
             MyColor = MapStoneColor(snapshot.PlayerStoneColor);
             CurrentTurn = MapStone(snapshot.CurrentTurn);

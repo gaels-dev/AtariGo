@@ -18,6 +18,20 @@
             </ResourceDictionary.MergedDictionaries>
             <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter"/>
 
+            <Style x:Key="PlayerNameStyle" TargetType="TextBlock">
+                <Setter Property="VerticalAlignment" Value="Center"/>
+                <Setter Property="FontWeight" Value="Bold"/>
+                <Setter Property="FontSize" Value="13"/>
+                <Setter Property="Foreground" Value="#1A1A1A"/>
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding HasMatchingGuestNames}" Value="True">
+                        <Setter Property="MaxWidth" Value="220"/>
+                        <Setter Property="TextWrapping" Value="Wrap"/>
+                        <Setter Property="TextAlignment" Value="Center"/>
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+
             <Style x:Key="ActionButtonStyle"
                    TargetType="Button"
                    BasedOn="{StaticResource RoundedButtonStyle}">
@@ -82,10 +96,7 @@
                                 </Style>
                             </Image.Style>
                         </Image>
-                        <TextBlock VerticalAlignment="Center"
-                                   FontWeight="Bold"
-                                   FontSize="13"
-                                   Foreground="#1A1A1A">
+                        <TextBlock Style="{StaticResource PlayerNameStyle}">
                             <Run Text="{Binding MyPlayerName, Mode=OneWay}"/>
                             <Run Text=" ("/>
                             <Run Text="{Binding MyColorLabel, Mode=OneWay}"/>
@@ -150,10 +161,7 @@
                                 </Style>
                             </Image.Style>
                         </Image>
-                        <TextBlock VerticalAlignment="Center"
-                                   FontWeight="Bold"
-                                   FontSize="13"
-                                   Foreground="#1A1A1A">
+                        <TextBlock Style="{StaticResource PlayerNameStyle}">
                             <Run Text="{Binding OpponentName, Mode=OneWay}"/>
                             <Run Text=" ("/>
                             <Run Text="{Binding OpponentColorLabel, Mode=OneWay}"/>
