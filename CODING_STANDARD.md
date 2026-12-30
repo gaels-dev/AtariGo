@@ -108,7 +108,7 @@ las propuestas pendientes se gestionan según 11.4.
   - [7.7 Restricciones y mantenimiento de documentación](#seccion-7-7)
 - [8 Control de Versiones Git](#seccion-8)
   - [8.1 Mensajes de Commit](#seccion-8-1)
-  - [8.2 Archivo Gitignore](#seccion-8-2)
+  - [8.2 Rama de trabajo y archivo Gitignore](#seccion-8-2)
 - [9 Pruebas y Aseguramiento de Calidad](#seccion-9)
   - [9.1 Estrategia de Pruebas](#seccion-9-1)
   - [9.2 Pruebas Unitarias](#seccion-9-2)
@@ -2976,7 +2976,11 @@ específica. No hacer commit ni push sin que el usuario lo solicite para la tare
 
 <a id="seccion-8-2"></a>
 
-### 8.2 Archivo Gitignore
+### 8.2 Rama de trabajo y archivo Gitignore
+
+Por decisión vigente del responsable, el trabajo se realiza directamente en `main`, incluidos
+los commits y pushes autorizados. No crear nuevas ramas mientras el responsable no indique
+expresamente otro flujo. No eliminar ramas existentes sin autorización expresa del responsable.
 
 Utilizar un archivo `.gitignore` adecuado para evitar subir carpetas temporales o de compilación.
 
