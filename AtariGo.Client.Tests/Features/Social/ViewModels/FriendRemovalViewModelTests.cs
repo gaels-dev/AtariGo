@@ -40,7 +40,7 @@ public sealed class FriendRemovalViewModelTests
 
         await CommandExecution.ExecuteAsync(viewModel.RemoveCommand, friend);
 
-        Assert.HasCount(0, friends);
+        Assert.IsEmpty(friends);
     }
 
     [TestMethod]
@@ -82,7 +82,7 @@ public sealed class FriendRemovalViewModelTests
 
         await CommandExecution.ExecuteAsync(viewModel.RemoveCommand, friend);
 
-        StringAssert.Contains(((ConfirmationNavigationProxy)navigation).Message, "ActualFriend");
+        Assert.Contains("ActualFriend", ((ConfirmationNavigationProxy)navigation).Message);
     }
 
     [TestMethod]

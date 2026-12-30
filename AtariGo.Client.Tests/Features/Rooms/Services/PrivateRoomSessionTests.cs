@@ -89,7 +89,7 @@ public sealed class PrivateRoomSessionTests
         {
         }
 
-        Assert.HasCount(0, client.Operations);
+        Assert.IsEmpty(client.Operations);
     }
 
     [TestMethod]
@@ -111,14 +111,20 @@ public sealed class PrivateRoomSessionTests
 
         await session.WatchAsync(CancellationToken.None).WaitAsync(completionTimeout);
 
-        CollectionAssert.AreEqual(new[]
-        {
-            new ConfirmRoomStartRequest { RoomId = first.RoomId, AttemptId = first.StartAttemptId },
-            new ConfirmRoomStartRequest
+        Assert.AreSequenceEqual(
+            new[]
             {
-                RoomId = second.RoomId, AttemptId = second.StartAttemptId
-            }
-        }, client.Confirmations.ToArray());
+                new ConfirmRoomStartRequest
+                {
+                    RoomId = first.RoomId,
+                    AttemptId = first.StartAttemptId
+                },
+                new ConfirmRoomStartRequest
+                {
+                    RoomId = second.RoomId, AttemptId = second.StartAttemptId
+                }
+            },
+            client.Confirmations.ToArray());
     }
 
     [TestMethod]
@@ -212,7 +218,7 @@ public sealed class PrivateRoomSessionTests
 
         await session.WatchAsync(CancellationToken.None).WaitAsync(completionTimeout);
 
-        CollectionAssert.AreEqual(new long[] { 1, 3, 4 }, versions);
+        Assert.AreSequenceEqual(new long[] { 1, 3, 4 }, versions);
     }
 
     [TestMethod]
@@ -320,7 +326,7 @@ public sealed class PrivateRoomSessionTests
 
         await session.StartGameAsync(1, CancellationToken.None);
 
-        CollectionAssert.AreEqual(new[] { "Start" }, client.Operations);
+        Assert.AreSequenceEqual(new[] { "Start" }, client.Operations);
     }
 
     [TestMethod]
@@ -440,7 +446,7 @@ public sealed class PrivateRoomSessionTests
 
         await session.StartGameAsync(3, CancellationToken.None);
 
-        CollectionAssert.AreEqual(new[] { "Update" }, client.Operations);
+        Assert.AreSequenceEqual(new[] { "Update" }, client.Operations);
     }
 
     [TestMethod]

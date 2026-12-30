@@ -29,7 +29,8 @@ public sealed class CreatePrivateRoomViewModelTests
 
         await CommandExecution.ExecuteAsync(model.CreateRoomCommand, null);
 
-        CollectionAssert.AreEqual(new[] { nameof(INavigationService.OpenDialog) },
+        Assert.AreSequenceEqual(
+            new[] { nameof(INavigationService.OpenDialog) },
             ((RecordingNavigationProxy)navigation).Calls.ToArray());
     }
 
@@ -42,7 +43,7 @@ public sealed class CreatePrivateRoomViewModelTests
         using CreatePrivateRoomViewModel model = new CreatePrivateRoomViewModel(
             navigation, new StubRoomsClient());
 
-        CollectionAssert.AreEqual(new[] { 1, 3, 5 }, model.CaptureGoals.ToArray());
+        Assert.AreSequenceEqual(new[] { 1, 3, 5 }, model.CaptureGoals.ToArray());
     }
 
     [TestMethod]
@@ -88,7 +89,7 @@ public sealed class CreatePrivateRoomViewModelTests
         await CommandExecution.ExecuteAsync(viewModel.CreateRoomCommand, null);
 
         RecordingNavigationProxy recorder = (RecordingNavigationProxy)navigation;
-        CollectionAssert.AreEqual(
+        Assert.AreSequenceEqual(
             new[] { nameof(INavigationService.NavigateToPrivateRoomLobby) },
             recorder.Calls.ToArray());
     }
@@ -141,7 +142,8 @@ public sealed class CreatePrivateRoomViewModelTests
         model.CancelCommand.Execute(null);
 
         RecordingNavigationProxy recorder = (RecordingNavigationProxy)navigation;
-        CollectionAssert.AreEqual(new[] { nameof(INavigationService.NavigateToMainMenu) },
+        Assert.AreSequenceEqual(
+            new[] { nameof(INavigationService.NavigateToMainMenu) },
             recorder.Calls.ToArray());
     }
 }

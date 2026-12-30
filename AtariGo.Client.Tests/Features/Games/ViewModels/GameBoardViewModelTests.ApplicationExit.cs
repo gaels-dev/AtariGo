@@ -187,7 +187,7 @@ public sealed partial class GameBoardViewModelTests
         using GameBoardViewModel model = CreateModel(stream, navigation: navigation);
         await RunConfirmedCloseAsync(model, stream, recorded);
 
-        Assert.IsFalse(recorded.Calls.Contains(nameof(INavigationService.NavigateToMainMenu)));
+        Assert.DoesNotContain(nameof(INavigationService.NavigateToMainMenu), recorded.Calls);
     }
 
     [TestMethod]

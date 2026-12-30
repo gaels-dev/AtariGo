@@ -50,8 +50,9 @@ public sealed class PrivateRoomLobbyViewModelTests
 
         await model.WatchRoomAsync();
 
-        Assert.AreEqual(1, ((RecordingNavigationProxy)navigation).Calls.Count(
-            call => call == nameof(INavigationService.OpenDialog)));
+        Assert.ContainsSingle(
+            call => call == nameof(INavigationService.OpenDialog),
+            ((RecordingNavigationProxy)navigation).Calls);
     }
 
     [TestMethod]
@@ -69,7 +70,8 @@ public sealed class PrivateRoomLobbyViewModelTests
 
         await CommandExecution.ExecuteAsync(model.StartGameCommand, null);
 
-        CollectionAssert.AreEqual(new[] { nameof(INavigationService.OpenDialog) },
+        Assert.AreSequenceEqual(
+            new[] { nameof(INavigationService.OpenDialog) },
             ((RecordingNavigationProxy)navigation).Calls.ToArray());
     }
 
@@ -80,7 +82,7 @@ public sealed class PrivateRoomLobbyViewModelTests
 
         using PrivateRoomLobbyViewModel model = CreateLobby(client);
 
-        CollectionAssert.AreEqual(new[] { 1, 3, 5 }, model.CaptureGoals.ToArray());
+        Assert.AreSequenceEqual(new[] { 1, 3, 5 }, model.CaptureGoals.ToArray());
     }
 
     [TestMethod]
@@ -136,7 +138,7 @@ public sealed class PrivateRoomLobbyViewModelTests
         {
             await model.WatchRoomAsync();
 
-            Assert.IsTrue(context.SendCount > 0);
+            Assert.IsGreaterThan(0, context.SendCount);
         }
     }
 
@@ -149,7 +151,7 @@ public sealed class PrivateRoomLobbyViewModelTests
 
         await CommandExecution.ExecuteAsync(model.StartGameCommand, null);
 
-        CollectionAssert.AreEqual(new[] { "Update", "Start" }, client.Operations);
+        Assert.AreSequenceEqual(new[] { "Update", "Start" }, client.Operations);
     }
 
     [TestMethod]
@@ -198,7 +200,7 @@ public sealed class PrivateRoomLobbyViewModelTests
 
         await CommandExecution.ExecuteAsync(model.StartGameCommand, null);
 
-        CollectionAssert.AreEqual(new[] { "Start" }, client.Operations);
+        Assert.AreSequenceEqual(new[] { "Start" }, client.Operations);
     }
 
     [TestMethod]
@@ -221,7 +223,7 @@ public sealed class PrivateRoomLobbyViewModelTests
 
         await CommandExecution.ExecuteAsync(model.StartGameCommand, null);
 
-        Assert.HasCount(0, client.Operations);
+        Assert.IsEmpty(client.Operations);
     }
 
     [TestMethod]
@@ -307,7 +309,8 @@ public sealed class PrivateRoomLobbyViewModelTests
 
         await model.WatchRoomAsync();
 
-        CollectionAssert.AreEqual(new[] { nameof(INavigationService.NavigateToSharedGame) },
+        Assert.AreSequenceEqual(
+            new[] { nameof(INavigationService.NavigateToSharedGame) },
             ((RecordingNavigationProxy)navigation).Calls.ToArray());
     }
 
@@ -326,7 +329,7 @@ public sealed class PrivateRoomLobbyViewModelTests
 
         await CommandExecution.ExecuteAsync(model.StartGameCommand, null);
 
-        CollectionAssert.AreEqual(new[] { "Update" }, client.Operations);
+        Assert.AreSequenceEqual(new[] { "Update" }, client.Operations);
     }
 
     [TestMethod]
@@ -416,7 +419,7 @@ public sealed class PrivateRoomLobbyViewModelTests
 
         await CommandExecution.ExecuteAsync(model.StartGameCommand, null);
 
-        CollectionAssert.AreEqual(new[] { "Update", "Start" }, client.Operations);
+        Assert.AreSequenceEqual(new[] { "Update", "Start" }, client.Operations);
     }
 
     [TestMethod]
@@ -479,10 +482,12 @@ public sealed class PrivateRoomLobbyViewModelTests
         await model.WatchRoomAsync();
 
         RecordingNavigationProxy recorded = (RecordingNavigationProxy)navigation;
-        CollectionAssert.AreEqual(new[]
-        {
-            nameof(INavigationService.NavigateToMainMenu), nameof(INavigationService.OpenDialog)
-        }, recorded.Calls.ToArray());
+        Assert.AreSequenceEqual(
+            new[]
+            {
+                nameof(INavigationService.NavigateToMainMenu), nameof(INavigationService.OpenDialog)
+            },
+            recorded.Calls.ToArray());
     }
 
     [TestMethod]
@@ -588,10 +593,12 @@ public sealed class PrivateRoomLobbyViewModelTests
 
         await model.WatchRoomAsync();
 
-        CollectionAssert.AreEqual(new[]
-        {
-            nameof(INavigationService.NavigateToMainMenu), nameof(INavigationService.OpenDialog)
-        }, ((RecordingNavigationProxy)navigation).Calls.ToArray());
+        Assert.AreSequenceEqual(
+            new[]
+            {
+                nameof(INavigationService.NavigateToMainMenu), nameof(INavigationService.OpenDialog)
+            },
+            ((RecordingNavigationProxy)navigation).Calls.ToArray());
     }
 
     [TestMethod]
@@ -665,7 +672,8 @@ public sealed class PrivateRoomLobbyViewModelTests
 
         await CommandExecution.ExecuteAsync(model.LeaveRoomCommand, null);
 
-        CollectionAssert.AreEqual(new[] { nameof(INavigationService.NavigateToMainMenu) },
+        Assert.AreSequenceEqual(
+            new[] { nameof(INavigationService.NavigateToMainMenu) },
             ((RecordingNavigationProxy)navigation).Calls.ToArray());
     }
 
@@ -685,8 +693,9 @@ public sealed class PrivateRoomLobbyViewModelTests
 
         await CommandExecution.ExecuteAsync(model.LeaveRoomCommand, null);
 
-        Assert.AreEqual(1, ((RecordingNavigationProxy)navigation).Calls.Count(
-            call => call == nameof(INavigationService.NavigateToMainMenu)));
+        Assert.ContainsSingle(
+            call => call == nameof(INavigationService.NavigateToMainMenu),
+            ((RecordingNavigationProxy)navigation).Calls);
     }
 
     [TestMethod]
@@ -815,8 +824,9 @@ public sealed class PrivateRoomLobbyViewModelTests
         clock.Advance(TimeSpan.FromSeconds(30));
         await observing.WaitAsync(completionTimeout);
 
-        Assert.AreEqual(1, ((RecordingNavigationProxy)navigation).Calls.Count(
-            call => call == nameof(INavigationService.NavigateToMainMenu)));
+        Assert.ContainsSingle(
+            call => call == nameof(INavigationService.NavigateToMainMenu),
+            ((RecordingNavigationProxy)navigation).Calls);
     }
 
     [TestMethod]

@@ -33,7 +33,7 @@ public sealed partial class MainViewModelTests
 
         options.SaveAndCloseCommand.Execute(null);
 
-        Assert.HasCount(0, changes);
+        Assert.IsEmpty(changes);
     }
 
     [TestMethod]
@@ -148,7 +148,7 @@ public sealed partial class MainViewModelTests
 
         model.OpenDialog(new OptionsDialogViewModel());
 
-        CollectionAssert.AreEqual(new bool?[] { false }, responses);
+        Assert.AreSequenceEqual(new bool?[] { false }, responses);
     }
 
     [TestMethod]

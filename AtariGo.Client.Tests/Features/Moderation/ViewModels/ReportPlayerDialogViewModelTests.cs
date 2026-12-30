@@ -71,7 +71,7 @@ public sealed class ReportPlayerDialogViewModelTests
 
         await CommandExecution.ExecuteAsync(model.SubmitCommand, null);
 
-        StringAssert.Contains(model.StatusMessage, "200");
+        Assert.Contains("200", model.StatusMessage);
     }
 
     [TestMethod]
@@ -115,7 +115,7 @@ public sealed class ReportPlayerDialogViewModelTests
 
         await CommandExecution.ExecuteAsync(model.SubmitCommand, null);
 
-        StringAssert.Contains(model.StatusMessage, "200");
+        Assert.Contains("200", model.StatusMessage);
     }
 
     [TestMethod]
@@ -150,7 +150,7 @@ public sealed class ReportPlayerDialogViewModelTests
     {
         string label = ReadLocalizedLabel(culture);
 
-        StringAssert.Contains(label, "5/200");
+        Assert.Contains("5/200", label);
     }
 
     [TestMethod]
@@ -163,7 +163,7 @@ public sealed class ReportPlayerDialogViewModelTests
     {
         string label = ReadLocalizedLabel(culture);
 
-        StringAssert.Contains(label, expectedWord);
+        Assert.Contains(expectedWord, label);
     }
 
     private static ReportPlayerDialogViewModel CreateModel(StubReportClient client)

@@ -25,7 +25,7 @@ public sealed class ClientDiagnosticsTests
 
         string log = CaptureUnexpectedFailure(failure, reportUnhandled: false);
 
-        StringAssert.Contains(log, expectedDetail);
+        Assert.Contains(expectedDetail, log);
     }
 
     [TestMethod]
@@ -39,7 +39,7 @@ public sealed class ClientDiagnosticsTests
 
         string log = CaptureUnexpectedFailure(failure);
 
-        StringAssert.Contains(log, expectedDetail);
+        Assert.Contains(expectedDetail, log);
     }
 
     [TestMethod]
@@ -70,7 +70,7 @@ public sealed class ClientDiagnosticsTests
 
         string log = CaptureRemoteFailure(statusCode, errorCode, traceId);
 
-        StringAssert.Contains(log, "Operation: GetTopPlayers");
+        Assert.Contains("Operation: GetTopPlayers", log);
     }
 
     [TestMethod]
@@ -89,7 +89,7 @@ public sealed class ClientDiagnosticsTests
 
         string log = CaptureRemoteFailure(statusCode, errorCode, traceId);
 
-        StringAssert.Contains(log, $"Result: {expectedResult}");
+        Assert.Contains($"Result: {expectedResult}", log);
     }
 
     [TestMethod]
@@ -104,7 +104,7 @@ public sealed class ClientDiagnosticsTests
 
         string log = CaptureRemoteFailure(statusCode, errorCode, traceId);
 
-        StringAssert.Contains(log, $"TraceId: {traceId.ToHexString()}");
+        Assert.Contains($"TraceId: {traceId.ToHexString()}", log);
     }
 
     [TestMethod]

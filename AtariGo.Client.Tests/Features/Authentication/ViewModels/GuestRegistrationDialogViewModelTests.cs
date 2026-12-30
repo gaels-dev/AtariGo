@@ -76,7 +76,7 @@ public sealed class GuestRegistrationDialogViewModelTests
 
         await CommandExecution.ExecuteAsync(model.EnterCommand, null);
 
-        Assert.AreEqual(NoCalls, ((RecordingNavigationProxy)navigation).Calls.Count);
+        Assert.IsEmpty(((RecordingNavigationProxy)navigation).Calls);
     }
 
     [TestMethod]
@@ -110,7 +110,7 @@ public sealed class GuestRegistrationDialogViewModelTests
 
         await CommandExecution.ExecuteAsync(model.EnterCommand, null);
 
-        CollectionAssert.AreEqual(
+        Assert.AreSequenceEqual(
             new string[] { nameof(INavigationService.NavigateToMainWindow) },
             ((RecordingNavigationProxy)navigation).Calls.ToArray());
     }
@@ -169,7 +169,7 @@ public sealed class GuestRegistrationDialogViewModelTests
         pending.SetResult(LateCredential);
         await command;
 
-        Assert.AreEqual(NoCalls, ((RecordingNavigationProxy)navigation).Calls.Count);
+        Assert.IsEmpty(((RecordingNavigationProxy)navigation).Calls);
     }
 
     private static INavigationService CreateNavigation()

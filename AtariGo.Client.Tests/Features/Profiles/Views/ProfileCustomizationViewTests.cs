@@ -85,7 +85,10 @@ public sealed class ProfileCustomizationViewTests
 
         string[] resources = ReadView((view, _) => ReadResourceNames(GetVisibleImages(view)));
 
-        CollectionAssert.AreEquivalent(expected, resources);
+        Assert.AreSequenceEqual(
+            expected,
+            resources,
+            Microsoft.VisualStudio.TestTools.UnitTesting.SequenceOrder.InAnyOrder);
     }
 
     [STATestMethod]
@@ -105,7 +108,10 @@ public sealed class ProfileCustomizationViewTests
         string[] resources = await ReadExpandedViewAsync(
             (view, _) => ReadResourceNames(FindImages(view)));
 
-        CollectionAssert.AreEquivalent(expected, resources);
+        Assert.AreSequenceEqual(
+            expected,
+            resources,
+            Microsoft.VisualStudio.TestTools.UnitTesting.SequenceOrder.InAnyOrder);
     }
 
     [STATestMethod]
@@ -122,7 +128,7 @@ public sealed class ProfileCustomizationViewTests
         (Style roundedStyle, Style[] styles) = ReadActionButtonStyles();
         Style[] expected = Enumerable.Repeat(roundedStyle, styles.Length).ToArray();
 
-        CollectionAssert.AreEqual(expected, styles);
+        Assert.AreSequenceEqual(expected, styles);
     }
 
     [STATestMethod]
@@ -138,7 +144,7 @@ public sealed class ProfileCustomizationViewTests
     {
         BitmapImage image = ConvertInvalidAvatar();
 
-        StringAssert.EndsWith(image.UriSource.AbsoluteUri, "avatar_1.png");
+        Assert.EndsWith("avatar_1.png", image.UriSource.AbsoluteUri);
     }
 
     [STATestMethod]

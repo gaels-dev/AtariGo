@@ -101,7 +101,9 @@ public sealed partial class GameBoardViewModelTests
 
         string[] expected = Enumerable.Range(2, GameChatRules.MaximumHistoryCount)
             .Select(number => $"Message {number}").ToArray();
-        CollectionAssert.AreEqual(expected, model.ChatMessages.Select(message => message.Text)
+        Assert.AreSequenceEqual(
+            expected,
+            model.ChatMessages.Select(message => message.Text)
             .ToArray());
     }
 
@@ -377,7 +379,7 @@ public sealed partial class GameBoardViewModelTests
         {
             await WaitUntilAsync(() => model.IsMyTurn);
 
-            Assert.IsTrue(context.SendCount > 0);
+            Assert.IsGreaterThan(0, context.SendCount);
         }
     }
 

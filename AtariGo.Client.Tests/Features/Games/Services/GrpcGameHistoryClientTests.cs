@@ -49,7 +49,7 @@ public sealed class GrpcGameHistoryClientTests
 
         GameHistoryQueryResult result = await client.ListGamesByPlayerAsync(CancellationToken.None);
 
-        Assert.HasCount(ZeroEntries, result.Entries);
+        Assert.IsEmpty(result.Entries);
     }
 
     [TestMethod]
@@ -125,7 +125,7 @@ public sealed class GrpcGameHistoryClientTests
 
         GameHistoryQueryResult result = await client.ListGamesByPlayerAsync(CancellationToken.None);
 
-        Assert.HasCount(ZeroEntries, result.Entries);
+        Assert.IsEmpty(result.Entries);
     }
 
     [TestMethod]

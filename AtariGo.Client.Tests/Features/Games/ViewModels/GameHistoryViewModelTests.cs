@@ -49,7 +49,7 @@ public sealed class GameHistoryViewModelTests
         using GameHistoryViewModel viewModel = new GameHistoryViewModel(navigation, client);
         await RunFailedRefreshAsync(viewModel, client);
 
-        Assert.HasCount(ZeroEntries, viewModel.Entries);
+        Assert.IsEmpty(viewModel.Entries);
     }
 
     [TestMethod]
@@ -122,7 +122,7 @@ public sealed class GameHistoryViewModelTests
         viewModel.BackCommand.Execute(null);
 
         string[] calls = ((RecordingNavigationProxy)navigation).Calls.ToArray();
-        CollectionAssert.Contains(calls, nameof(INavigationService.NavigateToMainMenu));
+        Assert.Contains(nameof(INavigationService.NavigateToMainMenu), calls);
     }
 
     [TestMethod]
@@ -144,7 +144,7 @@ public sealed class GameHistoryViewModelTests
         using GameHistoryViewModel viewModel = new GameHistoryViewModel(navigation, client);
         await RunDisposeDuringPendingQueryAsync(viewModel, client);
 
-        Assert.HasCount(ZeroEntries, viewModel.Entries);
+        Assert.IsEmpty(viewModel.Entries);
     }
 
     [TestMethod]

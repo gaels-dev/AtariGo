@@ -156,7 +156,7 @@ public sealed class SearchingOpponentViewModelTests
             MatchCountdownCancelled = new MatchCountdownCancelled()
         });
 
-        Assert.IsTrue(previousSeconds > 0);
+        Assert.IsGreaterThan(0, previousSeconds);
     }
 
     [TestMethod]
@@ -248,7 +248,8 @@ public sealed class SearchingOpponentViewModelTests
         scenario.ViewModel.CancelCommand.Execute(null);
         await scenario.ViewModel.SearchTask.WaitAsync(completionTimeout);
 
-        CollectionAssert.AreEqual(new[] { nameof(INavigationService.NavigateToMainMenu) },
+        Assert.AreSequenceEqual(
+            new[] { nameof(INavigationService.NavigateToMainMenu) },
             scenario.Navigation.Calls.ToArray());
     }
 
@@ -264,7 +265,7 @@ public sealed class SearchingOpponentViewModelTests
             PublicGamePrepared = new PublicGamePrepared { GameId = 42 }
         });
 
-        Assert.HasCount(0, scenario.Navigation.Calls);
+        Assert.IsEmpty(scenario.Navigation.Calls);
     }
 
     [TestMethod]
@@ -292,7 +293,8 @@ public sealed class SearchingOpponentViewModelTests
         await scenario.Matchmaking.PublishAsync(new MatchmakingEvent { PublicGameStarted = game });
         await scenario.ViewModel.SearchTask.WaitAsync(completionTimeout);
 
-        CollectionAssert.AreEqual(new[] { nameof(INavigationService.NavigateToPublicGame) },
+        Assert.AreSequenceEqual(
+            new[] { nameof(INavigationService.NavigateToPublicGame) },
             scenario.Navigation.Calls.ToArray());
     }
 
@@ -352,11 +354,13 @@ public sealed class SearchingOpponentViewModelTests
         scenario.Matchmaking.Fail(StatusCode.Unavailable);
         await scenario.ViewModel.SearchTask.WaitAsync(completionTimeout);
 
-        CollectionAssert.AreEqual(new[]
-        {
-            nameof(INavigationService.NavigateToMainMenu),
-            nameof(INavigationService.OpenDialog)
-        }, scenario.Navigation.Calls.ToArray());
+        Assert.AreSequenceEqual(
+            new[]
+            {
+                nameof(INavigationService.NavigateToMainMenu),
+                nameof(INavigationService.OpenDialog)
+            },
+            scenario.Navigation.Calls.ToArray());
     }
 
     [TestMethod]
@@ -384,7 +388,7 @@ public sealed class SearchingOpponentViewModelTests
         scenario.Matchmaking.Fail(StatusCode.Unavailable);
         await scenario.ViewModel.SearchTask.WaitAsync(completionTimeout);
 
-        Assert.IsTrue(previousSeconds > 0);
+        Assert.IsGreaterThan(0, previousSeconds);
     }
 
     [TestMethod]
@@ -424,7 +428,8 @@ public sealed class SearchingOpponentViewModelTests
         scenario.Matchmaking.Fail(StatusCode.Unauthenticated);
         await scenario.ViewModel.SearchTask.WaitAsync(completionTimeout);
 
-        CollectionAssert.AreEqual(new[] { nameof(INavigationService.SignOutAfterSessionExpired) },
+        Assert.AreSequenceEqual(
+            new[] { nameof(INavigationService.SignOutAfterSessionExpired) },
             scenario.Navigation.Calls.ToArray());
     }
 

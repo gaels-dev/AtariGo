@@ -125,7 +125,7 @@ public sealed class GameplaySessionApplicationExitTests
         await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
         await RunMovePendingExitAsync(context, stream);
 
-        Assert.AreEqual(TwoEvents, stream.Sent.Count);
+        Assert.HasCount(TwoEvents, stream.Sent);
     }
 
     [TestMethod]
@@ -155,7 +155,7 @@ public sealed class GameplaySessionApplicationExitTests
         await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
         await RunNoResponseExitAsync(context, stream);
 
-        Assert.AreEqual(SingleEvent, stream.Sent.Count);
+        Assert.HasCount(SingleEvent, stream.Sent);
     }
 
     [TestMethod]

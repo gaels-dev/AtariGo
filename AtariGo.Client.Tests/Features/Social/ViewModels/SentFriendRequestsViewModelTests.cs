@@ -22,7 +22,8 @@ public sealed class SentFriendRequestsViewModelTests
 
         await viewModel.LoadAsync();
 
-        CollectionAssert.AreEqual(new[] { 3L },
+        Assert.AreSequenceEqual(
+            new[] { 3L },
             viewModel.Requests.Select(request => request.RequestId).ToArray());
     }
 
@@ -42,7 +43,7 @@ public sealed class SentFriendRequestsViewModelTests
 
         await CommandExecution.ExecuteAsync(viewModel.Requests[0].CancelCommand, null);
 
-        Assert.HasCount(0, viewModel.Requests);
+        Assert.IsEmpty(viewModel.Requests);
     }
 
     [TestMethod]
@@ -125,7 +126,7 @@ public sealed class SentFriendRequestsViewModelTests
         pending.SetResult(CreateResponse(1));
         await loading;
 
-        Assert.HasCount(0, viewModel.Requests);
+        Assert.IsEmpty(viewModel.Requests);
     }
 
     [TestMethod]

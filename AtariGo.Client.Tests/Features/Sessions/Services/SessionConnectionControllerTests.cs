@@ -75,7 +75,7 @@ public sealed class SessionConnectionControllerTests
         client.Completion.SetResult();
         await stopped.WaitAsync(completionTimeout);
 
-        CollectionAssert.AreEqual(new[] { 2 }, applied);
+        Assert.AreSequenceEqual(new[] { 2 }, applied);
     }
 
     [TestMethod]

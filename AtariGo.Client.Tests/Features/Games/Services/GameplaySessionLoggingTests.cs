@@ -19,7 +19,7 @@ public sealed class GameplaySessionLoggingTests
     {
         string log = await CaptureGracefulCloseLogAsync();
 
-        StringAssert.Contains(log, GracefulCloseMessage);
+        Assert.Contains(GracefulCloseMessage, log);
     }
 
     [TestMethod]

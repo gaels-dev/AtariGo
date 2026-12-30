@@ -130,7 +130,7 @@ public sealed partial class LoginViewModelTests
 
         model.ConfirmLanguageCommand.Execute(null);
 
-        Assert.AreEqual(NoCalls, ((RecordingNavigationProxy)navigation).Calls.Count);
+        Assert.IsEmpty(((RecordingNavigationProxy)navigation).Calls);
     }
 
     [TestMethod]
@@ -344,7 +344,7 @@ public sealed partial class LoginViewModelTests
         using LoginViewModel model = CreateLanguageModel(navigation);
         ApplyCorrectedLanguage(model, code);
 
-        CollectionAssert.AreEqual(
+        Assert.AreSequenceEqual(
             new string[] { nameof(INavigationService.RefreshLoginView) },
             ((RecordingNavigationProxy)navigation).Calls.ToArray());
     }
@@ -607,7 +607,7 @@ public sealed partial class LoginViewModelTests
 
         await CommandExecution.ExecuteAsync(model.SubmitCommand, SurrogatePrefix + (char)code);
 
-        Assert.AreEqual(NoCalls, ((RecordingNavigationProxy)navigation).Calls.Count);
+        Assert.IsEmpty(((RecordingNavigationProxy)navigation).Calls);
     }
 
     [TestMethod]
@@ -651,8 +651,9 @@ public sealed partial class LoginViewModelTests
         });
         await command;
 
-        Assert.IsFalse(((RecordingNavigationProxy)navigation).Calls
-            .Contains(nameof(INavigationService.NavigateToMainWindow)));
+        Assert.DoesNotContain(
+            nameof(INavigationService.NavigateToMainWindow),
+            ((RecordingNavigationProxy)navigation).Calls);
     }
 
     [TestMethod]
@@ -746,7 +747,7 @@ public sealed partial class LoginViewModelTests
 
         await CommandExecution.ExecuteAsync(model.SubmitCommand, ValidPassword);
 
-        Assert.AreEqual(NoCalls, ((RecordingNavigationProxy)navigation).Calls.Count);
+        Assert.IsEmpty(((RecordingNavigationProxy)navigation).Calls);
     }
 
     [TestMethod]

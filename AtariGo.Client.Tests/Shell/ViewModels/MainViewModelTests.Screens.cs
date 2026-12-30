@@ -48,7 +48,7 @@ public sealed partial class MainViewModelTests
 
         model.CurrentViewModel = new DisposableScreenViewModel();
 
-        Assert.HasCount(0, changes);
+        Assert.IsEmpty(changes);
     }
 
     [TestMethod]

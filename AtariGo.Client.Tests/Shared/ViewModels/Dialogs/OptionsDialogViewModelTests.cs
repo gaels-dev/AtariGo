@@ -217,7 +217,7 @@ public sealed class OptionsDialogViewModelTests
         model.SelectedLanguage = language;
         model.SaveAndCloseCommand.Execute(null);
 
-        Assert.AreEqual(true, closed);
+        Assert.IsTrue(closed);
     }
 
     [TestMethod]

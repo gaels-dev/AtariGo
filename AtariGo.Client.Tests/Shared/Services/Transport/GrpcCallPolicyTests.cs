@@ -111,7 +111,7 @@ public sealed class GrpcCallPolicyTests
         using CancellationTokenSource streamCancellation = new CancellationTokenSource();
         AdapterCallReport report = await RecordAdapterCallsAsync(cancellation, streamCancellation);
 
-        CollectionAssert.AreEqual(
+        Assert.AreSequenceEqual(
             new[] { "Login", "RegisterAccount", "GetTopPlayers", "Connect", "Logout" },
             report.Calls.Select(call => call.MethodName).ToArray());
     }

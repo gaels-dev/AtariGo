@@ -60,7 +60,7 @@ namespace AtariGo.Client.Tests.Features.Sessions.Services
             await session.RunRealtimeAsync(callbacks, CancellationToken.None)
                 .WaitAsync(TimeSpan.FromSeconds(TestCompletionSeconds));
 
-            Assert.AreEqual(1, recorder.Calls.Count);
+            Assert.HasCount(1, recorder.Calls);
         }
 
         [TestMethod]
@@ -121,7 +121,7 @@ namespace AtariGo.Client.Tests.Features.Sessions.Services
             await firstSession.LogoutAsync();
             await secondSession.LogoutAsync();
 
-            CollectionAssert.AreEqual(
+            Assert.AreSequenceEqual(
                 new[] { "Logout", "Logout" },
                 recorder.Calls.Select(call => call.MethodName).ToArray());
         }
@@ -139,10 +139,10 @@ namespace AtariGo.Client.Tests.Features.Sessions.Services
             await firstSession.LogoutAsync();
             await secondSession.LogoutAsync();
 
-            CollectionAssert.AreEqual(
+            Assert.AreSequenceEqual(
                 new[] { "Bearer first-token", "Bearer second-token" },
                 recorder.Calls.Select(call =>
-                    call.Headers.GetValue("authorization") ?? string.Empty).ToArray());
+                call.Headers.GetValue("authorization") ?? string.Empty).ToArray());
         }
     }
 }

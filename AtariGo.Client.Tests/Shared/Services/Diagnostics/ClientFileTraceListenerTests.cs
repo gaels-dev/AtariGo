@@ -31,7 +31,7 @@ public sealed class ClientFileTraceListenerTests
 
             string content = File.ReadAllText(path);
 
-            StringAssert.Contains(content, expectedDetail);
+            Assert.Contains(expectedDetail, content);
         }
         finally
         {

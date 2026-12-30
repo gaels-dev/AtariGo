@@ -46,7 +46,7 @@ public sealed class RegisteredPlayerLobbyViewModelTests
             nameof(INavigationService.NavigateToCreatePrivateRoomForInvitation)
         };
 
-        CollectionAssert.AreEqual(expected, recorder.Calls.ToArray());
+        Assert.AreSequenceEqual(expected, recorder.Calls.ToArray());
     }
 
     [TestMethod]
@@ -66,7 +66,7 @@ public sealed class RegisteredPlayerLobbyViewModelTests
             nameof(INavigationService.NavigateToCreatePrivateRoomForInvitation)
         };
 
-        CollectionAssert.AreEqual(expected, recorder.Calls.ToArray());
+        Assert.AreSequenceEqual(expected, recorder.Calls.ToArray());
     }
 
     [TestMethod]
@@ -242,7 +242,7 @@ public sealed class RegisteredPlayerLobbyViewModelTests
 
         await CommandExecution.ExecuteAsync(model.RemoveFriendCommand, friend);
 
-        Assert.HasCount(ZeroCount, context.Friends);
+        Assert.IsEmpty(context.Friends);
     }
 
     [TestMethod]
@@ -306,7 +306,7 @@ public sealed class RegisteredPlayerLobbyViewModelTests
     {
         UnexpectedFailureResult result = await RunUnexpectedFailureAsync(false);
 
-        Assert.HasCount(ZeroCount, result.LeaderboardEntries);
+        Assert.IsEmpty(result.LeaderboardEntries);
     }
 
     [TestMethod]
@@ -362,7 +362,7 @@ public sealed class RegisteredPlayerLobbyViewModelTests
     {
         DisposeInitResult result = await RunDisposePendingInitAsync();
 
-        Assert.HasCount(ZeroCount, result.LeaderboardEntryCount);
+        Assert.IsEmpty(result.LeaderboardEntryCount);
     }
 
     [TestMethod]

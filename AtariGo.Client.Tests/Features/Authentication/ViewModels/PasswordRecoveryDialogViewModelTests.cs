@@ -52,7 +52,7 @@ public sealed class PasswordRecoveryDialogViewModelTests
 
         await CommandExecution.ExecuteAsync(model.ResetCommand, CreateInput());
 
-        CollectionAssert.AreEqual(
+        Assert.AreSequenceEqual(
             new string[] { nameof(INavigationService.ShowPasswordRecoverySuccess) },
             ((RecordingNavigationProxy)navigation).Calls.ToArray());
     }
@@ -190,7 +190,7 @@ public sealed class PasswordRecoveryDialogViewModelTests
 
         await CommandExecution.ExecuteAsync(model.ResetCommand, input);
 
-        Assert.AreEqual(NoCalls, ((RecordingNavigationProxy)navigation).Calls.Count);
+        Assert.IsEmpty(((RecordingNavigationProxy)navigation).Calls);
     }
 
     [TestMethod]
@@ -323,7 +323,7 @@ public sealed class PasswordRecoveryDialogViewModelTests
         pending.SetResult(PasswordRecoveryResult.Reset);
         await command;
 
-        CollectionAssert.AreEqual(
+        Assert.AreSequenceEqual(
             new string[] { CloseLoginDialogMethod },
             ((RecordingNavigationProxy)navigation).Calls.ToArray());
     }

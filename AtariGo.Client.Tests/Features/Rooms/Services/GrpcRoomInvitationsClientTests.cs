@@ -121,7 +121,8 @@ public sealed class GrpcRoomInvitationsClientTests
         await sender.SendAsync(invitation, CancellationToken.None);
         await recipient.SendAsync(invitation, CancellationToken.None);
 
-        CollectionAssert.AreEqual(new[] { "Bearer sender", "Bearer recipient" },
+        Assert.AreSequenceEqual(
+            new[] { "Bearer sender", "Bearer recipient" },
             recorder.Calls.Select(call => call.Headers.GetValue("authorization")).ToArray());
     }
 

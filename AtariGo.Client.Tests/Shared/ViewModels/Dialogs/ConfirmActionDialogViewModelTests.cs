@@ -25,7 +25,7 @@ public sealed class ConfirmActionDialogViewModelTests
         dialog.CloseCommand.Execute(null);
         dialog.Dispose();
 
-        CollectionAssert.AreEqual(new bool?[] { confirmed }, responses);
+        Assert.AreSequenceEqual(new bool?[] { confirmed }, responses);
     }
 
     [TestMethod]
@@ -43,6 +43,6 @@ public sealed class ConfirmActionDialogViewModelTests
         dialog.ConfirmCommand.Execute(null);
         dialog.Dispose();
 
-        CollectionAssert.AreEqual(new bool?[] { false }, responses);
+        Assert.AreSequenceEqual(new bool?[] { false }, responses);
     }
 }

@@ -99,7 +99,7 @@ public sealed partial class GameBoardViewModelTests
             opponentName
         };
 
-        CollectionAssert.AreEqual(expectedSenders, result.ChatSenders);
+        Assert.AreSequenceEqual(expectedSenders, result.ChatSenders);
     }
 
     [TestMethod]

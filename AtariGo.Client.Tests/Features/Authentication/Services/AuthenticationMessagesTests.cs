@@ -85,7 +85,7 @@ public sealed class AuthenticationMessagesTests
 
         string message = GetLocalizedMessage(culture, result);
 
-        StringAssert.Contains(message, ChallengeLifetimeMinutes);
+        Assert.Contains(ChallengeLifetimeMinutes, message);
     }
 
     [TestMethod]
@@ -95,7 +95,7 @@ public sealed class AuthenticationMessagesTests
 
         string message = GetLocalizedMessage("es", result);
 
-        StringAssert.EndsWith(message, "Dura 10 minutos.");
+        Assert.EndsWith("Dura 10 minutos.", message);
     }
 
     [TestMethod]
@@ -108,7 +108,7 @@ public sealed class AuthenticationMessagesTests
 
         string message = GetLocalizedMessage("es", result);
 
-        StringAssert.EndsWith(message, "vuelve e inicia de nuevo.");
+        Assert.EndsWith("vuelve e inicia de nuevo.", message);
     }
 
     private static LoginAttemptResult CreateChallengeRequiredResult()

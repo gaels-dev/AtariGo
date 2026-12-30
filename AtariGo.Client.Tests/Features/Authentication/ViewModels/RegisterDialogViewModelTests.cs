@@ -110,7 +110,7 @@ public sealed class RegisterDialogViewModelTests
 
         await CommandExecution.ExecuteAsync(model.RegisterCommand, null);
 
-        Assert.AreEqual(NoCalls, ((RecordingNavigationProxy)navigation).Calls.Count);
+        Assert.IsEmpty(((RecordingNavigationProxy)navigation).Calls);
     }
 
     [TestMethod]
@@ -206,7 +206,7 @@ public sealed class RegisterDialogViewModelTests
 
         await CommandExecution.ExecuteAsync(model.RegisterCommand, null);
 
-        Assert.AreEqual(NoCalls, ((RecordingNavigationProxy)navigation).Calls.Count);
+        Assert.IsEmpty(((RecordingNavigationProxy)navigation).Calls);
     }
 
     [TestMethod]
@@ -242,7 +242,7 @@ public sealed class RegisterDialogViewModelTests
 
         await CommandExecution.ExecuteAsync(model.RegisterCommand, null);
 
-        Assert.AreEqual(NoCalls, ((RecordingNavigationProxy)navigation).Calls.Count);
+        Assert.IsEmpty(((RecordingNavigationProxy)navigation).Calls);
     }
 
     [TestMethod]
@@ -304,7 +304,7 @@ public sealed class RegisterDialogViewModelTests
 
         await CommandExecution.ExecuteAsync(model.RegisterCommand, null);
 
-        Assert.AreEqual(NoCalls, ((RecordingNavigationProxy)navigation).Calls.Count);
+        Assert.IsEmpty(((RecordingNavigationProxy)navigation).Calls);
     }
 
     [TestMethod]
@@ -374,7 +374,7 @@ public sealed class RegisterDialogViewModelTests
         pending.SetResult(new RegisterAccountResponse { Result = RegistrationResult.Success });
         await command;
 
-        CollectionAssert.AreEqual(
+        Assert.AreSequenceEqual(
             new string[] { nameof(INavigationService.CloseLoginDialog) },
             ((RecordingNavigationProxy)navigation).Calls.ToArray());
     }
@@ -439,7 +439,7 @@ public sealed class RegisterDialogViewModelTests
         await CommandExecution.ExecuteAsync(model.ConfirmCodeCommand, null);
         await CommandExecution.ExecuteAsync(model.ConfirmCodeCommand, null);
 
-        CollectionAssert.AreEqual(
+        Assert.AreSequenceEqual(
             new string[] { nameof(INavigationService.ShowRegistrationSuccess) },
             ((RecordingNavigationProxy)navigation).Calls.ToArray());
     }
@@ -470,7 +470,7 @@ public sealed class RegisterDialogViewModelTests
 
         await CommandExecution.ExecuteAsync(model.ConfirmCodeCommand, null);
 
-        Assert.AreEqual(NoCalls, ((RecordingNavigationProxy)navigation).Calls.Count);
+        Assert.IsEmpty(((RecordingNavigationProxy)navigation).Calls);
     }
 
     private static INavigationService CreateNavigation()

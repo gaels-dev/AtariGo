@@ -73,7 +73,7 @@ public sealed partial class LoginViewModelTests
 
         await ExecuteValidRegistrationAsync(model);
 
-        CollectionAssert.AreEqual(
+        Assert.AreSequenceEqual(
             new string[] { nameof(INavigationService.ShowRegistrationSuccess) },
             ((RecordingNavigationProxy)navigation).Calls.ToArray());
     }
@@ -145,7 +145,7 @@ public sealed partial class LoginViewModelTests
 
         await ExecuteValidRecoveryAsync(model);
 
-        CollectionAssert.AreEqual(
+        Assert.AreSequenceEqual(
             new string[] { nameof(INavigationService.ShowPasswordRecoverySuccess) },
             ((RecordingNavigationProxy)navigation).Calls.ToArray());
     }

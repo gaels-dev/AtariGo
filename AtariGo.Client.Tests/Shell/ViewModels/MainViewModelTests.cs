@@ -299,7 +299,7 @@ public sealed partial class MainViewModelTests
         dialog.SaveAndCloseCommand.Execute(null);
 
         string[] expected = changeLanguage ? ["audio", "language"] : ["audio"];
-        CollectionAssert.AreEqual(expected, events);
+        Assert.AreSequenceEqual(expected, events);
     }
 
     [TestMethod]
@@ -549,9 +549,7 @@ public sealed partial class MainViewModelTests
         await CommandExecution.ExecuteAsync(lobby.SignOutCommand, null);
 
         RecordingNavigationProxy recorder = (RecordingNavigationProxy)navigation;
-        Assert.AreEqual(
-            1,
-            recorder.Calls.Count(call => call == nameof(INavigationService.SignOut)));
+        Assert.ContainsSingle(call => call == nameof(INavigationService.SignOut), recorder.Calls);
     }
 
     [TestMethod]
@@ -588,9 +586,7 @@ public sealed partial class MainViewModelTests
         await CommandExecution.ExecuteAsync(lobby.SignOutCommand, null);
 
         RecordingNavigationProxy recorder = (RecordingNavigationProxy)navigation;
-        Assert.AreEqual(
-            1,
-            recorder.Calls.Count(call => call == nameof(INavigationService.SignOut)));
+        Assert.ContainsSingle(call => call == nameof(INavigationService.SignOut), recorder.Calls);
     }
 
     [TestMethod]
@@ -634,7 +630,7 @@ public sealed partial class MainViewModelTests
         await signingOut;
 
         RecordingNavigationProxy recorder = (RecordingNavigationProxy)navigation;
-        Assert.IsFalse(recorder.Calls.Contains(nameof(INavigationService.SignOut)));
+        Assert.DoesNotContain(nameof(INavigationService.SignOut), recorder.Calls);
     }
 
     [TestMethod]
@@ -745,9 +741,7 @@ public sealed partial class MainViewModelTests
         await CommandExecution.ExecuteAsync(lobby.SignOutCommand, null);
 
         RecordingNavigationProxy recorder = (RecordingNavigationProxy)navigation;
-        Assert.AreEqual(
-            1,
-            recorder.Calls.Count(call => call == nameof(INavigationService.SignOut)));
+        Assert.ContainsSingle(call => call == nameof(INavigationService.SignOut), recorder.Calls);
     }
 
     [TestMethod]
@@ -778,7 +772,7 @@ public sealed partial class MainViewModelTests
         await CommandExecution.ExecuteAsync(lobby.SignOutCommand, null);
 
         RecordingNavigationProxy recorder = (RecordingNavigationProxy)navigation;
-        Assert.IsFalse(recorder.Calls.Contains(nameof(INavigationService.SignOut)));
+        Assert.DoesNotContain(nameof(INavigationService.SignOut), recorder.Calls);
     }
 
     [TestMethod]
@@ -802,7 +796,7 @@ public sealed partial class MainViewModelTests
         await signingOut;
 
         RecordingNavigationProxy recorder = (RecordingNavigationProxy)navigation;
-        Assert.IsFalse(recorder.Calls.Contains(nameof(INavigationService.SignOut)));
+        Assert.DoesNotContain(nameof(INavigationService.SignOut), recorder.Calls);
     }
 
     [TestMethod]

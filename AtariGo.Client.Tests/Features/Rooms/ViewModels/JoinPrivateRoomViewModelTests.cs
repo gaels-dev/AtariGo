@@ -27,7 +27,8 @@ public sealed class JoinPrivateRoomViewModelTests
 
         await CommandExecution.ExecuteAsync(model.JoinCommand, null);
 
-        CollectionAssert.AreEqual(new[] { nameof(INavigationService.OpenDialog) },
+        Assert.AreSequenceEqual(
+            new[] { nameof(INavigationService.OpenDialog) },
             ((RecordingNavigationProxy)navigation).Calls.ToArray());
     }
 
@@ -61,7 +62,7 @@ public sealed class JoinPrivateRoomViewModelTests
         await CommandExecution.ExecuteAsync(viewModel.JoinCommand, null);
 
         RecordingNavigationProxy recorder = (RecordingNavigationProxy)navigation;
-        CollectionAssert.AreEqual(
+        Assert.AreSequenceEqual(
             new[] { nameof(INavigationService.NavigateToPrivateRoomLobby) },
             recorder.Calls.ToArray());
     }
@@ -126,6 +127,6 @@ public sealed class JoinPrivateRoomViewModelTests
 
         await CommandExecution.ExecuteAsync(model.JoinCommand, null);
 
-        Assert.AreEqual(0, ((RecordingNavigationProxy)navigation).Calls.Count);
+        Assert.IsEmpty(((RecordingNavigationProxy)navigation).Calls);
     }
 }

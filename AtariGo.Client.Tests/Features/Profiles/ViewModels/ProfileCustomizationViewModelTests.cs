@@ -572,7 +572,7 @@ public sealed class ProfileCustomizationViewModelTests
 
         model.ReturnToLobbyCommand.Execute(null);
 
-        Assert.HasCount(0, ((RecordingNavigationProxy)navigation).Calls);
+        Assert.IsEmpty(((RecordingNavigationProxy)navigation).Calls);
     }
 
     [TestMethod]

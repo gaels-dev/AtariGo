@@ -64,7 +64,7 @@ public sealed class FriendRequestsViewModelTests
         pending.SetResult(response);
         await viewModel.Initialization;
 
-        Assert.AreEqual(0, viewModel.Requests.Count);
+        Assert.IsEmpty(viewModel.Requests);
     }
 
     [TestMethod]
@@ -171,7 +171,7 @@ public sealed class FriendRequestsViewModelTests
         await CommandExecution.ExecuteAsync(
             accept ? request.AcceptCommand : request.RejectCommand, null);
 
-        Assert.HasCount(0, viewModel.Requests);
+        Assert.IsEmpty(viewModel.Requests);
     }
 
     [TestMethod]
@@ -252,7 +252,7 @@ public sealed class FriendRequestsViewModelTests
         await CommandExecution.ExecuteAsync(
             accept ? request.AcceptCommand : request.RejectCommand, null);
 
-        Assert.HasCount(0, ((RecordingNavigationProxy)navigation).Calls);
+        Assert.IsEmpty(((RecordingNavigationProxy)navigation).Calls);
     }
 
     [TestMethod]
@@ -452,7 +452,7 @@ public sealed class FriendRequestsViewModelTests
 
         await CommandExecution.ExecuteAsync(viewModel.RefreshCommand, null);
 
-        Assert.HasCount(0, viewModel.Requests);
+        Assert.IsEmpty(viewModel.Requests);
     }
 
     [TestMethod]
@@ -466,7 +466,7 @@ public sealed class FriendRequestsViewModelTests
 
         await CommandExecution.ExecuteAsync(viewModel.RefreshCommand, null);
 
-        Assert.HasCount(0, viewModel.Sent.Requests);
+        Assert.IsEmpty(viewModel.Sent.Requests);
     }
 
     [TestMethod]
@@ -494,7 +494,7 @@ public sealed class FriendRequestsViewModelTests
 
         await CommandExecution.ExecuteAsync(viewModel.RefreshCommand, null);
 
-        Assert.HasCount(0, ((RecordingNavigationProxy)navigation).Calls);
+        Assert.IsEmpty(((RecordingNavigationProxy)navigation).Calls);
     }
 
     [TestMethod]
@@ -693,7 +693,7 @@ public sealed class FriendRequestsViewModelTests
         });
         await command;
 
-        Assert.HasCount(0, ((RecordingNavigationProxy)navigation).Calls);
+        Assert.IsEmpty(((RecordingNavigationProxy)navigation).Calls);
     }
 
     [TestMethod]
@@ -731,7 +731,7 @@ public sealed class FriendRequestsViewModelTests
         pending.SetResult(CreateSentResponse(7));
         await viewModel.Initialization;
 
-        Assert.HasCount(0, viewModel.Sent.Requests);
+        Assert.IsEmpty(viewModel.Sent.Requests);
     }
 
     [TestMethod]
@@ -770,7 +770,7 @@ public sealed class FriendRequestsViewModelTests
         pending.SetResult(CreateSentResponse(7));
         await viewModel.Initialization;
 
-        Assert.HasCount(0, ((RecordingNavigationProxy)navigation).Calls);
+        Assert.IsEmpty(((RecordingNavigationProxy)navigation).Calls);
     }
 
     private static GetIncomingFriendRequestsResponse CreateIncomingResponse(long requestId)

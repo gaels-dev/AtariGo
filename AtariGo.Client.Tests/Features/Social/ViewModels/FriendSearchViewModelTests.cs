@@ -38,7 +38,7 @@ public sealed class FriendSearchViewModelTests
         viewModel.SearchText = "Other";
         await CommandExecution.ExecuteAsync(viewModel.SearchCommand, null);
 
-        CollectionAssert.AreEqual(new[] { "Player", "Other" }, client.SearchQueries);
+        Assert.AreSequenceEqual(new[] { "Player", "Other" }, client.SearchQueries);
     }
 
     [TestMethod]
@@ -134,7 +134,7 @@ public sealed class FriendSearchViewModelTests
         viewModel.SearchText = "Other";
         await CommandExecution.ExecuteAsync(viewModel.SearchCommand, null);
 
-        Assert.HasCount(0, viewModel.SearchResults);
+        Assert.IsEmpty(viewModel.SearchResults);
     }
 
     [TestMethod]
@@ -339,7 +339,7 @@ public sealed class FriendSearchViewModelTests
 
         await CommandExecution.ExecuteAsync(viewModel.SearchCommand, null);
 
-        Assert.HasCount(0, viewModel.SearchResults);
+        Assert.IsEmpty(viewModel.SearchResults);
     }
 
     [TestMethod]
@@ -406,7 +406,7 @@ public sealed class FriendSearchViewModelTests
             await CommandExecution.ExecuteAsync(viewModel.AddFriendCommand, player);
         }
 
-        Assert.HasCount(0, viewModel.SearchResults);
+        Assert.IsEmpty(viewModel.SearchResults);
     }
 
     [TestMethod]
@@ -452,7 +452,7 @@ public sealed class FriendSearchViewModelTests
             await CommandExecution.ExecuteAsync(viewModel.AddFriendCommand, player);
         }
 
-        Assert.AreEqual(0, ((RecordingNavigationProxy)navigation).Calls.Count);
+        Assert.IsEmpty(((RecordingNavigationProxy)navigation).Calls);
     }
 
     [TestMethod]
@@ -558,7 +558,7 @@ public sealed class FriendSearchViewModelTests
         pending.SetResult(new SendFriendRequestResponse { Status = FriendRequestStatus.Sent });
         await command;
 
-        Assert.AreEqual(0, ((RecordingNavigationProxy)navigation).Calls.Count);
+        Assert.IsEmpty(((RecordingNavigationProxy)navigation).Calls);
     }
 
     [TestMethod]
@@ -602,7 +602,7 @@ public sealed class FriendSearchViewModelTests
         pending.SetResult(response);
         await command;
 
-        Assert.AreEqual(0, viewModel.SearchResults.Count);
+        Assert.IsEmpty(viewModel.SearchResults);
     }
 
     [TestMethod]

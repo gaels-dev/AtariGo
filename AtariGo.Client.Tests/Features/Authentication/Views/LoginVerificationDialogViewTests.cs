@@ -136,7 +136,7 @@ public sealed class LoginVerificationDialogViewTests
             culture,
             (view, _) => view.DesiredSize.Height);
 
-        Assert.IsTrue(desiredHeight <= ViewMaxHeight);
+        Assert.IsLessThanOrEqualTo(ViewMaxHeight, desiredHeight);
     }
 
     private static TextBox CreateCodeTextBox()

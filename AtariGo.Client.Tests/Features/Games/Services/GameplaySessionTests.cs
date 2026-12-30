@@ -57,7 +57,7 @@ public sealed partial class GameplaySessionTests
             new GameplaySessionTestContext(first, second);
         await RunDatabaseFailureAsync(context, first);
 
-        Assert.AreEqual(SingleCount, first.Sent.Count);
+        Assert.HasCount(SingleCount, first.Sent);
     }
 
     [TestMethod]
@@ -195,7 +195,7 @@ public sealed partial class GameplaySessionTests
 
         await SubmitConcurrentMovesAsync(context);
 
-        Assert.AreEqual(SingleCount, stream.Sent.Count);
+        Assert.HasCount(SingleCount, stream.Sent);
     }
 
     [TestMethod]
@@ -277,8 +277,10 @@ public sealed partial class GameplaySessionTests
             new GameplaySessionTestContext(first, second);
         await RunWriteFailureReplayAsync(context, first, second);
 
-        Assert.IsTrue(context.Updates.Any(update =>
-            update.State == GameplayConnectionState.Recovering));
+        Assert.Contains(
+            update =>
+            update.State == GameplayConnectionState.Recovering,
+            context.Updates);
     }
 
     [TestMethod]
@@ -298,7 +300,7 @@ public sealed partial class GameplaySessionTests
         await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
         await RunUnrelatedReceiptFlowAsync(context, stream);
 
-        Assert.AreEqual(TwoCount, stream.Sent.Count);
+        Assert.HasCount(TwoCount, stream.Sent);
     }
 
     [TestMethod]
@@ -321,7 +323,7 @@ public sealed partial class GameplaySessionTests
         await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
         await RunDuplicateSnapshotsAsync(context, stream);
 
-        Assert.AreEqual(SingleCount, stream.Sent.Count);
+        Assert.HasCount(SingleCount, stream.Sent);
     }
 
     [TestMethod]
@@ -379,7 +381,7 @@ public sealed partial class GameplaySessionTests
             new GameplaySessionTestContext(first, second);
         await RunFailedChatAsync(context, second);
 
-        Assert.IsTrue(context.Updates.Any(update => update.ChatSendFailed));
+        Assert.Contains(update => update.ChatSendFailed, context.Updates);
     }
 
     [TestMethod]
@@ -448,7 +450,7 @@ public sealed partial class GameplaySessionTests
         await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
         int before = await RunDisposeActiveConnectionAsync(context, stream);
 
-        Assert.AreEqual(before, context.Updates.Count);
+        Assert.HasCount(before, context.Updates);
     }
 
     [TestMethod]

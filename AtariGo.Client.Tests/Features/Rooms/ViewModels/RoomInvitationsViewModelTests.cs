@@ -133,7 +133,8 @@ public sealed class RoomInvitationsViewModelTests
 
         await CommandExecution.ExecuteAsync(model.AcceptCommand, null);
 
-        CollectionAssert.AreEqual(new[] { nameof(INavigationService.OpenDialog) },
+        Assert.AreSequenceEqual(
+            new[] { nameof(INavigationService.OpenDialog) },
             ((RecordingNavigationProxy)navigation).Calls.ToArray());
     }
 
@@ -153,7 +154,7 @@ public sealed class RoomInvitationsViewModelTests
 
         model.FriendSearchText = " VaL ";
 
-        CollectionAssert.AreEqual(new[] { valentin, osvaldo }, model.OnlineFriends.ToArray());
+        Assert.AreSequenceEqual(new[] { valentin, osvaldo }, model.OnlineFriends.ToArray());
     }
 
     [TestMethod]
@@ -172,8 +173,7 @@ public sealed class RoomInvitationsViewModelTests
 
         model.FriendSearchText = " VaL ";
 
-        CollectionAssert.AreEqual(new[] { valentin, valeria, osvaldo },
-            model.EmailFriends.ToArray());
+        Assert.AreSequenceEqual(new[] { valentin, valeria, osvaldo }, model.EmailFriends.ToArray());
     }
 
     [TestMethod]
@@ -291,7 +291,7 @@ public sealed class RoomInvitationsViewModelTests
 
         model.ClearSearchCommand.Execute(null);
 
-        CollectionAssert.AreEqual(new[] { chosen, other }, model.EmailFriends.ToArray());
+        Assert.AreSequenceEqual(new[] { chosen, other }, model.EmailFriends.ToArray());
     }
 
     [TestMethod]
@@ -306,7 +306,7 @@ public sealed class RoomInvitationsViewModelTests
 
         model.ClearSearchCommand.Execute(null);
 
-        CollectionAssert.AreEqual(new[] { other }, model.OnlineFriends.ToArray());
+        Assert.AreSequenceEqual(new[] { other }, model.OnlineFriends.ToArray());
     }
 
     [TestMethod]
@@ -360,7 +360,7 @@ public sealed class RoomInvitationsViewModelTests
         await CommandExecution.ExecuteAsync(model.SendEmailCommand, null);
         await CommandExecution.ExecuteAsync(model.SendCommand, chosen);
 
-        CollectionAssert.AreEqual(new[] { other }, model.OnlineFriends.ToArray());
+        Assert.AreSequenceEqual(new[] { other }, model.OnlineFriends.ToArray());
     }
 
     [TestMethod]
@@ -414,7 +414,7 @@ public sealed class RoomInvitationsViewModelTests
         context.Friends.Add(added);
         added.IsOnline = true;
 
-        CollectionAssert.AreEqual(new[] { added }, model.EmailFriends.ToArray());
+        Assert.AreSequenceEqual(new[] { added }, model.EmailFriends.ToArray());
     }
 
     [TestMethod]
@@ -432,7 +432,7 @@ public sealed class RoomInvitationsViewModelTests
         context.Friends.Add(added);
         added.IsOnline = true;
 
-        CollectionAssert.AreEqual(new[] { added }, model.OnlineFriends.ToArray());
+        Assert.AreSequenceEqual(new[] { added }, model.OnlineFriends.ToArray());
     }
 
     [TestMethod]
@@ -511,7 +511,7 @@ public sealed class RoomInvitationsViewModelTests
 
         model.CloseCommand.Execute(null);
 
-        CollectionAssert.AreEqual(context.Friends.ToArray(), model.OnlineFriends.ToArray());
+        Assert.AreSequenceEqual(context.Friends.ToArray(), model.OnlineFriends.ToArray());
     }
 
     [TestMethod]
@@ -840,7 +840,8 @@ public sealed class RoomInvitationsViewModelTests
 
         await CommandExecution.ExecuteAsync(model.AcceptCommand, null);
 
-        CollectionAssert.AreEqual(new[] { nameof(INavigationService.NavigateToPrivateRoomLobby) },
+        Assert.AreSequenceEqual(
+            new[] { nameof(INavigationService.NavigateToPrivateRoomLobby) },
             ((RecordingNavigationProxy)navigation).Calls.ToArray());
     }
 
@@ -973,7 +974,7 @@ public sealed class RoomInvitationsViewModelTests
         });
         await accepting;
 
-        Assert.HasCount(0, ((RecordingNavigationProxy)navigation).Calls);
+        Assert.IsEmpty(((RecordingNavigationProxy)navigation).Calls);
     }
 
     [TestMethod]

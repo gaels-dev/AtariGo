@@ -156,7 +156,7 @@ public sealed partial class LoginViewModelTests
 
         await ExecuteGuestEntryAsync(model, TestPlayer);
 
-        Assert.AreEqual(NoCalls, ((RecordingNavigationProxy)navigation).Calls.Count);
+        Assert.IsEmpty(((RecordingNavigationProxy)navigation).Calls);
     }
 
     [TestMethod]
@@ -220,7 +220,7 @@ public sealed partial class LoginViewModelTests
         pending.SetResult(LateGuestCredential);
         await entering;
 
-        Assert.AreEqual(NoCalls, ((RecordingNavigationProxy)navigation).Calls.Count);
+        Assert.IsEmpty(((RecordingNavigationProxy)navigation).Calls);
     }
 
     [TestMethod]

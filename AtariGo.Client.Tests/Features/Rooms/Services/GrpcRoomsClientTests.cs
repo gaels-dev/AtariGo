@@ -25,7 +25,8 @@ public sealed class GrpcRoomsClientTests
         await first.UpdateRoomConfigurationAsync(configuration, CancellationToken.None);
         await second.UpdateRoomConfigurationAsync(configuration, CancellationToken.None);
 
-        CollectionAssert.AreEqual(new[] { "Bearer first", "Bearer second" },
+        Assert.AreSequenceEqual(
+            new[] { "Bearer first", "Bearer second" },
             recorder.Calls.Select(call => call.Headers.GetValue("authorization")).ToArray());
     }
 

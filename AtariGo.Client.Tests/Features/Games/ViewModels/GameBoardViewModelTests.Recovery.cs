@@ -46,7 +46,7 @@ public sealed partial class GameBoardViewModelTests
         await WaitUntilAsync(() => stream.IsDisposed && recorder.Calls.Contains(
             nameof(INavigationService.SignOutAfterSessionExpired)));
 
-        Assert.IsFalse(stream.Sent.Any(action => action.Surrender is not null));
+        Assert.DoesNotContain(action => action.Surrender is not null, stream.Sent);
     }
 
     [TestMethod]
@@ -167,7 +167,9 @@ public sealed partial class GameBoardViewModelTests
         clock.Advance(TimeSpan.FromSeconds(RecoveryDeadlineSeconds));
         await running.WaitAsync(TimeSpan.FromSeconds(SessionTimeoutSeconds));
 
-        Assert.IsFalse(first.Sent.Concat(retry.Sent).Any(action => action.Surrender is not null));
+        Assert.DoesNotContain(
+            action => action.Surrender is not null,
+            first.Sent.Concat(retry.Sent));
     }
 
     private static GameBoardViewModel CreateBoardModel(
