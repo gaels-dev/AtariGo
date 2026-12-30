@@ -197,20 +197,29 @@ public sealed class RoomsServiceTests
     }
 
     [TestMethod]
-    public void SendRoomInvitation_OfflineRecipient_DoesNotCreateInvitation()
+    public void SendRoomInvitation_OfflineRecipient_ReturnsRecipientOfflineSendingStatus()
     {
-        // Arrange
         using var context = new InvitationTestContext();
-
-        // Act
         RoomInvitationResult sending = context.Rooms.SendRoomInvitation(
             new SendRoomInvitationCommand(context.Room.RoomId, 3),
-            new LobbyParticipant(3, "Other"), 1);
+            new LobbyParticipant(3, "Other"),
+            1);
         IReadOnlyList<RoomInvitationEntry> invitations = context.Rooms.ListRoomInvitations(3, null);
 
-        // Assert
         Assert.AreEqual(RoomInvitationOperationStatus.RecipientOffline, sending.Status);
-        Assert.HasCount(0, invitations);
+    }
+
+    [TestMethod]
+    public void SendRoomInvitation_OfflineRecipient_LeavesInvitationsEmpty()
+    {
+        using var context = new InvitationTestContext();
+        RoomInvitationResult sending = context.Rooms.SendRoomInvitation(
+            new SendRoomInvitationCommand(context.Room.RoomId, 3),
+            new LobbyParticipant(3, "Other"),
+            1);
+        IReadOnlyList<RoomInvitationEntry> invitations = context.Rooms.ListRoomInvitations(3, null);
+
+        Assert.IsEmpty(invitations);
     }
 
     [TestMethod]
@@ -270,19 +279,15 @@ public sealed class RoomsServiceTests
     [TestMethod]
     public void RemoveExpiredRoomsAndInvitations_RetentionElapsed_ReleasesInvitation()
     {
-        // Arrange
         using var context = new InvitationTestContext();
         context.Send();
         context.Time.Advance(TimeSpan.FromMinutes(2));
         context.Rooms.RemoveExpiredRoomsAndInvitations();
         context.Time.Advance(TimeSpan.FromMinutes(2));
-
-        // Act
         context.Rooms.RemoveExpiredRoomsAndInvitations();
         IReadOnlyList<RoomInvitationEntry> invitations = context.Rooms.ListRoomInvitations(2, null);
 
-        // Assert
-        Assert.HasCount(0, invitations);
+        Assert.IsEmpty(invitations);
     }
 
     [TestMethod]

@@ -19,27 +19,80 @@ namespace AtariGo.Server.Tests.Features.Games.Application;
 [TestClass]
 public sealed class GameLifecycleServiceTests
 {
+
     [TestMethod]
     [TestCategory("Integration")]
-    public async Task StartPublicGameAsync_TwoGuests_PersistsCompleteWaitingGameAsync()
+    public async Task StartPublicGameAsync_TwoGuests_ChangesGameIdAsync()
     {
-        // Arrange
         await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
         await using AtariGoDbContext context = database.CreateContext();
         using SessionConnectionRegistry connections = new SessionConnectionRegistry();
         GameLifecycleService service = CreatePublicLifecycle(database, context, connections);
         PublicMatchStartRequest startRequest = CreatePublicStartRequest();
-
-        // Act
         long gameId = await service.StartPublicGameAsync(startRequest, CancellationToken.None);
         Game game = await ReadPublicGameAsync(database, gameId);
 
-        // Assert
         Assert.AreNotEqual(database.GameId, gameId);
+    }
+
+    [TestMethod]
+    [TestCategory("Integration")]
+    public async Task StartPublicGameAsync_TwoGuests_ReturnsPublicGameGameTypeAsync()
+    {
+        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
+        await using AtariGoDbContext context = database.CreateContext();
+        using SessionConnectionRegistry connections = new SessionConnectionRegistry();
+        GameLifecycleService service = CreatePublicLifecycle(database, context, connections);
+        PublicMatchStartRequest startRequest = CreatePublicStartRequest();
+        long gameId = await service.StartPublicGameAsync(startRequest, CancellationToken.None);
+        Game game = await ReadPublicGameAsync(database, gameId);
+
         Assert.AreEqual("Public", game.GameType);
+    }
+
+    [TestMethod]
+    [TestCategory("Integration")]
+    public async Task StartPublicGameAsync_TwoGuests_LeavesGameRoomIdUnsetAsync()
+    {
+        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
+        await using AtariGoDbContext context = database.CreateContext();
+        using SessionConnectionRegistry connections = new SessionConnectionRegistry();
+        GameLifecycleService service = CreatePublicLifecycle(database, context, connections);
+        PublicMatchStartRequest startRequest = CreatePublicStartRequest();
+        long gameId = await service.StartPublicGameAsync(startRequest, CancellationToken.None);
+        Game game = await ReadPublicGameAsync(database, gameId);
+
         Assert.IsNull(game.RoomId);
+    }
+
+    [TestMethod]
+    [TestCategory("Integration")]
+    public async Task StartPublicGameAsync_TwoGuests_ReturnsWaitingGameStateAsync()
+    {
+        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
+        await using AtariGoDbContext context = database.CreateContext();
+        using SessionConnectionRegistry connections = new SessionConnectionRegistry();
+        GameLifecycleService service = CreatePublicLifecycle(database, context, connections);
+        PublicMatchStartRequest startRequest = CreatePublicStartRequest();
+        long gameId = await service.StartPublicGameAsync(startRequest, CancellationToken.None);
+        Game game = await ReadPublicGameAsync(database, gameId);
+
         Assert.AreEqual(GameRuntimeState.Waiting, game.State);
-        Assert.AreEqual(2, game.GamePlayers.Count);
+    }
+
+    [TestMethod]
+    [TestCategory("Integration")]
+    public async Task StartPublicGameAsync_TwoGuests_KeepsExpectedGameGamePlayersCountAsync()
+    {
+        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
+        await using AtariGoDbContext context = database.CreateContext();
+        using SessionConnectionRegistry connections = new SessionConnectionRegistry();
+        GameLifecycleService service = CreatePublicLifecycle(database, context, connections);
+        PublicMatchStartRequest startRequest = CreatePublicStartRequest();
+        long gameId = await service.StartPublicGameAsync(startRequest, CancellationToken.None);
+        Game game = await ReadPublicGameAsync(database, gameId);
+
+        Assert.HasCount(2, game.GamePlayers);
     }
 
     [TestMethod]
@@ -116,22 +169,51 @@ public sealed class GameLifecycleServiceTests
 
     [TestMethod]
     [TestCategory("Unit")]
-    public async Task StartPublicGameAsync_SuspendedPlayer_DoesNotTrackOrSaveGameAsync()
+    public async Task StartPublicGameAsync_SuspendedPlayer_ThrowsAccountSuspendedExceptionAsync()
     {
-        // Arrange
         using FailedPersistenceScenario scenario = new FailedPersistenceScenario();
         GameLifecycleService service = scenario.CreateLifecycle(true);
         PublicMatchStartRequest startRequest = new PublicMatchStartRequest(
             new MatchmakingPlayer { PlayerKey = "user:1", UserId = 1 },
-            CreatePublicStartRequest().WhitePlayer, new LobbyConfiguration(5, 600, 30));
-
-        // Act
+            CreatePublicStartRequest().WhitePlayer,
+            new LobbyConfiguration(5, 600, 30));
         Task<long> starting = service.StartPublicGameAsync(startRequest, CancellationToken.None);
 
-        // Assert
         await Assert.ThrowsExactlyAsync<AccountSuspendedException>(() => starting);
+    }
+
+    [TestMethod]
+    [TestCategory("Unit")]
+    public async Task
+    StartPublicGameAsync_SuspendedPlayer_PreservesExpectedScenarioContextSaveCountAsync()
+    {
+        using FailedPersistenceScenario scenario = new FailedPersistenceScenario();
+        GameLifecycleService service = scenario.CreateLifecycle(true);
+        PublicMatchStartRequest startRequest = new PublicMatchStartRequest(
+            new MatchmakingPlayer { PlayerKey = "user:1", UserId = 1 },
+            CreatePublicStartRequest().WhitePlayer,
+            new LobbyConfiguration(5, 600, 30));
+        Task<long> starting = service.StartPublicGameAsync(startRequest, CancellationToken.None);
+        await TestExceptionCapture.CaptureAsync<AccountSuspendedException>(() => starting);
+
         Assert.AreEqual(0, scenario.Context.SaveCount);
-        Assert.HasCount(0, scenario.Context.ChangeTracker.Entries().ToArray());
+    }
+
+    [TestMethod]
+    [TestCategory("Unit")]
+    public async Task
+    StartPublicGameAsync_SuspendedPlayer_LeavesScenarioContextChangeTrackerEntriesEmptyAsync()
+    {
+        using FailedPersistenceScenario scenario = new FailedPersistenceScenario();
+        GameLifecycleService service = scenario.CreateLifecycle(true);
+        PublicMatchStartRequest startRequest = new PublicMatchStartRequest(
+            new MatchmakingPlayer { PlayerKey = "user:1", UserId = 1 },
+            CreatePublicStartRequest().WhitePlayer,
+            new LobbyConfiguration(5, 600, 30));
+        Task<long> starting = service.StartPublicGameAsync(startRequest, CancellationToken.None);
+        await TestExceptionCapture.CaptureAsync<AccountSuspendedException>(() => starting);
+
+        Assert.IsEmpty(scenario.Context.ChangeTracker.Entries().ToArray());
     }
 
     [TestMethod]
@@ -165,16 +247,15 @@ public sealed class GameLifecycleServiceTests
 
     [TestMethod]
     [TestCategory("Unit")]
-    public async Task StartGameAsync_PersistenceFails_ClearsTrackedGraphAndReleasesRoomAsync()
+    public async Task StartGameAsync_PersistenceFails_ProvidesFailureAsync()
     {
-        // Arrange
         using FailedPersistenceScenario scenario = new FailedPersistenceScenario();
         PrivateRoom room = CreateRoomWithOpponent(scenario.Rooms);
         GameLifecycleService service = scenario.CreateLifecycle();
         RoomStartRequest startRequest = new RoomStartRequest(
-            room.RoomId, room.Version, room.Host.UserId);
-
-        // Act
+            room.RoomId,
+            room.Version,
+            room.Host.UserId);
         InvalidOperationException? failure = null;
         try
         {
@@ -184,14 +265,120 @@ public sealed class GameLifecycleServiceTests
         {
             failure = exception;
         }
+
         RoomStartReservationResult retry = scenario.Rooms.ReserveStart(startRequest);
         scenario.Rooms.CancelStart(retry.Reservation!);
 
-        // Assert
         Assert.IsNotNull(failure);
+    }
+
+    [TestMethod]
+    [TestCategory("Unit")]
+    public async Task
+    StartGameAsync_PersistenceFails_PreservesExpectedScenarioContextSaveCountAsync()
+    {
+        using FailedPersistenceScenario scenario = new FailedPersistenceScenario();
+        PrivateRoom room = CreateRoomWithOpponent(scenario.Rooms);
+        GameLifecycleService service = scenario.CreateLifecycle();
+        RoomStartRequest startRequest = new RoomStartRequest(
+            room.RoomId,
+            room.Version,
+            room.Host.UserId);
+        InvalidOperationException? failure = null;
+        try
+        {
+            await service.StartGameAsync(startRequest, CancellationToken.None);
+        }
+        catch (InvalidOperationException exception)
+        {
+            failure = exception;
+        }
+
+        RoomStartReservationResult retry = scenario.Rooms.ReserveStart(startRequest);
+        scenario.Rooms.CancelStart(retry.Reservation!);
+
         Assert.AreEqual(1, scenario.Context.SaveCount);
-        Assert.HasCount(0, scenario.Context.ChangeTracker.Entries().ToArray());
+    }
+
+    [TestMethod]
+    [TestCategory("Unit")]
+    public async Task
+    StartGameAsync_PersistenceFails_LeavesScenarioContextChangeTrackerEntriesEmptyAsync()
+    {
+        using FailedPersistenceScenario scenario = new FailedPersistenceScenario();
+        PrivateRoom room = CreateRoomWithOpponent(scenario.Rooms);
+        GameLifecycleService service = scenario.CreateLifecycle();
+        RoomStartRequest startRequest = new RoomStartRequest(
+            room.RoomId,
+            room.Version,
+            room.Host.UserId);
+        InvalidOperationException? failure = null;
+        try
+        {
+            await service.StartGameAsync(startRequest, CancellationToken.None);
+        }
+        catch (InvalidOperationException exception)
+        {
+            failure = exception;
+        }
+
+        RoomStartReservationResult retry = scenario.Rooms.ReserveStart(startRequest);
+        scenario.Rooms.CancelStart(retry.Reservation!);
+
+        Assert.IsEmpty(scenario.Context.ChangeTracker.Entries().ToArray());
+    }
+
+    [TestMethod]
+    [TestCategory("Unit")]
+    public async Task StartGameAsync_PersistenceFails_ReturnsSuccessRetryStatusAsync()
+    {
+        using FailedPersistenceScenario scenario = new FailedPersistenceScenario();
+        PrivateRoom room = CreateRoomWithOpponent(scenario.Rooms);
+        GameLifecycleService service = scenario.CreateLifecycle();
+        RoomStartRequest startRequest = new RoomStartRequest(
+            room.RoomId,
+            room.Version,
+            room.Host.UserId);
+        InvalidOperationException? failure = null;
+        try
+        {
+            await service.StartGameAsync(startRequest, CancellationToken.None);
+        }
+        catch (InvalidOperationException exception)
+        {
+            failure = exception;
+        }
+
+        RoomStartReservationResult retry = scenario.Rooms.ReserveStart(startRequest);
+        scenario.Rooms.CancelStart(retry.Reservation!);
+
         Assert.AreEqual(RoomOperationStatus.Success, retry.Status);
+    }
+
+    [TestMethod]
+    [TestCategory("Unit")]
+    public async Task StartGameAsync_PersistenceFails_PreservesExpectedRetryRoomAsync()
+    {
+        using FailedPersistenceScenario scenario = new FailedPersistenceScenario();
+        PrivateRoom room = CreateRoomWithOpponent(scenario.Rooms);
+        GameLifecycleService service = scenario.CreateLifecycle();
+        RoomStartRequest startRequest = new RoomStartRequest(
+            room.RoomId,
+            room.Version,
+            room.Host.UserId);
+        InvalidOperationException? failure = null;
+        try
+        {
+            await service.StartGameAsync(startRequest, CancellationToken.None);
+        }
+        catch (InvalidOperationException exception)
+        {
+            failure = exception;
+        }
+
+        RoomStartReservationResult retry = scenario.Rooms.ReserveStart(startRequest);
+        scenario.Rooms.CancelStart(retry.Reservation!);
+
         Assert.AreEqual(room, retry.Room);
     }
 

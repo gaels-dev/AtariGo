@@ -14,28 +14,88 @@ namespace AtariGo.Server.Tests.Features.Social.Application.Friends;
 [TestCategory("Integration")]
 public sealed class FriendServiceTests
 {
+
     [TestMethod]
-    public async Task SearchUsers_ValidQuery_ExcludesRelatedAccountsAndOrdersMatchesAsync()
+    public async Task SearchUsers_ValidQuery_ProvidesResultsAsync()
     {
-        // Arrange
         await using SocialTestDatabase database = await SocialTestDatabase.CreateAsync();
         await using AtariGoDbContext context = database.CreateContext();
         await SeedSearchAccountsAsync(context);
         using var mutations = new FriendMutationCoordinator();
         FriendService service = CreateService(context, mutations);
-
-        // Act
         IReadOnlyList<FriendCandidateEntry>? results = await service.SearchUsersAsync(
-            "host", " Al ", CancellationToken.None);
+            "host",
+            " Al ",
+            CancellationToken.None);
         IReadOnlyList<FriendCandidateEntry>? requesterResults = await service.SearchUsersAsync(
-            "host", "Host", CancellationToken.None);
+            "host",
+            "Host",
+            CancellationToken.None);
 
-        // Assert
         Assert.IsNotNull(results);
-        CollectionAssert.AreEqual(new[] { "Alfred", "Alina" },
-            results.Select(account => account.UserName).ToArray());
+    }
+
+    [TestMethod]
+    public async Task
+    SearchUsers_ValidQuery_PreservesResultsSelectAccountAccountUserNameToArraySequenceAsync()
+    {
+        await using SocialTestDatabase database = await SocialTestDatabase.CreateAsync();
+        await using AtariGoDbContext context = database.CreateContext();
+        await SeedSearchAccountsAsync(context);
+        using var mutations = new FriendMutationCoordinator();
+        FriendService service = CreateService(context, mutations);
+        IReadOnlyList<FriendCandidateEntry>? results = await service.SearchUsersAsync(
+            "host",
+            " Al ",
+            CancellationToken.None);
+        IReadOnlyList<FriendCandidateEntry>? requesterResults = await service.SearchUsersAsync(
+            "host",
+            "Host",
+            CancellationToken.None);
+
+        Assert.AreSequenceEqual(
+            new[] { "Alfred", "Alina" },
+            results?.Select(account => account.UserName).ToArray() ?? Array.Empty<string>());
+    }
+
+    [TestMethod]
+    public async Task SearchUsers_ValidQuery_ProvidesRequesterResultsAsync()
+    {
+        await using SocialTestDatabase database = await SocialTestDatabase.CreateAsync();
+        await using AtariGoDbContext context = database.CreateContext();
+        await SeedSearchAccountsAsync(context);
+        using var mutations = new FriendMutationCoordinator();
+        FriendService service = CreateService(context, mutations);
+        IReadOnlyList<FriendCandidateEntry>? results = await service.SearchUsersAsync(
+            "host",
+            " Al ",
+            CancellationToken.None);
+        IReadOnlyList<FriendCandidateEntry>? requesterResults = await service.SearchUsersAsync(
+            "host",
+            "Host",
+            CancellationToken.None);
+
         Assert.IsNotNull(requesterResults);
-        Assert.IsEmpty(requesterResults);
+    }
+
+    [TestMethod]
+    public async Task SearchUsers_ValidQuery_ConfirmsRequesterResultsIsCountAsync()
+    {
+        await using SocialTestDatabase database = await SocialTestDatabase.CreateAsync();
+        await using AtariGoDbContext context = database.CreateContext();
+        await SeedSearchAccountsAsync(context);
+        using var mutations = new FriendMutationCoordinator();
+        FriendService service = CreateService(context, mutations);
+        IReadOnlyList<FriendCandidateEntry>? results = await service.SearchUsersAsync(
+            "host",
+            " Al ",
+            CancellationToken.None);
+        IReadOnlyList<FriendCandidateEntry>? requesterResults = await service.SearchUsersAsync(
+            "host",
+            "Host",
+            CancellationToken.None);
+
+        Assert.IsTrue(requesterResults is { Count: 0 });
     }
 
     [TestMethod]
@@ -96,21 +156,20 @@ public sealed class FriendServiceTests
 
     [TestMethod]
     public async Task
-        ListFriendRequestsBySender_MultipleSenders_ReturnsOwnedPendingRequestsNewestFirstAsync()
+    ListFriendRequestsBySender_MultipleSenders_ReturnsOwnedPendingRequestsNewestFirstAsync()
     {
-        // Arrange
         await using SocialTestDatabase database = await SocialTestDatabase.CreateAsync();
         await using AtariGoDbContext context = database.CreateContext();
         await SeedRequestsAsync(context);
         using var mutations = new FriendMutationCoordinator();
         FriendService service = CreateService(context, mutations);
-
-        // Act
         IReadOnlyList<OutgoingFriendRequestEntry>? requests =
-            await service.ListFriendRequestsBySenderAsync("host", CancellationToken.None);
+            await service.ListFriendRequestsBySenderAsync(
+            "host",
+            CancellationToken.None);
 
-        // Assert
-        CollectionAssert.AreEqual(new[] { 3L, 1L },
+        Assert.AreSequenceEqual(
+            new[] { 3L, 1L },
             requests!.Select(request => request.RequestId).ToArray());
     }
 
@@ -119,32 +178,58 @@ public sealed class FriendServiceTests
     [DataRow(true)]
     public async Task ListPendingRequests_MoreThanTwenty_ReturnsAllNewestFirstAsync(bool sent)
     {
-        // Arrange
         await using SocialTestDatabase database = await SocialTestDatabase.CreateAsync();
         await using AtariGoDbContext context = database.CreateContext();
         await SeedManyPendingRequestsAsync(context, sent);
         using FriendMutationCoordinator mutations = new FriendMutationCoordinator();
         FriendService service = CreateService(context, mutations);
-        long[] expected = { 2, 1, 4, 3, 6, 5, 8, 7, 10, 9, 12, 11, 14,
-            13, 16, 15, 18, 17, 20, 19, 22, 21, 24, 23, 25 };
-
-        // Act
+        long[] expected =
+        {
+            2,
+            1,
+            4,
+            3,
+            6,
+            5,
+            8,
+            7,
+            10,
+            9,
+            12,
+            11,
+            14,
+            13,
+            16,
+            15,
+            18,
+            17,
+            20,
+            19,
+            22,
+            21,
+            24,
+            23,
+            25
+        };
         long[] identifiers;
         if (sent)
         {
             IReadOnlyList<OutgoingFriendRequestEntry>? requests =
-                await service.ListFriendRequestsBySenderAsync("host", CancellationToken.None);
+                await service.ListFriendRequestsBySenderAsync(
+                "host",
+                CancellationToken.None);
             identifiers = requests!.Select(request => request.RequestId).ToArray();
         }
         else
         {
             IReadOnlyList<IncomingFriendRequestEntry>? requests =
-                await service.GetIncomingFriendRequestsAsync("host", CancellationToken.None);
+                await service.GetIncomingFriendRequestsAsync(
+                "host",
+                CancellationToken.None);
             identifiers = requests!.Select(request => request.RequestId).ToArray();
         }
 
-        // Assert
-        CollectionAssert.AreEqual(expected, identifiers);
+        Assert.AreSequenceEqual(expected, identifiers);
     }
 
     [TestMethod]
@@ -219,10 +304,8 @@ public sealed class FriendServiceTests
     }
 
     [TestMethod]
-    public async Task
-        SendFriendRequest_CrossedConcurrentRequests_CreatesOnlyOnePendingRequestAsync()
+    public async Task SendFriendRequest_CrossedConcurrentRequests_PreservesResultsSequenceAsync()
     {
-        // Arrange
         await using SocialTestDatabase database = await SocialTestDatabase.CreateAsync();
         await using AtariGoDbContext firstContext = database.CreateContext();
         await using AtariGoDbContext secondContext = database.CreateContext();
@@ -230,20 +313,47 @@ public sealed class FriendServiceTests
         using AsyncOperationLease held = await mutations.EnterAsync(CancellationToken.None);
         FriendService first = CreateService(firstContext, mutations);
         FriendService second = CreateService(secondContext, mutations);
-
-        // Act
         Task<SendFriendRequestResult?> send = first.SendFriendRequestAsync(
-            "host", 2, CancellationToken.None);
+            "host",
+            2,
+            CancellationToken.None);
         Task<SendFriendRequestResult?> crossed = second.SendFriendRequestAsync(
-            "guest", 1, CancellationToken.None);
+            "guest",
+            1,
+            CancellationToken.None);
         held.Dispose();
-        SendFriendRequestResult?[] results = await Task.WhenAll(send, crossed);
+        SendFriendRequestResult? [] results = await Task.WhenAll(send, crossed);
 
-        // Assert
-        CollectionAssert.AreEquivalent(new SendFriendRequestResult?[]
-        {
-            SendFriendRequestResult.Sent, SendFriendRequestResult.AlreadyPending
-        }, results);
+        Assert.AreSequenceEqual(
+            new SendFriendRequestResult? [] {
+                SendFriendRequestResult.Sent,
+                SendFriendRequestResult.AlreadyPending },
+            results,
+            Microsoft.VisualStudio.TestTools.UnitTesting.SequenceOrder.InAnyOrder);
+    }
+
+    [TestMethod]
+    public async Task
+    SendFriendRequest_CrossedConcurrentRequests_PersistsOnePendingRequestAsync()
+    {
+        await using SocialTestDatabase database = await SocialTestDatabase.CreateAsync();
+        await using AtariGoDbContext firstContext = database.CreateContext();
+        await using AtariGoDbContext secondContext = database.CreateContext();
+        using var mutations = new FriendMutationCoordinator();
+        using AsyncOperationLease held = await mutations.EnterAsync(CancellationToken.None);
+        FriendService first = CreateService(firstContext, mutations);
+        FriendService second = CreateService(secondContext, mutations);
+        Task<SendFriendRequestResult?> send = first.SendFriendRequestAsync(
+            "host",
+            2,
+            CancellationToken.None);
+        Task<SendFriendRequestResult?> crossed = second.SendFriendRequestAsync(
+            "guest",
+            1,
+            CancellationToken.None);
+        held.Dispose();
+        SendFriendRequestResult? [] results = await Task.WhenAll(send, crossed);
+
         Assert.AreEqual(1, await firstContext.FriendRequests.CountAsync());
     }
 
@@ -320,33 +430,148 @@ public sealed class FriendServiceTests
     [TestMethod]
     [DataRow(true)]
     [DataRow(false)]
-    public async Task RespondToFriendRequest_SaveFails_RollsBackAcceptanceAsync(
+    public async Task RespondToFriendRequest_SaveFails_ThrowsDbUpdateExceptionAsync(
         bool failFriendshipInsert)
     {
-        // Arrange
         await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
         DbContextOptions<AtariGoDbContext> options =
-            new DbContextOptionsBuilder<AtariGoDbContext>()
-                .UseSqlServer(database.ConnectionString).Options;
-        await using FriendAcceptanceTestDbContext context =
-            new FriendAcceptanceTestDbContext(options);
+            new DbContextOptionsBuilder<AtariGoDbContext>().UseSqlServer(
+            database.ConnectionString).Options;
+        await using FriendAcceptanceTestDbContext context = new FriendAcceptanceTestDbContext(
+            options);
         await SeedAcceptanceRequestsAsync(context);
         await InstallAcceptanceFailureAsync(context, failFriendshipInsert);
         using var mutations = new FriendMutationCoordinator();
         FriendService service = CreateService(context, mutations);
         var command = new RespondToFriendRequestCommand("guest", 1, true);
 
-        // Act
-        DbUpdateException failure = await Assert.ThrowsExactlyAsync<DbUpdateException>(() =>
-            service.RespondToFriendRequestAsync(command, CancellationToken.None));
+        await Assert.ThrowsExactlyAsync<DbUpdateException>(
+            () => service.RespondToFriendRequestAsync(command, CancellationToken.None));
+    }
 
-        // Assert
-        Assert.IsNotNull(failure.InnerException);
-        StringAssert.Contains(failure.InnerException.Message, "rejected by the test.");
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task RespondToFriendRequest_SaveFails_ProvidesFailureInnerExceptionAsync(
+        bool failFriendshipInsert)
+    {
+        await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
+        DbContextOptions<AtariGoDbContext> options =
+            new DbContextOptionsBuilder<AtariGoDbContext>().UseSqlServer(
+            database.ConnectionString).Options;
+        await using FriendAcceptanceTestDbContext context = new FriendAcceptanceTestDbContext(
+            options);
+        await SeedAcceptanceRequestsAsync(context);
+        await InstallAcceptanceFailureAsync(context, failFriendshipInsert);
+        using var mutations = new FriendMutationCoordinator();
+        FriendService service = CreateService(context, mutations);
+        var command = new RespondToFriendRequestCommand("guest", 1, true);
+        DbUpdateException? failure = await TestExceptionCapture.CaptureAsync<DbUpdateException>(
+            () => service.RespondToFriendRequestAsync(command, CancellationToken.None));
+
+        Assert.IsNotNull(failure?.InnerException);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task
+    RespondToFriendRequest_SaveFails_PreservesDatabaseFailureDetailAsync(
+        bool failFriendshipInsert)
+    {
+        await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
+        DbContextOptions<AtariGoDbContext> options =
+            new DbContextOptionsBuilder<AtariGoDbContext>().UseSqlServer(
+            database.ConnectionString).Options;
+        await using FriendAcceptanceTestDbContext context = new FriendAcceptanceTestDbContext(
+            options);
+        await SeedAcceptanceRequestsAsync(context);
+        await InstallAcceptanceFailureAsync(context, failFriendshipInsert);
+        using var mutations = new FriendMutationCoordinator();
+        FriendService service = CreateService(context, mutations);
+        var command = new RespondToFriendRequestCommand("guest", 1, true);
+        DbUpdateException? failure = await TestExceptionCapture.CaptureAsync<DbUpdateException>(
+            () => service.RespondToFriendRequestAsync(command, CancellationToken.None));
+
+        Assert.Contains("rejected by the test.", failure?.InnerException?.Message ?? string.Empty);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task
+    RespondToFriendRequest_SaveFails_PreservesRequestCountAsync(
+        bool failFriendshipInsert)
+    {
+        await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
+        DbContextOptions<AtariGoDbContext> options =
+            new DbContextOptionsBuilder<AtariGoDbContext>().UseSqlServer(
+            database.ConnectionString).Options;
+        await using FriendAcceptanceTestDbContext context = new FriendAcceptanceTestDbContext(
+            options);
+        await SeedAcceptanceRequestsAsync(context);
+        await InstallAcceptanceFailureAsync(context, failFriendshipInsert);
+        using var mutations = new FriendMutationCoordinator();
+        FriendService service = CreateService(context, mutations);
+        var command = new RespondToFriendRequestCommand("guest", 1, true);
+        DbUpdateException? failure = await TestExceptionCapture.CaptureAsync<DbUpdateException>(
+            () => service.RespondToFriendRequestAsync(command, CancellationToken.None));
         await using AtariGoDbContext verificationContext = database.CreateContext();
+
         Assert.AreEqual(4, await verificationContext.FriendRequests.CountAsync());
-        Assert.IsTrue(await verificationContext.FriendRequests.AnyAsync(
-            request => request.FriendRequestId == 1 && request.State == "Pending"));
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task
+    RespondToFriendRequest_SaveFails_ConfirmsVerificationContextFriendRequestsAnyAsyncRAsync(
+        bool failFriendshipInsert)
+    {
+        await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
+        DbContextOptions<AtariGoDbContext> options =
+            new DbContextOptionsBuilder<AtariGoDbContext>().UseSqlServer(
+            database.ConnectionString).Options;
+        await using FriendAcceptanceTestDbContext context = new FriendAcceptanceTestDbContext(
+            options);
+        await SeedAcceptanceRequestsAsync(context);
+        await InstallAcceptanceFailureAsync(context, failFriendshipInsert);
+        using var mutations = new FriendMutationCoordinator();
+        FriendService service = CreateService(context, mutations);
+        var command = new RespondToFriendRequestCommand("guest", 1, true);
+        DbUpdateException? failure = await TestExceptionCapture.CaptureAsync<DbUpdateException>(
+            () => service.RespondToFriendRequestAsync(command, CancellationToken.None));
+        await using AtariGoDbContext verificationContext = database.CreateContext();
+
+        Assert.IsTrue(
+            await verificationContext.FriendRequests.AnyAsync(
+                request => request.FriendRequestId == 1 && request.State == "Pending"));
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task
+    RespondToFriendRequest_SaveFails_RejectsVerificationContextFriendshipsAnyAsyncAsync(
+        bool failFriendshipInsert)
+    {
+        await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
+        DbContextOptions<AtariGoDbContext> options =
+            new DbContextOptionsBuilder<AtariGoDbContext>().UseSqlServer(
+            database.ConnectionString).Options;
+        await using FriendAcceptanceTestDbContext context = new FriendAcceptanceTestDbContext(
+            options);
+        await SeedAcceptanceRequestsAsync(context);
+        await InstallAcceptanceFailureAsync(context, failFriendshipInsert);
+        using var mutations = new FriendMutationCoordinator();
+        FriendService service = CreateService(context, mutations);
+        var command = new RespondToFriendRequestCommand("guest", 1, true);
+        DbUpdateException? failure = await TestExceptionCapture.CaptureAsync<DbUpdateException>(
+            () => service.RespondToFriendRequestAsync(command, CancellationToken.None));
+        await using AtariGoDbContext verificationContext = database.CreateContext();
+        await verificationContext.FriendRequests.AnyAsync(
+            request => request.FriendRequestId == 1 && request.State == "Pending");
+
         Assert.IsFalse(await verificationContext.Friendships.AnyAsync());
     }
 

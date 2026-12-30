@@ -8,12 +8,33 @@ using AtariGo.Server.Features.Games.Application.Sessions;
 using AtariGo.Server.Data;
 using AtariGo.Server.Data.Entities;
 
+using AtariGo.Server.Tests.Support;
+
 namespace AtariGo.Server.Tests.Features.Games.Application;
 
 [TestClass]
 [TestCategory("Integration")]
 public sealed class GameCommandServiceTests
 {
+    [TestMethod]
+    [DataRow("Black")]
+    [DataRow("White")]
+    public async Task Connect_BothPlayersJoined_QueuesOnlySnapshotEventsAsync(string color)
+    {
+        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
+        using GameSessionConnection black = await database.ConnectAsync("Black");
+        using GameSessionConnection white = await database.ConnectAsync("White");
+        GameSessionConnection player = color == "Black" ? black : white;
+        List<GameSessionDelivery> deliveries = new List<GameSessionDelivery>();
+
+        while (player.Events.TryRead(out GameSessionDelivery? delivery))
+        {
+            deliveries.Add(delivery);
+        }
+
+        Assert.DoesNotContain(delivery => delivery.Snapshot is null, deliveries);
+    }
+
     [TestMethod]
     public async Task AdvanceAsync_WaitingWithOnePlayer_PreservesGraceDeadlineAndVersionAsync()
     {
@@ -150,9 +171,8 @@ public sealed class GameCommandServiceTests
     }
 
     [TestMethod]
-    public async Task ProcessAsync_MoveWriteFails_RollsBackAndDoesNotPublishAsync()
+    public async Task ProcessAsync_MoveWriteFails_ThrowsDbUpdateExceptionAsync()
     {
-        // Arrange
         GameWriteFailureInterceptor interceptor = new GameWriteFailureInterceptor();
         await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync(
             interceptor);
@@ -160,33 +180,190 @@ public sealed class GameCommandServiceTests
         GameSessionConnection white = await database.ConnectAsync("White");
         GameActionCommand move = await database.CreateMoveAsync(new BoardPosition(0, 1));
         Game before = await database.ReadAsync();
-        StoneColor[] previousBoard = (StoneColor[])(await database.ReadProgressAsync())
-            .Board.Board.Clone();
+        StoneColor[] previousBoard =
+            (StoneColor[])(await database.ReadProgressAsync()).Board.Board.Clone();
         DrainEvents(black);
         DrainEvents(white);
         interceptor.FailMoveWrite = true;
-        // Act
-        await Assert.ThrowsAsync<DbUpdateException>(() => database.Coordinator.ProcessAsync(
-            black, move, CancellationToken.None));
+
+        await Assert.ThrowsAsync<DbUpdateException>(
+            () => database.Coordinator.ProcessAsync(black, move, CancellationToken.None));
+    }
+
+    [TestMethod]
+    public async Task ProcessAsync_MoveWriteFails_PreservesExpectedAfterStateVersionAsync()
+    {
+        GameWriteFailureInterceptor interceptor = new GameWriteFailureInterceptor();
+        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync(
+            interceptor);
+        GameSessionConnection black = await database.ConnectAsync("Black");
+        GameSessionConnection white = await database.ConnectAsync("White");
+        GameActionCommand move = await database.CreateMoveAsync(new BoardPosition(0, 1));
+        Game before = await database.ReadAsync();
+        StoneColor[] previousBoard =
+            (StoneColor[])(await database.ReadProgressAsync()).Board.Board.Clone();
+        DrainEvents(black);
+        DrainEvents(white);
+        interceptor.FailMoveWrite = true;
+        await TestExceptionCapture.CaptureAsync<DbUpdateException>(
+            () => database.Coordinator.ProcessAsync(black, move, CancellationToken.None));
         Game after = await database.ReadAsync();
-        // Assert
+
         Assert.AreEqual(before.StateVersion, after.StateVersion);
-        CollectionAssert.AreEqual(previousBoard, (await database.ReadProgressAsync()).Board.Board);
+    }
+
+    [TestMethod]
+    public async Task
+    ProcessAsync_MoveWriteFails_PreservesDatabaseReadProgressAsyncBoardBoardSequenceAsync()
+    {
+        GameWriteFailureInterceptor interceptor = new GameWriteFailureInterceptor();
+        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync(
+            interceptor);
+        GameSessionConnection black = await database.ConnectAsync("Black");
+        GameSessionConnection white = await database.ConnectAsync("White");
+        GameActionCommand move = await database.CreateMoveAsync(new BoardPosition(0, 1));
+        Game before = await database.ReadAsync();
+        StoneColor[] previousBoard =
+            (StoneColor[])(await database.ReadProgressAsync()).Board.Board.Clone();
+        DrainEvents(black);
+        DrainEvents(white);
+        interceptor.FailMoveWrite = true;
+        await TestExceptionCapture.CaptureAsync<DbUpdateException>(
+            () => database.Coordinator.ProcessAsync(black, move, CancellationToken.None));
+        Game after = await database.ReadAsync();
+
+        Assert.AreSequenceEqual(previousBoard, (await database.ReadProgressAsync()).Board.Board);
+    }
+
+    [TestMethod]
+    public async Task ProcessAsync_MoveWriteFails_RejectsBlackEventsTryReadOutAsync()
+    {
+        GameWriteFailureInterceptor interceptor = new GameWriteFailureInterceptor();
+        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync(
+            interceptor);
+        GameSessionConnection black = await database.ConnectAsync("Black");
+        GameSessionConnection white = await database.ConnectAsync("White");
+        GameActionCommand move = await database.CreateMoveAsync(new BoardPosition(0, 1));
+        Game before = await database.ReadAsync();
+        StoneColor[] previousBoard =
+            (StoneColor[])(await database.ReadProgressAsync()).Board.Board.Clone();
+        DrainEvents(black);
+        DrainEvents(white);
+        interceptor.FailMoveWrite = true;
+        await TestExceptionCapture.CaptureAsync<DbUpdateException>(
+            () => database.Coordinator.ProcessAsync(black, move, CancellationToken.None));
+        Game after = await database.ReadAsync();
+
         Assert.IsFalse(black.Events.TryRead(out _));
+    }
+
+    [TestMethod]
+    public async Task ProcessAsync_MoveWriteFails_RejectsWhiteEventsTryReadOutAsync()
+    {
+        GameWriteFailureInterceptor interceptor = new GameWriteFailureInterceptor();
+        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync(
+            interceptor);
+        GameSessionConnection black = await database.ConnectAsync("Black");
+        GameSessionConnection white = await database.ConnectAsync("White");
+        GameActionCommand move = await database.CreateMoveAsync(new BoardPosition(0, 1));
+        Game before = await database.ReadAsync();
+        StoneColor[] previousBoard =
+            (StoneColor[])(await database.ReadProgressAsync()).Board.Board.Clone();
+        DrainEvents(black);
+        DrainEvents(white);
+        interceptor.FailMoveWrite = true;
+        await TestExceptionCapture.CaptureAsync<DbUpdateException>(
+            () => database.Coordinator.ProcessAsync(black, move, CancellationToken.None));
+        Game after = await database.ReadAsync();
+        black.Events.TryRead(out _);
+
         Assert.IsFalse(white.Events.TryRead(out _));
+    }
+
+    [TestMethod]
+    public async Task ProcessAsync_MoveWriteFails_PreservesExpectedContextMovesCountAsyncAsync()
+    {
+        GameWriteFailureInterceptor interceptor = new GameWriteFailureInterceptor();
+        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync(
+            interceptor);
+        GameSessionConnection black = await database.ConnectAsync("Black");
+        GameSessionConnection white = await database.ConnectAsync("White");
+        GameActionCommand move = await database.CreateMoveAsync(new BoardPosition(0, 1));
+        Game before = await database.ReadAsync();
+        StoneColor[] previousBoard =
+            (StoneColor[])(await database.ReadProgressAsync()).Board.Board.Clone();
+        DrainEvents(black);
+        DrainEvents(white);
+        interceptor.FailMoveWrite = true;
+        await TestExceptionCapture.CaptureAsync<DbUpdateException>(
+            () => database.Coordinator.ProcessAsync(black, move, CancellationToken.None));
+        Game after = await database.ReadAsync();
+        black.Events.TryRead(out _);
+        white.Events.TryRead(out _);
         using AtariGoDbContext context = database.CreateContext();
+
         Assert.AreEqual(0, await context.Moves.CountAsync());
+    }
+
+    [TestMethod]
+    public async Task Process_MoveWriteFails_PreservesExpectedContextMovesCountAsyncAsync()
+    {
+        GameWriteFailureInterceptor interceptor = new GameWriteFailureInterceptor();
+        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync(
+            interceptor);
+        GameSessionConnection black = await database.ConnectAsync("Black");
+        GameSessionConnection white = await database.ConnectAsync("White");
+        GameActionCommand move = await database.CreateMoveAsync(new BoardPosition(0, 1));
+        Game before = await database.ReadAsync();
+        StoneColor[] previousBoard =
+            (StoneColor[])(await database.ReadProgressAsync()).Board.Board.Clone();
+        DrainEvents(black);
+        DrainEvents(white);
+        interceptor.FailMoveWrite = true;
+        await TestExceptionCapture.CaptureAsync<DbUpdateException>(
+            () => database.Coordinator.ProcessAsync(black, move, CancellationToken.None));
+        Game after = await database.ReadAsync();
+        black.Events.TryRead(out _);
+        white.Events.TryRead(out _);
+        using AtariGoDbContext context = database.CreateContext();
         interceptor.FailMoveWrite = false;
         await database.Coordinator.ProcessAsync(black, move, CancellationToken.None);
+
         Assert.AreEqual(1, await context.Moves.CountAsync());
+    }
+
+    [TestMethod]
+    public async Task
+    ProcessAsync_MoveWriteFails_ReturnsBlackDatabaseReadProgressAsyncBoardBoardSecondAsync()
+    {
+        GameWriteFailureInterceptor interceptor = new GameWriteFailureInterceptor();
+        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync(
+            interceptor);
+        GameSessionConnection black = await database.ConnectAsync("Black");
+        GameSessionConnection white = await database.ConnectAsync("White");
+        GameActionCommand move = await database.CreateMoveAsync(new BoardPosition(0, 1));
+        Game before = await database.ReadAsync();
+        StoneColor[] previousBoard =
+            (StoneColor[])(await database.ReadProgressAsync()).Board.Board.Clone();
+        DrainEvents(black);
+        DrainEvents(white);
+        interceptor.FailMoveWrite = true;
+        await TestExceptionCapture.CaptureAsync<DbUpdateException>(
+            () => database.Coordinator.ProcessAsync(black, move, CancellationToken.None));
+        Game after = await database.ReadAsync();
+        black.Events.TryRead(out _);
+        white.Events.TryRead(out _);
+        using AtariGoDbContext context = database.CreateContext();
+        interceptor.FailMoveWrite = false;
+        await database.Coordinator.ProcessAsync(black, move, CancellationToken.None);
+
         Assert.AreEqual(StoneColor.Black, (await database.ReadProgressAsync()).Board.Board[1]);
     }
 
     private static void DrainEvents(GameSessionConnection connection)
     {
-        while (connection.Events.TryRead(out GameSessionDelivery? delivery))
+        while (connection.Events.TryRead(out _))
         {
-            Assert.IsNotNull(delivery.Snapshot);
         }
     }
 }

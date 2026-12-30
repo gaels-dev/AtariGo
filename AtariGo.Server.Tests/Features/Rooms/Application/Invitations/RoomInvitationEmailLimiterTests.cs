@@ -62,16 +62,13 @@ public sealed class RoomInvitationEmailLimiterTests
     [TestMethod]
     public async Task TryReserve_ConcurrentCalls_AdmitsOnlyOnePendingDeliveryAsync()
     {
-        // Arrange
         var time = new ManualTimeProvider();
         var limiter = new RoomInvitationEmailLimiter(time);
         RoomInvitationEntry invitation = Create(1, 1);
+        int[] results = await Task.WhenAll(
+            Enumerable.Range(0, 20).Select(_ => Task.Run(() => limiter.TryReserve(invitation))));
 
-        // Act
-        int[] results = await Task.WhenAll(Enumerable.Range(0, 20)
-            .Select(_ => Task.Run(() => limiter.TryReserve(invitation))));
-        // Assert
-        Assert.AreEqual(1, results.Count(result => result == 0));
+        Assert.ContainsSingle(result => result == 0, results);
     }
 
     [TestMethod]

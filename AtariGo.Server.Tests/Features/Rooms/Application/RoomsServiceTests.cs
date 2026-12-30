@@ -270,21 +270,18 @@ public sealed class RoomsServiceTests
     [TestMethod]
     public void CreatePrivateRoom_DifferentHosts_GeneratesUniqueInvitationCodes()
     {
-        // Arrange
         using RoomTestContext context = new RoomTestContext();
         const int roomCount = 32;
         List<string> codes = new List<string>();
-
-        // Act
         for (int userId = 1; userId <= roomCount; userId++)
         {
             RoomOperationResult created = context.Service.CreatePrivateRoom(
-                new LobbyParticipant(userId, "Host"), new LobbyConfiguration(1, 0, 30));
+                new LobbyParticipant(userId, "Host"),
+                new LobbyConfiguration(1, 0, 30));
             codes.Add(RequireRoom(created).InvitationCode);
         }
 
-        // Assert
-        Assert.AreEqual(roomCount, codes.Distinct(StringComparer.Ordinal).Count());
+        Assert.HasCount(roomCount, codes.Distinct(StringComparer.Ordinal));
     }
 
     [TestMethod]

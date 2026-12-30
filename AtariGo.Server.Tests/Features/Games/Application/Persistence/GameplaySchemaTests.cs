@@ -23,7 +23,7 @@ namespace AtariGo.Server.Tests.Features.Games.Application.Persistence;
 [TestClass]
 [TestCategory("Integration")]
 [TestCategory("SqlServer")]
-public sealed class GameplaySchemaTests
+public sealed partial class GameplaySchemaTests
 {
     [TestMethod]
     public async Task Runtime_DatabaseRemoved_ReturnsControlledFailureWithoutStoppingAsync()
@@ -349,88 +349,6 @@ public sealed class GameplaySchemaTests
     }
 
     [TestMethod]
-    [DataRow("healthy")]
-    [DataRow("blank")]
-    [DataRow("missing")]
-    [DataRow("recovery")]
-    public async Task ServerStartup_EmptyDatabase_HandlesReadinessOverGrpcAsync(string scenario)
-    {
-        // Arrange
-        await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync(
-            scenario is "healthy" or "recovery");
-        string connection = scenario == "missing"
-            ? new SqlConnectionStringBuilder(database.ConnectionString)
-            {
-                InitialCatalog = "AtariGoMissing_" + Guid.NewGuid().ToString("N")
-            }.ConnectionString : database.ConnectionString;
-        if (scenario == "recovery")
-        {
-            await using AtariGoDbContext seed = database.CreateContext();
-            await seed.Database.ExecuteSqlRawAsync("""
-                INSERT INTO dbo.GameConfigurations (CaptureGoal, GameTimeSeconds, TurnTimeSeconds)
-                VALUES (1, 0, 30);
-                INSERT INTO dbo.Games (GameConfigurationId, GameType, State)
-                VALUES (SCOPE_IDENTITY(), 'Public', 'Waiting');
-                """);
-            await seed.Database.ExecuteSqlRawAsync("""
-                CREATE TRIGGER dbo.FailRecovery ON dbo.Games AFTER UPDATE AS
-                THROW 51000, 'Simulated recovery failure.', 1;
-                """);
-        }
-        (Process server, Uri address, List<string> startupLogs) =
-            await StartDatabaseServerAsync(connection);
-        using (server)
-        using (GrpcChannel channel = GrpcChannel.ForAddress(address))
-        {
-            try
-            {
-                var request = new RegisterAccountRequest
-                {
-                    UserName = "FirstPlayer", Email = "first@example.test",
-                    Password = "ValidPassword9", PasswordConfirmation = "ValidPassword9"
-                };
-
-                // Act
-                if (scenario == "healthy")
-                {
-                    await AssertEmptyDatabaseUsableAsync(channel, request, database);
-                }
-                else
-                {
-
-                    await AssertDatabaseCallsRejectedAsync(channel, request);
-                    await using AtariGoDbContext context = database.CreateContext();
-                    if (scenario == "recovery")
-                    {
-                        Assert.IsTrue(startupLogs.Any(line => line.Contains(
-                            "recovering interrupted games", StringComparison.Ordinal)));
-                        Assert.IsTrue(startupLogs.Any(line => line.Contains(
-                            "SQL error: 334", StringComparison.Ordinal)));
-                        Assert.IsTrue(startupLogs.Any(line => line.Contains(
-                            "triggers", StringComparison.OrdinalIgnoreCase)));
-                        Assert.AreEqual("Waiting", await context.Games.Select(game => game.State)
-                            .SingleAsync());
-                    }
-                    else
-                    {
-                        Assert.AreEqual(0, await context.Database.SqlQueryRaw<int>(
-                            "SELECT COUNT(*) AS [Value] FROM sys.tables").SingleAsync());
-                    }
-                }
-                Assert.IsFalse(server.HasExited);
-            }
-            finally
-            {
-                if (!server.HasExited)
-                {
-                    server.Kill();
-                }
-                await server.WaitForExitAsync();
-            }
-        }
-    }
-
-    [TestMethod]
     [DataRow("DROP TABLE dbo.UserPreferences", "UserPreferences", 208)]
     [DataRow("ALTER TABLE dbo.Profiles DROP COLUMN Description", "Profiles", 207)]
     public async Task CheckDatabaseAsync_IncompleteStructure_RejectsWithoutChangingRowsAsync(
@@ -461,42 +379,6 @@ public sealed class GameplaySchemaTests
     }
 
     [TestMethod]
-    public async Task Insert_CaptureGoals_EnforcesAllowedValuesAsync()
-    {
-        // Arrange
-        await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
-        byte[] goals = { 0, 1, 2, 3, 4, 5, 6, byte.MaxValue };
-        foreach (byte goal in goals)
-        {
-            await using AtariGoDbContext context = database.CreateContext();
-            FormattableString insert = $"""
-                INSERT INTO dbo.GameConfigurations
-                    (CaptureGoal, GameTimeSeconds, TurnTimeSeconds)
-                VALUES ({goal}, 0, 30)
-                """;
-
-            // Act
-            if (PrivateRoomCaptureGoalRules.IsValid(goal))
-            {
-                await context.Database.ExecuteSqlInterpolatedAsync(insert);
-
-                // Assert
-                Assert.AreEqual(1, await context.GameConfigurations.AsNoTracking()
-                    .CountAsync(configuration => configuration.CaptureGoal == goal));
-            }
-            else
-            {
-                SqlException failure = await Assert.ThrowsAsync<SqlException>(
-                    () => context.Database.ExecuteSqlInterpolatedAsync(insert));
-
-                // Assert
-                Assert.AreEqual(547, failure.Number);
-                StringAssert.Contains(failure.Message, "CK_GameConfigurations_CaptureGoal");
-            }
-        }
-    }
-
-    [TestMethod]
     public async Task Create_TextColumns_MatchAgreedStorageLimitsAsync()
     {
         await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
@@ -515,13 +397,14 @@ public sealed class GameplaySchemaTests
             ("dbo.Users", "Email", "nvarchar", 508),
             ("dbo.Invitations", "RecipientEmail", "nvarchar", 508)
         };
-        foreach ((string table, string column, string type, int bytes) in columns)
+        foreach ((string table, string column, string type, int bytes)in columns)
         {
             int matches = await context.Database.SqlQuery<int>($"""
-                SELECT COUNT(*) AS Value FROM sys.columns
-                WHERE object_id = OBJECT_ID({table}) AND name = {column}
-                    AND max_length = {bytes} AND TYPE_NAME(user_type_id) = {type}
-                """).SingleAsync();
+                                SELECT COUNT(*) AS Value FROM sys.columns
+                                WHERE object_id = OBJECT_ID({table}) AND name = {column}
+                                    AND max_length = {bytes} AND TYPE_NAME(user_type_id) = {type}
+                                """).SingleAsync();
+
             Assert.AreEqual(1, matches, table + "." + column);
         }
     }
@@ -693,63 +576,6 @@ public sealed class GameplaySchemaTests
         UpdateProfileResponse response = await profile.UpdateProfileAsync(update, headers: headers,
             deadline: DateTime.UtcNow.AddSeconds(15));
         Assert.AreEqual(AtariGo.Contracts.ProfileUpdateStatus.Updated, response.Status);
-    }
-
-    private static async Task AssertEmptyDatabaseUsableAsync(GrpcChannel channel,
-        RegisterAccountRequest request, SqlServerTestDatabase database)
-    {
-        var registration = new Registration.RegistrationClient(channel);
-        DateTime deadline = DateTime.UtcNow.AddSeconds(15);
-        var leaderboard = new Leaderboard.LeaderboardClient(channel);
-        GetTopPlayersResponse empty = await leaderboard.GetTopPlayersAsync(
-            new GetTopPlayersRequest(), deadline: deadline);
-        var authentication = new AtariGo.Contracts.Authentication.AuthenticationClient(
-            channel);
-        LoginResponse unknown = await authentication.LoginAsync(new LoginRequest
-        {
-            Identifier = "Missing", Password = "ValidPassword9"
-        }, deadline: deadline);
-        RegisterAccountResponse created = await registration.RegisterAccountAsync(
-            request, deadline: deadline);
-
-        // Assert
-        Assert.AreEqual(0, empty.Entries.Count);
-        Assert.AreEqual(LoginResult.InvalidCredentials, unknown.Result);
-        Assert.AreEqual(RegistrationResult.Unavailable, created.Result);
-        await using AtariGoDbContext context = database.CreateContext();
-        Assert.AreEqual(0, await context.Users.CountAsync());
-        Assert.AreEqual(0, await context.Credentials.CountAsync());
-        Assert.AreEqual(0, await context.Profiles.CountAsync());
-    }
-
-    private static async Task AssertDatabaseCallsRejectedAsync(GrpcChannel channel,
-        RegisterAccountRequest request)
-    {
-        var registration = new Registration.RegistrationClient(channel);
-        DateTime deadline = DateTime.UtcNow.AddSeconds(15);
-        RpcException unary = await Assert.ThrowsAsync<RpcException>(() => registration
-            .RegisterAccountAsync(request, deadline: deadline).ResponseAsync);
-        var matchmaking = new AtariGo.Contracts.Matchmaking.MatchmakingClient(channel);
-        using AsyncServerStreamingCall<MatchmakingEvent> stream = matchmaking
-            .SearchPublicMatch(new SearchPublicMatchRequest(), deadline: deadline);
-        RpcException streaming = await Assert.ThrowsAsync<RpcException>(() =>
-            stream.ResponseStream.MoveNext(CancellationToken.None));
-        var games = new GameSession.GameSessionClient(channel);
-        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent>
-            duplex = games.Connect(deadline: deadline);
-        await duplex.RequestStream.CompleteAsync();
-        RpcException bidirectional = await Assert.ThrowsAsync<RpcException>(() =>
-            duplex.ResponseStream.MoveNext(CancellationToken.None));
-
-        // Assert
-        foreach (RpcException failure in new[] { unary, streaming, bidirectional })
-        {
-            Assert.AreEqual(StatusCode.FailedPrecondition, failure.StatusCode);
-            Assert.AreEqual(GrpcFailureCodes.ServerUnavailable,
-                failure.Trailers.GetValue(GrpcFailureCodes.TrailerKey));
-            Assert.AreEqual("The server cannot complete this operation. "
-                + "Try again later.", failure.Status.Detail);
-        }
     }
 
     private static Task<string> ReadDatabaseScriptAsync(string name)

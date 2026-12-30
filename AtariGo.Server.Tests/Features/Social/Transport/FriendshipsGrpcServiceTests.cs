@@ -18,9 +18,8 @@ public sealed class FriendshipsGrpcServiceTests
 
     [TestMethod]
     public async Task
-        RemoveFriendship_TwoConnectedClients_ReceiveRemovalAndReconnectWithoutFriendAsync()
+    RemoveFriendship_TwoConnectedClients_ConfirmsHostResponseStreamMoveNextTimeoutTokenAsync()
     {
-        // Arrange
         await using SocialGrpcTestHost server = await SocialGrpcTestHost.StartAsync();
         await using AtariGoDbContext context = server.Database.CreateContext();
         await context.Database.ExecuteSqlRawAsync(
@@ -30,34 +29,355 @@ public sealed class FriendshipsGrpcServiceTests
         var sessions = new Session.SessionClient(channel);
         var friendships = new Friendships.FriendshipsClient(channel);
         using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> host =
-            sessions.Connect(Options("host", timeout.Token));
+            sessions.Connect(
+            Options("host", timeout.Token));
         await host.RequestStream.WriteAsync(Connected());
-        Assert.IsTrue(await host.ResponseStream.MoveNext(timeout.Token));
-        using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> guest =
-            sessions.Connect(Options("guest", timeout.Token));
-        await guest.RequestStream.WriteAsync(Connected());
-        Assert.IsTrue(await guest.ResponseStream.MoveNext(timeout.Token));
-        Assert.IsTrue(await host.ResponseStream.MoveNext(timeout.Token));
 
-        // Act
+        Assert.IsTrue(await host.ResponseStream.MoveNext(timeout.Token));
+    }
+
+    [TestMethod]
+    public async Task
+    RemoveFriendship_TwoConnectedClients_NotifiesFriendAsync()
+    {
+        await using SocialGrpcTestHost server = await SocialGrpcTestHost.StartAsync();
+        await using AtariGoDbContext context = server.Database.CreateContext();
+        await context.Database.ExecuteSqlRawAsync(
+            "INSERT INTO Friendships VALUES (1, 2, '2026-01-01');");
+        using GrpcChannel channel = GrpcChannel.ForAddress(server.Address);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(TestTimeoutSeconds));
+        var sessions = new Session.SessionClient(channel);
+        var friendships = new Friendships.FriendshipsClient(channel);
+        using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> host =
+            sessions.Connect(
+            Options("host", timeout.Token));
+        await host.RequestStream.WriteAsync(Connected());
+        await host.ResponseStream.MoveNext(timeout.Token);
+        using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> guest =
+            sessions.Connect(
+            Options("guest", timeout.Token));
+        await guest.RequestStream.WriteAsync(Connected());
+
+        Assert.IsTrue(await guest.ResponseStream.MoveNext(timeout.Token));
+    }
+
+    [TestMethod]
+    public async Task
+    RemoveFriendship_TwoConnectedClients_NotifiesHostAsync()
+    {
+        await using SocialGrpcTestHost server = await SocialGrpcTestHost.StartAsync();
+        await using AtariGoDbContext context = server.Database.CreateContext();
+        await context.Database.ExecuteSqlRawAsync(
+            "INSERT INTO Friendships VALUES (1, 2, '2026-01-01');");
+        using GrpcChannel channel = GrpcChannel.ForAddress(server.Address);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(TestTimeoutSeconds));
+        var sessions = new Session.SessionClient(channel);
+        var friendships = new Friendships.FriendshipsClient(channel);
+        using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> host =
+            sessions.Connect(
+            Options("host", timeout.Token));
+        await host.RequestStream.WriteAsync(Connected());
+        await host.ResponseStream.MoveNext(timeout.Token);
+        using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> guest =
+            sessions.Connect(
+            Options("guest", timeout.Token));
+        await guest.RequestStream.WriteAsync(Connected());
+        await guest.ResponseStream.MoveNext(timeout.Token);
+
+        Assert.IsTrue(await host.ResponseStream.MoveNext(timeout.Token));
+    }
+
+    [TestMethod]
+    public async Task RemoveFriendship_TwoConnectedClients_ReturnsRemovedRemovedStatusAsync()
+    {
+        await using SocialGrpcTestHost server = await SocialGrpcTestHost.StartAsync();
+        await using AtariGoDbContext context = server.Database.CreateContext();
+        await context.Database.ExecuteSqlRawAsync(
+            "INSERT INTO Friendships VALUES (1, 2, '2026-01-01');");
+        using GrpcChannel channel = GrpcChannel.ForAddress(server.Address);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(TestTimeoutSeconds));
+        var sessions = new Session.SessionClient(channel);
+        var friendships = new Friendships.FriendshipsClient(channel);
+        using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> host =
+            sessions.Connect(
+            Options("host", timeout.Token));
+        await host.RequestStream.WriteAsync(Connected());
+        await host.ResponseStream.MoveNext(timeout.Token);
+        using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> guest =
+            sessions.Connect(
+            Options("guest", timeout.Token));
+        await guest.RequestStream.WriteAsync(Connected());
+        await guest.ResponseStream.MoveNext(timeout.Token);
+        await host.ResponseStream.MoveNext(timeout.Token);
         RemoveFriendshipResponse removed = await friendships.RemoveFriendshipAsync(
-            new RemoveFriendshipRequest { FriendUserId = 2 }, Options("host", timeout.Token));
+            new RemoveFriendshipRequest { FriendUserId = 2 },
+            Options("host", timeout.Token));
         bool hostReceived = await host.ResponseStream.MoveNext(timeout.Token);
         bool guestReceived = await guest.ResponseStream.MoveNext(timeout.Token);
         using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> reconnected =
-            sessions.Connect(Options("host", timeout.Token));
+            sessions.Connect(
+            Options("host", timeout.Token));
         await reconnected.RequestStream.WriteAsync(Connected());
         bool receivedSnapshot = await reconnected.ResponseStream.MoveNext(timeout.Token);
 
-        // Assert
         Assert.AreEqual(RemoveFriendshipStatus.Removed, removed.Status);
+    }
+
+    [TestMethod]
+    public async Task RemoveFriendship_TwoConnectedClients_ConfirmsHostReceivedAsync()
+    {
+        await using SocialGrpcTestHost server = await SocialGrpcTestHost.StartAsync();
+        await using AtariGoDbContext context = server.Database.CreateContext();
+        await context.Database.ExecuteSqlRawAsync(
+            "INSERT INTO Friendships VALUES (1, 2, '2026-01-01');");
+        using GrpcChannel channel = GrpcChannel.ForAddress(server.Address);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(TestTimeoutSeconds));
+        var sessions = new Session.SessionClient(channel);
+        var friendships = new Friendships.FriendshipsClient(channel);
+        using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> host =
+            sessions.Connect(
+            Options("host", timeout.Token));
+        await host.RequestStream.WriteAsync(Connected());
+        await host.ResponseStream.MoveNext(timeout.Token);
+        using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> guest =
+            sessions.Connect(
+            Options("guest", timeout.Token));
+        await guest.RequestStream.WriteAsync(Connected());
+        await guest.ResponseStream.MoveNext(timeout.Token);
+        await host.ResponseStream.MoveNext(timeout.Token);
+        RemoveFriendshipResponse removed = await friendships.RemoveFriendshipAsync(
+            new RemoveFriendshipRequest { FriendUserId = 2 },
+            Options("host", timeout.Token));
+        bool hostReceived = await host.ResponseStream.MoveNext(timeout.Token);
+        bool guestReceived = await guest.ResponseStream.MoveNext(timeout.Token);
+        using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> reconnected =
+            sessions.Connect(
+            Options("host", timeout.Token));
+        await reconnected.RequestStream.WriteAsync(Connected());
+        bool receivedSnapshot = await reconnected.ResponseStream.MoveNext(timeout.Token);
+
         Assert.IsTrue(hostReceived);
+    }
+
+    [TestMethod]
+    public async Task RemoveFriendship_TwoConnectedClients_ConfirmsGuestReceivedAsync()
+    {
+        await using SocialGrpcTestHost server = await SocialGrpcTestHost.StartAsync();
+        await using AtariGoDbContext context = server.Database.CreateContext();
+        await context.Database.ExecuteSqlRawAsync(
+            "INSERT INTO Friendships VALUES (1, 2, '2026-01-01');");
+        using GrpcChannel channel = GrpcChannel.ForAddress(server.Address);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(TestTimeoutSeconds));
+        var sessions = new Session.SessionClient(channel);
+        var friendships = new Friendships.FriendshipsClient(channel);
+        using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> host =
+            sessions.Connect(
+            Options("host", timeout.Token));
+        await host.RequestStream.WriteAsync(Connected());
+        await host.ResponseStream.MoveNext(timeout.Token);
+        using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> guest =
+            sessions.Connect(
+            Options("guest", timeout.Token));
+        await guest.RequestStream.WriteAsync(Connected());
+        await guest.ResponseStream.MoveNext(timeout.Token);
+        await host.ResponseStream.MoveNext(timeout.Token);
+        RemoveFriendshipResponse removed = await friendships.RemoveFriendshipAsync(
+            new RemoveFriendshipRequest { FriendUserId = 2 },
+            Options("host", timeout.Token));
+        bool hostReceived = await host.ResponseStream.MoveNext(timeout.Token);
+        bool guestReceived = await guest.ResponseStream.MoveNext(timeout.Token);
+        using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> reconnected =
+            sessions.Connect(
+            Options("host", timeout.Token));
+        await reconnected.RequestStream.WriteAsync(Connected());
+        bool receivedSnapshot = await reconnected.ResponseStream.MoveNext(timeout.Token);
+
         Assert.IsTrue(guestReceived);
+    }
+
+    [TestMethod]
+    public async Task
+    RemoveFriendship_TwoConnectedClients_IdentifiesRemovedFriendForHostAsync()
+    {
+        await using SocialGrpcTestHost server = await SocialGrpcTestHost.StartAsync();
+        await using AtariGoDbContext context = server.Database.CreateContext();
+        await context.Database.ExecuteSqlRawAsync(
+            "INSERT INTO Friendships VALUES (1, 2, '2026-01-01');");
+        using GrpcChannel channel = GrpcChannel.ForAddress(server.Address);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(TestTimeoutSeconds));
+        var sessions = new Session.SessionClient(channel);
+        var friendships = new Friendships.FriendshipsClient(channel);
+        using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> host =
+            sessions.Connect(
+            Options("host", timeout.Token));
+        await host.RequestStream.WriteAsync(Connected());
+        await host.ResponseStream.MoveNext(timeout.Token);
+        using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> guest =
+            sessions.Connect(
+            Options("guest", timeout.Token));
+        await guest.RequestStream.WriteAsync(Connected());
+        await guest.ResponseStream.MoveNext(timeout.Token);
+        await host.ResponseStream.MoveNext(timeout.Token);
+        RemoveFriendshipResponse removed = await friendships.RemoveFriendshipAsync(
+            new RemoveFriendshipRequest { FriendUserId = 2 },
+            Options("host", timeout.Token));
+        bool hostReceived = await host.ResponseStream.MoveNext(timeout.Token);
+        bool guestReceived = await guest.ResponseStream.MoveNext(timeout.Token);
+        using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> reconnected =
+            sessions.Connect(
+            Options("host", timeout.Token));
+        await reconnected.RequestStream.WriteAsync(Connected());
+        bool receivedSnapshot = await reconnected.ResponseStream.MoveNext(timeout.Token);
+
         Assert.AreEqual(2, host.ResponseStream.Current.FriendshipRemoved.FriendUserId);
+    }
+
+    [TestMethod]
+    public async Task
+    RemoveFriendship_TwoConnectedClients_IdentifiesRemovedFriendForGuestAsync()
+    {
+        await using SocialGrpcTestHost server = await SocialGrpcTestHost.StartAsync();
+        await using AtariGoDbContext context = server.Database.CreateContext();
+        await context.Database.ExecuteSqlRawAsync(
+            "INSERT INTO Friendships VALUES (1, 2, '2026-01-01');");
+        using GrpcChannel channel = GrpcChannel.ForAddress(server.Address);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(TestTimeoutSeconds));
+        var sessions = new Session.SessionClient(channel);
+        var friendships = new Friendships.FriendshipsClient(channel);
+        using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> host =
+            sessions.Connect(
+            Options("host", timeout.Token));
+        await host.RequestStream.WriteAsync(Connected());
+        await host.ResponseStream.MoveNext(timeout.Token);
+        using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> guest =
+            sessions.Connect(
+            Options("guest", timeout.Token));
+        await guest.RequestStream.WriteAsync(Connected());
+        await guest.ResponseStream.MoveNext(timeout.Token);
+        await host.ResponseStream.MoveNext(timeout.Token);
+        RemoveFriendshipResponse removed = await friendships.RemoveFriendshipAsync(
+            new RemoveFriendshipRequest { FriendUserId = 2 },
+            Options("host", timeout.Token));
+        bool hostReceived = await host.ResponseStream.MoveNext(timeout.Token);
+        bool guestReceived = await guest.ResponseStream.MoveNext(timeout.Token);
+        using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> reconnected =
+            sessions.Connect(
+            Options("host", timeout.Token));
+        await reconnected.RequestStream.WriteAsync(Connected());
+        bool receivedSnapshot = await reconnected.ResponseStream.MoveNext(timeout.Token);
+
         Assert.AreEqual(1, guest.ResponseStream.Current.FriendshipRemoved.FriendUserId);
+    }
+
+    [TestMethod]
+    public async Task RemoveFriendship_TwoConnectedClients_RejectsContextFriendshipsAnyAsyncAsync()
+    {
+        await using SocialGrpcTestHost server = await SocialGrpcTestHost.StartAsync();
+        await using AtariGoDbContext context = server.Database.CreateContext();
+        await context.Database.ExecuteSqlRawAsync(
+            "INSERT INTO Friendships VALUES (1, 2, '2026-01-01');");
+        using GrpcChannel channel = GrpcChannel.ForAddress(server.Address);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(TestTimeoutSeconds));
+        var sessions = new Session.SessionClient(channel);
+        var friendships = new Friendships.FriendshipsClient(channel);
+        using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> host =
+            sessions.Connect(
+            Options("host", timeout.Token));
+        await host.RequestStream.WriteAsync(Connected());
+        await host.ResponseStream.MoveNext(timeout.Token);
+        using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> guest =
+            sessions.Connect(
+            Options("guest", timeout.Token));
+        await guest.RequestStream.WriteAsync(Connected());
+        await guest.ResponseStream.MoveNext(timeout.Token);
+        await host.ResponseStream.MoveNext(timeout.Token);
+        RemoveFriendshipResponse removed = await friendships.RemoveFriendshipAsync(
+            new RemoveFriendshipRequest { FriendUserId = 2 },
+            Options("host", timeout.Token));
+        bool hostReceived = await host.ResponseStream.MoveNext(timeout.Token);
+        bool guestReceived = await guest.ResponseStream.MoveNext(timeout.Token);
+        using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> reconnected =
+            sessions.Connect(
+            Options("host", timeout.Token));
+        await reconnected.RequestStream.WriteAsync(Connected());
+        bool receivedSnapshot = await reconnected.ResponseStream.MoveNext(timeout.Token);
+
         Assert.IsFalse(await context.Friendships.AnyAsync());
+    }
+
+    [TestMethod]
+    public async Task RemoveFriendship_TwoConnectedClients_ConfirmsReceivedSnapshotAsync()
+    {
+        await using SocialGrpcTestHost server = await SocialGrpcTestHost.StartAsync();
+        await using AtariGoDbContext context = server.Database.CreateContext();
+        await context.Database.ExecuteSqlRawAsync(
+            "INSERT INTO Friendships VALUES (1, 2, '2026-01-01');");
+        using GrpcChannel channel = GrpcChannel.ForAddress(server.Address);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(TestTimeoutSeconds));
+        var sessions = new Session.SessionClient(channel);
+        var friendships = new Friendships.FriendshipsClient(channel);
+        using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> host =
+            sessions.Connect(
+            Options("host", timeout.Token));
+        await host.RequestStream.WriteAsync(Connected());
+        await host.ResponseStream.MoveNext(timeout.Token);
+        using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> guest =
+            sessions.Connect(
+            Options("guest", timeout.Token));
+        await guest.RequestStream.WriteAsync(Connected());
+        await guest.ResponseStream.MoveNext(timeout.Token);
+        await host.ResponseStream.MoveNext(timeout.Token);
+        RemoveFriendshipResponse removed = await friendships.RemoveFriendshipAsync(
+            new RemoveFriendshipRequest { FriendUserId = 2 },
+            Options("host", timeout.Token));
+        bool hostReceived = await host.ResponseStream.MoveNext(timeout.Token);
+        bool guestReceived = await guest.ResponseStream.MoveNext(timeout.Token);
+        using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> reconnected =
+            sessions.Connect(
+            Options("host", timeout.Token));
+        await reconnected.RequestStream.WriteAsync(Connected());
+        bool receivedSnapshot = await reconnected.ResponseStream.MoveNext(timeout.Token);
+        await context.Friendships.AnyAsync();
+
         Assert.IsTrue(receivedSnapshot);
-        Assert.HasCount(0, reconnected.ResponseStream.Current.FriendPresenceSnapshot.Friends);
+    }
+
+    [TestMethod]
+    public async Task
+    RemoveFriendship_TwoConnectedClients_ReconnectsWithoutRemovedFriendAsync()
+    {
+        await using SocialGrpcTestHost server = await SocialGrpcTestHost.StartAsync();
+        await using AtariGoDbContext context = server.Database.CreateContext();
+        await context.Database.ExecuteSqlRawAsync(
+            "INSERT INTO Friendships VALUES (1, 2, '2026-01-01');");
+        using GrpcChannel channel = GrpcChannel.ForAddress(server.Address);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(TestTimeoutSeconds));
+        var sessions = new Session.SessionClient(channel);
+        var friendships = new Friendships.FriendshipsClient(channel);
+        using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> host =
+            sessions.Connect(
+            Options("host", timeout.Token));
+        await host.RequestStream.WriteAsync(Connected());
+        await host.ResponseStream.MoveNext(timeout.Token);
+        using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> guest =
+            sessions.Connect(
+            Options("guest", timeout.Token));
+        await guest.RequestStream.WriteAsync(Connected());
+        await guest.ResponseStream.MoveNext(timeout.Token);
+        await host.ResponseStream.MoveNext(timeout.Token);
+        RemoveFriendshipResponse removed = await friendships.RemoveFriendshipAsync(
+            new RemoveFriendshipRequest { FriendUserId = 2 },
+            Options("host", timeout.Token));
+        bool hostReceived = await host.ResponseStream.MoveNext(timeout.Token);
+        bool guestReceived = await guest.ResponseStream.MoveNext(timeout.Token);
+        using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> reconnected =
+            sessions.Connect(
+            Options("host", timeout.Token));
+        await reconnected.RequestStream.WriteAsync(Connected());
+        bool receivedSnapshot = await reconnected.ResponseStream.MoveNext(timeout.Token);
+        await context.Friendships.AnyAsync();
+
+        Assert.IsEmpty(reconnected.ResponseStream.Current.FriendPresenceSnapshot.Friends);
     }
 
     [TestMethod]

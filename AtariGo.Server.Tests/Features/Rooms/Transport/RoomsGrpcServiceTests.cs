@@ -141,25 +141,31 @@ public sealed class RoomsGrpcServiceTests
     [TestMethod]
     public async Task JoinRoom_ConcurrentRequests_AssignsExactlyOneOpponentAsync()
     {
-        // Arrange
         await using WebApplication app = await StartServerAsync();
         using GrpcChannel channel = GrpcChannel.ForAddress(app.Urls.Single());
         var client = new Contracts.Rooms.RoomsClient(channel);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(TestTimeoutSeconds));
         CreatePrivateRoomResponse created = await client.CreatePrivateRoomAsync(
-            CreateRoomRequest(), CreateOptions("host", timeout.Token));
-        var request = new JoinRoomRequest { InvitationCode = created.Room.InvitationCode };
-
-        // Act
+            CreateRoomRequest(),
+            CreateOptions("host", timeout.Token));
+        var request = new JoinRoomRequest
+        {
+            InvitationCode = created.Room.InvitationCode
+        };
         Task<StatusCode> guest = JoinAndGetStatusAsync(
-            client, request, CreateOptions("guest", timeout.Token));
+            client,
+            request,
+            CreateOptions("guest", timeout.Token));
         Task<StatusCode> other = JoinAndGetStatusAsync(
-            client, request, CreateOptions("other", timeout.Token));
+            client,
+            request,
+            CreateOptions("other", timeout.Token));
         StatusCode[] results = await Task.WhenAll(guest, other);
 
-        // Assert
-        CollectionAssert.AreEquivalent(
-            new[] { StatusCode.OK, StatusCode.ResourceExhausted }, results);
+        Assert.AreSequenceEqual(
+            new[] { StatusCode.OK, StatusCode.ResourceExhausted },
+            results,
+            Microsoft.VisualStudio.TestTools.UnitTesting.SequenceOrder.InAnyOrder);
     }
 
     [TestMethod]

@@ -59,13 +59,16 @@ public sealed class GameRulesEngineTests
         GameState initial = new GameState();
         StoneColor[] previousBoard = (StoneColor[])initial.Board.Clone();
         MoveResult first = _engine.SubmitMove(
-            initial, new MoveCommand(StoneColor.Black, new BoardPosition(0, 1)));
+            initial,
+            new MoveCommand(StoneColor.Black, new BoardPosition(0, 1)));
         MoveResult second = _engine.SubmitMove(
-            first.State, new MoveCommand(StoneColor.White, new BoardPosition(0, 0)));
+            first.State,
+            new MoveCommand(StoneColor.White, new BoardPosition(0, 0)));
+        _engine.SubmitMove(
+            second.State,
+            new MoveCommand(StoneColor.Black, new BoardPosition(1, 0)));
 
-        _engine.SubmitMove(second.State, new MoveCommand(StoneColor.Black, new BoardPosition(1, 0)));
-
-        CollectionAssert.AreEqual(previousBoard, initial.Board);
+        Assert.AreSequenceEqual(previousBoard, initial.Board);
     }
 
     [TestMethod]
@@ -287,10 +290,9 @@ public sealed class GameRulesEngineTests
     public void SkipTurn_ActiveGame_DoesNotAddPositionHistoryEntry()
     {
         GameState state = new GameState();
-
         GameState next = _engine.SkipTurn(state);
 
-        Assert.AreEqual(state.PositionHistory.Length, next.PositionHistory.Length);
+        Assert.HasCount(state.PositionHistory.Length, next.PositionHistory);
     }
 
     [TestMethod]

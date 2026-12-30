@@ -28,9 +28,8 @@ public sealed class GameHistoryGrpcServiceTests
     private const int RequestTimeoutSeconds = 10;
 
     [TestMethod]
-    public async Task ListGamesByPlayer_SqlServer_EnforcesOwnershipLimitAndReadOnlyAccessAsync()
+    public async Task ListGamesByPlayer_SqlServer_ThrowsRpcExceptionAsync()
     {
-        // Arrange
         await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
         long[] expectedIds = await SeedAsync(database);
         await using WebApplication app = await StartServerAsync(database.ConnectionString);
@@ -38,35 +37,402 @@ public sealed class GameHistoryGrpcServiceTests
         var client = new Contracts.GameHistory.GameHistoryClient(channel);
         await using AtariGoDbContext context = database.CreateContext();
         int playerCount = await context.GamePlayers.CountAsync();
-        string[] results = await context.GamePlayers.OrderBy(player => player.GamePlayerId)
-            .Select(player => player.Result).ToArrayAsync();
-        // Act
+        string[] results = await context.GamePlayers.OrderBy(
+            player => player.GamePlayerId).Select(player => player.Result).ToArrayAsync();
         ListGamesByPlayerResponse history = await ReadAsync(client, "host");
         ListGamesByPlayerResponse empty = await ReadAsync(client, "other");
-        RpcException unauthorized = await Assert.ThrowsAsync<RpcException>(
+
+        await Assert.ThrowsAsync<RpcException>(() => ReadAsync(client, "expired"));
+    }
+
+    [TestMethod]
+    public async Task ListGamesByPlayer_SqlServer_ThrowsRpcExceptionAfterRetryAsync()
+    {
+        await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
+        long[] expectedIds = await SeedAsync(database);
+        await using WebApplication app = await StartServerAsync(database.ConnectionString);
+        using GrpcChannel channel = GrpcChannel.ForAddress(app.Urls.Single());
+        var client = new Contracts.GameHistory.GameHistoryClient(channel);
+        await using AtariGoDbContext context = database.CreateContext();
+        int playerCount = await context.GamePlayers.CountAsync();
+        string[] results = await context.GamePlayers.OrderBy(
+            player => player.GamePlayerId).Select(player => player.Result).ToArrayAsync();
+        ListGamesByPlayerResponse history = await ReadAsync(client, "host");
+        ListGamesByPlayerResponse empty = await ReadAsync(client, "other");
+        RpcException? unauthorized = await TestExceptionCapture.CaptureAsync<RpcException>(
             () => ReadAsync(client, "expired"));
-        RpcException guest = await Assert.ThrowsAsync<RpcException>(
-            () => client.ListGamesByPlayerAsync(new ListGamesByPlayerRequest(),
+
+        await Assert.ThrowsAsync<RpcException>(
+            () => client.ListGamesByPlayerAsync(
+                new ListGamesByPlayerRequest(),
                 headers: new Metadata { { "x-guest-credential", "guest" } },
                 deadline: DateTime.UtcNow.AddSeconds(RequestTimeoutSeconds)).ResponseAsync);
-        // Assert
-        CollectionAssert.AreEqual(expectedIds,
+    }
+
+    [TestMethod]
+    public async Task ListGamesByPlayer_SqlServer_PreservesHistoryEntriesSequenceAsync()
+    {
+        await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
+        long[] expectedIds = await SeedAsync(database);
+        await using WebApplication app = await StartServerAsync(database.ConnectionString);
+        using GrpcChannel channel = GrpcChannel.ForAddress(app.Urls.Single());
+        var client = new Contracts.GameHistory.GameHistoryClient(channel);
+        await using AtariGoDbContext context = database.CreateContext();
+        int playerCount = await context.GamePlayers.CountAsync();
+        string[] results = await context.GamePlayers.OrderBy(
+            player => player.GamePlayerId).Select(player => player.Result).ToArrayAsync();
+        ListGamesByPlayerResponse history = await ReadAsync(client, "host");
+        ListGamesByPlayerResponse empty = await ReadAsync(client, "other");
+        RpcException? unauthorized = await TestExceptionCapture.CaptureAsync<RpcException>(
+            () => ReadAsync(client, "expired"));
+        RpcException? guest = await TestExceptionCapture.CaptureAsync<RpcException>(
+            () => client.ListGamesByPlayerAsync(
+                new ListGamesByPlayerRequest(),
+                headers: new Metadata { { "x-guest-credential", "guest" } },
+                deadline: DateTime.UtcNow.AddSeconds(RequestTimeoutSeconds)).ResponseAsync);
+
+        Assert.AreSequenceEqual(
+            expectedIds,
             history.Entries.Select(entry => entry.GameId).ToArray());
+    }
+
+    [TestMethod]
+    public async Task ListGamesByPlayer_SqlServer_KeepsExpectedHistoryEntriesCountAsync()
+    {
+        await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
+        long[] expectedIds = await SeedAsync(database);
+        await using WebApplication app = await StartServerAsync(database.ConnectionString);
+        using GrpcChannel channel = GrpcChannel.ForAddress(app.Urls.Single());
+        var client = new Contracts.GameHistory.GameHistoryClient(channel);
+        await using AtariGoDbContext context = database.CreateContext();
+        int playerCount = await context.GamePlayers.CountAsync();
+        string[] results = await context.GamePlayers.OrderBy(
+            player => player.GamePlayerId).Select(player => player.Result).ToArrayAsync();
+        ListGamesByPlayerResponse history = await ReadAsync(client, "host");
+        ListGamesByPlayerResponse empty = await ReadAsync(client, "other");
+        RpcException? unauthorized = await TestExceptionCapture.CaptureAsync<RpcException>(
+            () => ReadAsync(client, "expired"));
+        RpcException? guest = await TestExceptionCapture.CaptureAsync<RpcException>(
+            () => client.ListGamesByPlayerAsync(
+                new ListGamesByPlayerRequest(),
+                headers: new Metadata { { "x-guest-credential", "guest" } },
+                deadline: DateTime.UtcNow.AddSeconds(RequestTimeoutSeconds)).ResponseAsync);
+
         Assert.HasCount(20, history.Entries);
+    }
+
+    [TestMethod]
+    public async Task
+    ListGamesByPlayer_SqlServer_ReturnsGuestRivalHistoryEntriesFirstOpponentNameAsync()
+    {
+        await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
+        long[] expectedIds = await SeedAsync(database);
+        await using WebApplication app = await StartServerAsync(database.ConnectionString);
+        using GrpcChannel channel = GrpcChannel.ForAddress(app.Urls.Single());
+        var client = new Contracts.GameHistory.GameHistoryClient(channel);
+        await using AtariGoDbContext context = database.CreateContext();
+        int playerCount = await context.GamePlayers.CountAsync();
+        string[] results = await context.GamePlayers.OrderBy(
+            player => player.GamePlayerId).Select(player => player.Result).ToArrayAsync();
+        ListGamesByPlayerResponse history = await ReadAsync(client, "host");
+        ListGamesByPlayerResponse empty = await ReadAsync(client, "other");
+        RpcException? unauthorized = await TestExceptionCapture.CaptureAsync<RpcException>(
+            () => ReadAsync(client, "expired"));
+        RpcException? guest = await TestExceptionCapture.CaptureAsync<RpcException>(
+            () => client.ListGamesByPlayerAsync(
+                new ListGamesByPlayerRequest(),
+                headers: new Metadata { { "x-guest-credential", "guest" } },
+                deadline: DateTime.UtcNow.AddSeconds(RequestTimeoutSeconds)).ResponseAsync);
+
         Assert.AreEqual("Guest-Rival", history.Entries[0].OpponentName);
+    }
+
+    [TestMethod]
+    public async Task
+    ListGamesByPlayer_SqlServer_ReturnsRegisteredRivalHistoryEntriesSecondOpponentNameAsync()
+    {
+        await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
+        long[] expectedIds = await SeedAsync(database);
+        await using WebApplication app = await StartServerAsync(database.ConnectionString);
+        using GrpcChannel channel = GrpcChannel.ForAddress(app.Urls.Single());
+        var client = new Contracts.GameHistory.GameHistoryClient(channel);
+        await using AtariGoDbContext context = database.CreateContext();
+        int playerCount = await context.GamePlayers.CountAsync();
+        string[] results = await context.GamePlayers.OrderBy(
+            player => player.GamePlayerId).Select(player => player.Result).ToArrayAsync();
+        ListGamesByPlayerResponse history = await ReadAsync(client, "host");
+        ListGamesByPlayerResponse empty = await ReadAsync(client, "other");
+        RpcException? unauthorized = await TestExceptionCapture.CaptureAsync<RpcException>(
+            () => ReadAsync(client, "expired"));
+        RpcException? guest = await TestExceptionCapture.CaptureAsync<RpcException>(
+            () => client.ListGamesByPlayerAsync(
+                new ListGamesByPlayerRequest(),
+                headers: new Metadata { { "x-guest-credential", "guest" } },
+                deadline: DateTime.UtcNow.AddSeconds(RequestTimeoutSeconds)).ResponseAsync);
+
         Assert.AreEqual("RegisteredRival", history.Entries[1].OpponentName);
+    }
+
+    [TestMethod]
+    public async Task ListGamesByPlayer_SqlServer_ReturnsBlackHistoryEntriesFirstStoneColorAsync()
+    {
+        await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
+        long[] expectedIds = await SeedAsync(database);
+        await using WebApplication app = await StartServerAsync(database.ConnectionString);
+        using GrpcChannel channel = GrpcChannel.ForAddress(app.Urls.Single());
+        var client = new Contracts.GameHistory.GameHistoryClient(channel);
+        await using AtariGoDbContext context = database.CreateContext();
+        int playerCount = await context.GamePlayers.CountAsync();
+        string[] results = await context.GamePlayers.OrderBy(
+            player => player.GamePlayerId).Select(player => player.Result).ToArrayAsync();
+        ListGamesByPlayerResponse history = await ReadAsync(client, "host");
+        ListGamesByPlayerResponse empty = await ReadAsync(client, "other");
+        RpcException? unauthorized = await TestExceptionCapture.CaptureAsync<RpcException>(
+            () => ReadAsync(client, "expired"));
+        RpcException? guest = await TestExceptionCapture.CaptureAsync<RpcException>(
+            () => client.ListGamesByPlayerAsync(
+                new ListGamesByPlayerRequest(),
+                headers: new Metadata { { "x-guest-credential", "guest" } },
+                deadline: DateTime.UtcNow.AddSeconds(RequestTimeoutSeconds)).ResponseAsync);
+
         Assert.AreEqual("Black", history.Entries[0].StoneColor);
+    }
+
+    [TestMethod]
+    public async Task
+    ListGamesByPlayer_SqlServer_ReturnsWhiteHistoryEntriesFirstOpponentStoneColorAsync()
+    {
+        await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
+        long[] expectedIds = await SeedAsync(database);
+        await using WebApplication app = await StartServerAsync(database.ConnectionString);
+        using GrpcChannel channel = GrpcChannel.ForAddress(app.Urls.Single());
+        var client = new Contracts.GameHistory.GameHistoryClient(channel);
+        await using AtariGoDbContext context = database.CreateContext();
+        int playerCount = await context.GamePlayers.CountAsync();
+        string[] results = await context.GamePlayers.OrderBy(
+            player => player.GamePlayerId).Select(player => player.Result).ToArrayAsync();
+        ListGamesByPlayerResponse history = await ReadAsync(client, "host");
+        ListGamesByPlayerResponse empty = await ReadAsync(client, "other");
+        RpcException? unauthorized = await TestExceptionCapture.CaptureAsync<RpcException>(
+            () => ReadAsync(client, "expired"));
+        RpcException? guest = await TestExceptionCapture.CaptureAsync<RpcException>(
+            () => client.ListGamesByPlayerAsync(
+                new ListGamesByPlayerRequest(),
+                headers: new Metadata { { "x-guest-credential", "guest" } },
+                deadline: DateTime.UtcNow.AddSeconds(RequestTimeoutSeconds)).ResponseAsync);
+
         Assert.AreEqual("White", history.Entries[0].OpponentStoneColor);
+    }
+
+    [TestMethod]
+    public async Task ListGamesByPlayer_SqlServer_ReturnsSurrenderedHistoryEntriesFirstResultAsync()
+    {
+        await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
+        long[] expectedIds = await SeedAsync(database);
+        await using WebApplication app = await StartServerAsync(database.ConnectionString);
+        using GrpcChannel channel = GrpcChannel.ForAddress(app.Urls.Single());
+        var client = new Contracts.GameHistory.GameHistoryClient(channel);
+        await using AtariGoDbContext context = database.CreateContext();
+        int playerCount = await context.GamePlayers.CountAsync();
+        string[] results = await context.GamePlayers.OrderBy(
+            player => player.GamePlayerId).Select(player => player.Result).ToArrayAsync();
+        ListGamesByPlayerResponse history = await ReadAsync(client, "host");
+        ListGamesByPlayerResponse empty = await ReadAsync(client, "other");
+        RpcException? unauthorized = await TestExceptionCapture.CaptureAsync<RpcException>(
+            () => ReadAsync(client, "expired"));
+        RpcException? guest = await TestExceptionCapture.CaptureAsync<RpcException>(
+            () => client.ListGamesByPlayerAsync(
+                new ListGamesByPlayerRequest(),
+                headers: new Metadata { { "x-guest-credential", "guest" } },
+                deadline: DateTime.UtcNow.AddSeconds(RequestTimeoutSeconds)).ResponseAsync);
+
         Assert.AreEqual("Surrendered", history.Entries[0].Result);
-        Assert.AreEqual(history.Entries[0].PlayedAtUnixMilliseconds,
+    }
+
+    [TestMethod]
+    public async Task
+    ListGamesByPlayer_SqlServer_PreservesMatchingGameTimestampsAsync()
+    {
+        await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
+        long[] expectedIds = await SeedAsync(database);
+        await using WebApplication app = await StartServerAsync(database.ConnectionString);
+        using GrpcChannel channel = GrpcChannel.ForAddress(app.Urls.Single());
+        var client = new Contracts.GameHistory.GameHistoryClient(channel);
+        await using AtariGoDbContext context = database.CreateContext();
+        int playerCount = await context.GamePlayers.CountAsync();
+        string[] results = await context.GamePlayers.OrderBy(
+            player => player.GamePlayerId).Select(player => player.Result).ToArrayAsync();
+        ListGamesByPlayerResponse history = await ReadAsync(client, "host");
+        ListGamesByPlayerResponse empty = await ReadAsync(client, "other");
+        RpcException? unauthorized = await TestExceptionCapture.CaptureAsync<RpcException>(
+            () => ReadAsync(client, "expired"));
+        RpcException? guest = await TestExceptionCapture.CaptureAsync<RpcException>(
+            () => client.ListGamesByPlayerAsync(
+                new ListGamesByPlayerRequest(),
+                headers: new Metadata { { "x-guest-credential", "guest" } },
+                deadline: DateTime.UtcNow.AddSeconds(RequestTimeoutSeconds)).ResponseAsync);
+
+        Assert.AreEqual(
+            history.Entries[0].PlayedAtUnixMilliseconds,
             history.Entries[1].PlayedAtUnixMilliseconds);
-        Assert.HasCount(0, empty.Entries);
-        Assert.AreEqual(StatusCode.Unauthenticated, unauthorized.StatusCode);
-        Assert.AreEqual(StatusCode.Unauthenticated, guest.StatusCode);
+    }
+
+    [TestMethod]
+    public async Task ListGamesByPlayer_SqlServer_LeavesEmptyEntriesEmptyAsync()
+    {
+        await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
+        long[] expectedIds = await SeedAsync(database);
+        await using WebApplication app = await StartServerAsync(database.ConnectionString);
+        using GrpcChannel channel = GrpcChannel.ForAddress(app.Urls.Single());
+        var client = new Contracts.GameHistory.GameHistoryClient(channel);
+        await using AtariGoDbContext context = database.CreateContext();
+        int playerCount = await context.GamePlayers.CountAsync();
+        string[] results = await context.GamePlayers.OrderBy(
+            player => player.GamePlayerId).Select(player => player.Result).ToArrayAsync();
+        ListGamesByPlayerResponse history = await ReadAsync(client, "host");
+        ListGamesByPlayerResponse empty = await ReadAsync(client, "other");
+        RpcException? unauthorized = await TestExceptionCapture.CaptureAsync<RpcException>(
+            () => ReadAsync(client, "expired"));
+        RpcException? guest = await TestExceptionCapture.CaptureAsync<RpcException>(
+            () => client.ListGamesByPlayerAsync(
+                new ListGamesByPlayerRequest(),
+                headers: new Metadata { { "x-guest-credential", "guest" } },
+                deadline: DateTime.UtcNow.AddSeconds(RequestTimeoutSeconds)).ResponseAsync);
+
+        Assert.IsEmpty(empty.Entries);
+    }
+
+    [TestMethod]
+    public async Task
+    ListGamesByPlayer_SqlServer_ReturnsUnauthenticatedUnauthorizedStatusCodeAsync()
+    {
+        await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
+        long[] expectedIds = await SeedAsync(database);
+        await using WebApplication app = await StartServerAsync(database.ConnectionString);
+        using GrpcChannel channel = GrpcChannel.ForAddress(app.Urls.Single());
+        var client = new Contracts.GameHistory.GameHistoryClient(channel);
+        await using AtariGoDbContext context = database.CreateContext();
+        int playerCount = await context.GamePlayers.CountAsync();
+        string[] results = await context.GamePlayers.OrderBy(
+            player => player.GamePlayerId).Select(player => player.Result).ToArrayAsync();
+        ListGamesByPlayerResponse history = await ReadAsync(client, "host");
+        ListGamesByPlayerResponse empty = await ReadAsync(client, "other");
+        RpcException? unauthorized = await TestExceptionCapture.CaptureAsync<RpcException>(
+            () => ReadAsync(client, "expired"));
+        RpcException? guest = await TestExceptionCapture.CaptureAsync<RpcException>(
+            () => client.ListGamesByPlayerAsync(
+                new ListGamesByPlayerRequest(),
+                headers: new Metadata { { "x-guest-credential", "guest" } },
+                deadline: DateTime.UtcNow.AddSeconds(RequestTimeoutSeconds)).ResponseAsync);
+
+        Assert.AreEqual(StatusCode.Unauthenticated, unauthorized?.StatusCode);
+    }
+
+    [TestMethod]
+    public async Task ListGamesByPlayer_SqlServer_ReturnsUnauthenticatedGuestStatusCodeAsync()
+    {
+        await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
+        long[] expectedIds = await SeedAsync(database);
+        await using WebApplication app = await StartServerAsync(database.ConnectionString);
+        using GrpcChannel channel = GrpcChannel.ForAddress(app.Urls.Single());
+        var client = new Contracts.GameHistory.GameHistoryClient(channel);
+        await using AtariGoDbContext context = database.CreateContext();
+        int playerCount = await context.GamePlayers.CountAsync();
+        string[] results = await context.GamePlayers.OrderBy(
+            player => player.GamePlayerId).Select(player => player.Result).ToArrayAsync();
+        ListGamesByPlayerResponse history = await ReadAsync(client, "host");
+        ListGamesByPlayerResponse empty = await ReadAsync(client, "other");
+        RpcException? unauthorized = await TestExceptionCapture.CaptureAsync<RpcException>(
+            () => ReadAsync(client, "expired"));
+        RpcException? guest = await TestExceptionCapture.CaptureAsync<RpcException>(
+            () => client.ListGamesByPlayerAsync(
+                new ListGamesByPlayerRequest(),
+                headers: new Metadata { { "x-guest-credential", "guest" } },
+                deadline: DateTime.UtcNow.AddSeconds(RequestTimeoutSeconds)).ResponseAsync);
+
+        Assert.AreEqual(StatusCode.Unauthenticated, guest?.StatusCode);
+    }
+
+    [TestMethod]
+    public async Task
+    ListGamesByPlayer_SqlServer_PreservesExpectedContextGamePlayersCountAsyncAsync()
+    {
+        await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
+        long[] expectedIds = await SeedAsync(database);
+        await using WebApplication app = await StartServerAsync(database.ConnectionString);
+        using GrpcChannel channel = GrpcChannel.ForAddress(app.Urls.Single());
+        var client = new Contracts.GameHistory.GameHistoryClient(channel);
+        await using AtariGoDbContext context = database.CreateContext();
+        int playerCount = await context.GamePlayers.CountAsync();
+        string[] results = await context.GamePlayers.OrderBy(
+            player => player.GamePlayerId).Select(player => player.Result).ToArrayAsync();
+        ListGamesByPlayerResponse history = await ReadAsync(client, "host");
+        ListGamesByPlayerResponse empty = await ReadAsync(client, "other");
+        RpcException? unauthorized = await TestExceptionCapture.CaptureAsync<RpcException>(
+            () => ReadAsync(client, "expired"));
+        RpcException? guest = await TestExceptionCapture.CaptureAsync<RpcException>(
+            () => client.ListGamesByPlayerAsync(
+                new ListGamesByPlayerRequest(),
+                headers: new Metadata { { "x-guest-credential", "guest" } },
+                deadline: DateTime.UtcNow.AddSeconds(RequestTimeoutSeconds)).ResponseAsync);
+
         Assert.AreEqual(playerCount, await context.GamePlayers.CountAsync());
-        CollectionAssert.AreEqual(results, await context.GamePlayers
-            .OrderBy(player => player.GamePlayerId).Select(player => player.Result).ToArrayAsync());
-        Assert.AreEqual(0, context.ChangeTracker.Entries().Count());
+    }
+
+    [TestMethod]
+    public async Task
+    ListGamesByPlayer_SqlServer_PreservesStoredPlayerResultsAsync()
+    {
+        await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
+        long[] expectedIds = await SeedAsync(database);
+        await using WebApplication app = await StartServerAsync(database.ConnectionString);
+        using GrpcChannel channel = GrpcChannel.ForAddress(app.Urls.Single());
+        var client = new Contracts.GameHistory.GameHistoryClient(channel);
+        await using AtariGoDbContext context = database.CreateContext();
+        int playerCount = await context.GamePlayers.CountAsync();
+        string[] results = await context.GamePlayers.OrderBy(
+            player => player.GamePlayerId).Select(player => player.Result).ToArrayAsync();
+        ListGamesByPlayerResponse history = await ReadAsync(client, "host");
+        ListGamesByPlayerResponse empty = await ReadAsync(client, "other");
+        RpcException? unauthorized = await TestExceptionCapture.CaptureAsync<RpcException>(
+            () => ReadAsync(client, "expired"));
+        RpcException? guest = await TestExceptionCapture.CaptureAsync<RpcException>(
+            () => client.ListGamesByPlayerAsync(
+                new ListGamesByPlayerRequest(),
+                headers: new Metadata { { "x-guest-credential", "guest" } },
+                deadline: DateTime.UtcNow.AddSeconds(RequestTimeoutSeconds)).ResponseAsync);
+
+        Assert.AreSequenceEqual(
+            results,
+            await context.GamePlayers.OrderBy(
+                player => player.GamePlayerId).Select(player => player.Result).ToArrayAsync());
+    }
+
+    [TestMethod]
+    public async Task ListGamesByPlayer_SqlServer_LeavesContextChangeTrackerEntriesEmptyAsync()
+    {
+        await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
+        long[] expectedIds = await SeedAsync(database);
+        await using WebApplication app = await StartServerAsync(database.ConnectionString);
+        using GrpcChannel channel = GrpcChannel.ForAddress(app.Urls.Single());
+        var client = new Contracts.GameHistory.GameHistoryClient(channel);
+        await using AtariGoDbContext context = database.CreateContext();
+        int playerCount = await context.GamePlayers.CountAsync();
+        string[] results = await context.GamePlayers.OrderBy(
+            player => player.GamePlayerId).Select(player => player.Result).ToArrayAsync();
+        ListGamesByPlayerResponse history = await ReadAsync(client, "host");
+        ListGamesByPlayerResponse empty = await ReadAsync(client, "other");
+        RpcException? unauthorized = await TestExceptionCapture.CaptureAsync<RpcException>(
+            () => ReadAsync(client, "expired"));
+        RpcException? guest = await TestExceptionCapture.CaptureAsync<RpcException>(
+            () => client.ListGamesByPlayerAsync(
+                new ListGamesByPlayerRequest(),
+                headers: new Metadata { { "x-guest-credential", "guest" } },
+                deadline: DateTime.UtcNow.AddSeconds(RequestTimeoutSeconds)).ResponseAsync);
+        await context.GamePlayers.OrderBy(
+            player => player.GamePlayerId).Select(player => player.Result).ToArrayAsync();
+
+        Assert.IsEmpty(context.ChangeTracker.Entries());
     }
 
     [TestMethod]

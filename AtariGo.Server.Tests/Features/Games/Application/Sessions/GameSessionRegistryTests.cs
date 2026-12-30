@@ -48,43 +48,131 @@ public sealed class GameSessionRegistryTests
     }
 
     [TestMethod]
-    public async Task Connect_TwoPlayers_PublishesSharedConnectedStateAsync()
+    public async Task Connect_TwoPlayers_PreservesExpectedInitialBlackSnapshotGameIdAsync()
     {
-        // Arrange
-
         using var operations = new GameOperationGate();
         GameSessionRegistry registry = new GameSessionRegistry(TimeProvider.System, operations);
-        GameSessionDefinition blackPlayerDefinition =
-            CreateDefinition(("user:1", "Black"), ("user:2", "White"));
-
-        // Act
-        GameSessionConnection blackConnection = registry.Connect(
-            blackPlayerDefinition);
-        GameSessionSnapshot initialBlackSnapshot = await ReadSnapshotAsync(
-            blackConnection);
+        GameSessionDefinition blackPlayerDefinition = CreateDefinition(
+            ("user:1", "Black"),
+            ("user:2", "White"));
+        GameSessionConnection blackConnection = registry.Connect(blackPlayerDefinition);
+        GameSessionSnapshot initialBlackSnapshot = await ReadSnapshotAsync(blackConnection);
         GameSessionConnection whiteConnection = registry.Connect(
             CreateDefinition(("user:2", "White"), ("user:1", "Black")));
+        GameSessionSnapshot updatedBlackSnapshot = await ReadSnapshotAsync(blackConnection);
+        GameSessionSnapshot initialWhiteSnapshot = await ReadSnapshotAsync(whiteConnection);
 
-        GameSessionSnapshot updatedBlackSnapshot = await ReadSnapshotAsync(
-            blackConnection);
-        GameSessionSnapshot initialWhiteSnapshot = await ReadSnapshotAsync(
-            whiteConnection);
-
-        // Assert
         Assert.AreEqual(SharedGameId, initialBlackSnapshot.GameId);
+    }
+
+    [TestMethod]
+    public async Task Connect_TwoPlayers_RejectsInitialBlackSnapshotOpponentConnectedAsync()
+    {
+        using var operations = new GameOperationGate();
+        GameSessionRegistry registry = new GameSessionRegistry(TimeProvider.System, operations);
+        GameSessionDefinition blackPlayerDefinition = CreateDefinition(
+            ("user:1", "Black"),
+            ("user:2", "White"));
+        GameSessionConnection blackConnection = registry.Connect(blackPlayerDefinition);
+        GameSessionSnapshot initialBlackSnapshot = await ReadSnapshotAsync(blackConnection);
+        GameSessionConnection whiteConnection = registry.Connect(
+            CreateDefinition(("user:2", "White"), ("user:1", "Black")));
+        GameSessionSnapshot updatedBlackSnapshot = await ReadSnapshotAsync(blackConnection);
+        GameSessionSnapshot initialWhiteSnapshot = await ReadSnapshotAsync(whiteConnection);
 
         Assert.IsFalse(initialBlackSnapshot.OpponentConnected);
+    }
+
+    [TestMethod]
+    public async Task Connect_TwoPlayers_ConfirmsUpdatedBlackSnapshotOpponentConnectedAsync()
+    {
+        using var operations = new GameOperationGate();
+        GameSessionRegistry registry = new GameSessionRegistry(TimeProvider.System, operations);
+        GameSessionDefinition blackPlayerDefinition = CreateDefinition(
+            ("user:1", "Black"),
+            ("user:2", "White"));
+        GameSessionConnection blackConnection = registry.Connect(blackPlayerDefinition);
+        GameSessionSnapshot initialBlackSnapshot = await ReadSnapshotAsync(blackConnection);
+        GameSessionConnection whiteConnection = registry.Connect(
+            CreateDefinition(("user:2", "White"), ("user:1", "Black")));
+        GameSessionSnapshot updatedBlackSnapshot = await ReadSnapshotAsync(blackConnection);
+        GameSessionSnapshot initialWhiteSnapshot = await ReadSnapshotAsync(whiteConnection);
 
         Assert.IsTrue(updatedBlackSnapshot.OpponentConnected);
+    }
+
+    [TestMethod]
+    public async Task Connect_TwoPlayers_ConfirmsInitialWhiteSnapshotOpponentConnectedAsync()
+    {
+        using var operations = new GameOperationGate();
+        GameSessionRegistry registry = new GameSessionRegistry(TimeProvider.System, operations);
+        GameSessionDefinition blackPlayerDefinition = CreateDefinition(
+            ("user:1", "Black"),
+            ("user:2", "White"));
+        GameSessionConnection blackConnection = registry.Connect(blackPlayerDefinition);
+        GameSessionSnapshot initialBlackSnapshot = await ReadSnapshotAsync(blackConnection);
+        GameSessionConnection whiteConnection = registry.Connect(
+            CreateDefinition(("user:2", "White"), ("user:1", "Black")));
+        GameSessionSnapshot updatedBlackSnapshot = await ReadSnapshotAsync(blackConnection);
+        GameSessionSnapshot initialWhiteSnapshot = await ReadSnapshotAsync(whiteConnection);
 
         Assert.IsTrue(initialWhiteSnapshot.OpponentConnected);
+    }
+
+    [TestMethod]
+    public async Task Connect_TwoPlayers_ReturnsBlackUpdatedBlackSnapshotPlayerStoneColorAsync()
+    {
+        using var operations = new GameOperationGate();
+        GameSessionRegistry registry = new GameSessionRegistry(TimeProvider.System, operations);
+        GameSessionDefinition blackPlayerDefinition = CreateDefinition(
+            ("user:1", "Black"),
+            ("user:2", "White"));
+        GameSessionConnection blackConnection = registry.Connect(blackPlayerDefinition);
+        GameSessionSnapshot initialBlackSnapshot = await ReadSnapshotAsync(blackConnection);
+        GameSessionConnection whiteConnection = registry.Connect(
+            CreateDefinition(("user:2", "White"), ("user:1", "Black")));
+        GameSessionSnapshot updatedBlackSnapshot = await ReadSnapshotAsync(blackConnection);
+        GameSessionSnapshot initialWhiteSnapshot = await ReadSnapshotAsync(whiteConnection);
 
         Assert.AreEqual("Black", updatedBlackSnapshot.Player.StoneColor);
+    }
+
+    [TestMethod]
+    public async Task Connect_TwoPlayers_ReturnsWhiteInitialWhiteSnapshotPlayerStoneColorAsync()
+    {
+        using var operations = new GameOperationGate();
+        GameSessionRegistry registry = new GameSessionRegistry(TimeProvider.System, operations);
+        GameSessionDefinition blackPlayerDefinition = CreateDefinition(
+            ("user:1", "Black"),
+            ("user:2", "White"));
+        GameSessionConnection blackConnection = registry.Connect(blackPlayerDefinition);
+        GameSessionSnapshot initialBlackSnapshot = await ReadSnapshotAsync(blackConnection);
+        GameSessionConnection whiteConnection = registry.Connect(
+            CreateDefinition(("user:2", "White"), ("user:1", "Black")));
+        GameSessionSnapshot updatedBlackSnapshot = await ReadSnapshotAsync(blackConnection);
+        GameSessionSnapshot initialWhiteSnapshot = await ReadSnapshotAsync(whiteConnection);
 
         Assert.AreEqual("White", initialWhiteSnapshot.Player.StoneColor);
+    }
 
-        Assert.AreEqual(GameSessionRules.BoardSize * GameSessionRules.BoardSize,
-            initialWhiteSnapshot.Cells.Count);
+    [TestMethod]
+    public async Task Connect_TwoPlayers_KeepsExpectedInitialWhiteSnapshotCellsCountAsync()
+    {
+        using var operations = new GameOperationGate();
+        GameSessionRegistry registry = new GameSessionRegistry(TimeProvider.System, operations);
+        GameSessionDefinition blackPlayerDefinition = CreateDefinition(
+            ("user:1", "Black"),
+            ("user:2", "White"));
+        GameSessionConnection blackConnection = registry.Connect(blackPlayerDefinition);
+        GameSessionSnapshot initialBlackSnapshot = await ReadSnapshotAsync(blackConnection);
+        GameSessionConnection whiteConnection = registry.Connect(
+            CreateDefinition(("user:2", "White"), ("user:1", "Black")));
+        GameSessionSnapshot updatedBlackSnapshot = await ReadSnapshotAsync(blackConnection);
+        GameSessionSnapshot initialWhiteSnapshot = await ReadSnapshotAsync(whiteConnection);
+
+        Assert.HasCount(
+            GameSessionRules.BoardSize * GameSessionRules.BoardSize,
+            initialWhiteSnapshot.Cells);
     }
 
     [TestMethod]
@@ -145,13 +233,10 @@ public sealed class GameSessionRegistryTests
     }
 
     [TestMethod]
-    public async Task PublishChatMessage_ConnectedPlayers_ReceivesServerAuthoredMessageAsync()
+    public async Task PublishChatMessage_ConnectedPlayers_ReturnsAcceptedResultAsync()
     {
-        // Arrange
-
         using var operations = new GameOperationGate();
         GameSessionRegistry registry = new GameSessionRegistry(TimeProvider.System, operations);
-
         GameSessionConnection blackConnection = registry.Connect(
             CreateDefinition(("user:1", "Black"), ("user:2", "White")));
         GameSessionConnection whiteConnection = registry.Connect(
@@ -159,37 +244,173 @@ public sealed class GameSessionRegistryTests
         await ReadSnapshotAsync(blackConnection);
         await ReadSnapshotAsync(blackConnection);
         await ReadSnapshotAsync(whiteConnection);
-
-        // Act
         ChatMessageSubmissionResult result = registry.PublishChatMessage(
             blackConnection,
             "  Hello, opponent!  ");
         GameSessionDelivery senderDelivery = await blackConnection.Events.ReadAsync();
         GameSessionDelivery opponentDelivery = await whiteConnection.Events.ReadAsync();
 
-        // Assert
         Assert.AreEqual(ChatMessageSubmissionResult.Accepted, result);
+    }
+
+    [TestMethod]
+    public async Task
+    PublishChatMessage_ConnectedPlayers_ReturnsUserSenderDeliveryRecipientPlayerKeyAsync()
+    {
+        using var operations = new GameOperationGate();
+        GameSessionRegistry registry = new GameSessionRegistry(TimeProvider.System, operations);
+        GameSessionConnection blackConnection = registry.Connect(
+            CreateDefinition(("user:1", "Black"), ("user:2", "White")));
+        GameSessionConnection whiteConnection = registry.Connect(
+            CreateDefinition(("user:2", "White"), ("user:1", "Black")));
+        await ReadSnapshotAsync(blackConnection);
+        await ReadSnapshotAsync(blackConnection);
+        await ReadSnapshotAsync(whiteConnection);
+        ChatMessageSubmissionResult result = registry.PublishChatMessage(
+            blackConnection,
+            "  Hello, opponent!  ");
+        GameSessionDelivery senderDelivery = await blackConnection.Events.ReadAsync();
+        GameSessionDelivery opponentDelivery = await whiteConnection.Events.ReadAsync();
 
         Assert.AreEqual("user:1", senderDelivery.RecipientPlayerKey);
+    }
+
+    [TestMethod]
+    public async Task
+    PublishChatMessage_ConnectedPlayers_ReturnsUserOpponentDeliveryRecipientPlayerKeyAsync()
+    {
+        using var operations = new GameOperationGate();
+        GameSessionRegistry registry = new GameSessionRegistry(TimeProvider.System, operations);
+        GameSessionConnection blackConnection = registry.Connect(
+            CreateDefinition(("user:1", "Black"), ("user:2", "White")));
+        GameSessionConnection whiteConnection = registry.Connect(
+            CreateDefinition(("user:2", "White"), ("user:1", "Black")));
+        await ReadSnapshotAsync(blackConnection);
+        await ReadSnapshotAsync(blackConnection);
+        await ReadSnapshotAsync(whiteConnection);
+        ChatMessageSubmissionResult result = registry.PublishChatMessage(
+            blackConnection,
+            "  Hello, opponent!  ");
+        GameSessionDelivery senderDelivery = await blackConnection.Events.ReadAsync();
+        GameSessionDelivery opponentDelivery = await whiteConnection.Events.ReadAsync();
 
         Assert.AreEqual("user:2", opponentDelivery.RecipientPlayerKey);
+    }
+
+    [TestMethod]
+    public async Task
+    PublishChatMessage_ConnectedPlayers_IdentifiesSenderInOwnDeliveryAsync()
+    {
+        using var operations = new GameOperationGate();
+        GameSessionRegistry registry = new GameSessionRegistry(TimeProvider.System, operations);
+        GameSessionConnection blackConnection = registry.Connect(
+            CreateDefinition(("user:1", "Black"), ("user:2", "White")));
+        GameSessionConnection whiteConnection = registry.Connect(
+            CreateDefinition(("user:2", "White"), ("user:1", "Black")));
+        await ReadSnapshotAsync(blackConnection);
+        await ReadSnapshotAsync(blackConnection);
+        await ReadSnapshotAsync(whiteConnection);
+        ChatMessageSubmissionResult result = registry.PublishChatMessage(
+            blackConnection,
+            "  Hello, opponent!  ");
+        GameSessionDelivery senderDelivery = await blackConnection.Events.ReadAsync();
+        GameSessionDelivery opponentDelivery = await whiteConnection.Events.ReadAsync();
 
         Assert.AreEqual("user:1", senderDelivery.ChatMessage?.SenderPlayerKey);
+    }
+
+    [TestMethod]
+    public async Task
+    PublishChatMessage_ConnectedPlayers_IdentifiesSenderForOpponentAsync()
+    {
+        using var operations = new GameOperationGate();
+        GameSessionRegistry registry = new GameSessionRegistry(TimeProvider.System, operations);
+        GameSessionConnection blackConnection = registry.Connect(
+            CreateDefinition(("user:1", "Black"), ("user:2", "White")));
+        GameSessionConnection whiteConnection = registry.Connect(
+            CreateDefinition(("user:2", "White"), ("user:1", "Black")));
+        await ReadSnapshotAsync(blackConnection);
+        await ReadSnapshotAsync(blackConnection);
+        await ReadSnapshotAsync(whiteConnection);
+        ChatMessageSubmissionResult result = registry.PublishChatMessage(
+            blackConnection,
+            "  Hello, opponent!  ");
+        GameSessionDelivery senderDelivery = await blackConnection.Events.ReadAsync();
+        GameSessionDelivery opponentDelivery = await whiteConnection.Events.ReadAsync();
 
         Assert.AreEqual("user:1", opponentDelivery.ChatMessage?.SenderPlayerKey);
+    }
+
+    [TestMethod]
+    public async Task
+    PublishChatMessage_ConnectedPlayers_PreservesTextInOwnDeliveryAsync()
+    {
+        using var operations = new GameOperationGate();
+        GameSessionRegistry registry = new GameSessionRegistry(TimeProvider.System, operations);
+        GameSessionConnection blackConnection = registry.Connect(
+            CreateDefinition(("user:1", "Black"), ("user:2", "White")));
+        GameSessionConnection whiteConnection = registry.Connect(
+            CreateDefinition(("user:2", "White"), ("user:1", "Black")));
+        await ReadSnapshotAsync(blackConnection);
+        await ReadSnapshotAsync(blackConnection);
+        await ReadSnapshotAsync(whiteConnection);
+        ChatMessageSubmissionResult result = registry.PublishChatMessage(
+            blackConnection,
+            "  Hello, opponent!  ");
+        GameSessionDelivery senderDelivery = await blackConnection.Events.ReadAsync();
+        GameSessionDelivery opponentDelivery = await whiteConnection.Events.ReadAsync();
 
         Assert.AreEqual("Hello, opponent!", senderDelivery.ChatMessage?.Text);
+    }
+
+    [TestMethod]
+    public async Task
+    PublishChatMessage_ConnectedPlayers_KeepsExpectedRestoredSnapshotChatHistoryCountAsync()
+    {
+        using var operations = new GameOperationGate();
+        GameSessionRegistry registry = new GameSessionRegistry(TimeProvider.System, operations);
+        GameSessionConnection blackConnection = registry.Connect(
+            CreateDefinition(("user:1", "Black"), ("user:2", "White")));
+        GameSessionConnection whiteConnection = registry.Connect(
+            CreateDefinition(("user:2", "White"), ("user:1", "Black")));
+        await ReadSnapshotAsync(blackConnection);
+        await ReadSnapshotAsync(blackConnection);
+        await ReadSnapshotAsync(whiteConnection);
+        ChatMessageSubmissionResult result = registry.PublishChatMessage(
+            blackConnection,
+            "  Hello, opponent!  ");
+        GameSessionDelivery senderDelivery = await blackConnection.Events.ReadAsync();
+        GameSessionDelivery opponentDelivery = await whiteConnection.Events.ReadAsync();
         GameSessionConnection reconnectedBlack = registry.Connect(
             CreateDefinition(("user:1", "Black"), ("user:2", "White")));
-        GameSessionSnapshot restoredSnapshot = await ReadSnapshotAsync(
-            reconnectedBlack);
+        GameSessionSnapshot restoredSnapshot = await ReadSnapshotAsync(reconnectedBlack);
 
-        Assert.AreEqual(1, restoredSnapshot.ChatHistory.Count);
+        Assert.HasCount(1, restoredSnapshot.ChatHistory);
+    }
+
+    [TestMethod]
+    public async Task
+    PublishChatMessage_ConnectedPlayers_PreservesTextInRestoredHistoryAsync()
+    {
+        using var operations = new GameOperationGate();
+        GameSessionRegistry registry = new GameSessionRegistry(TimeProvider.System, operations);
+        GameSessionConnection blackConnection = registry.Connect(
+            CreateDefinition(("user:1", "Black"), ("user:2", "White")));
+        GameSessionConnection whiteConnection = registry.Connect(
+            CreateDefinition(("user:2", "White"), ("user:1", "Black")));
+        await ReadSnapshotAsync(blackConnection);
+        await ReadSnapshotAsync(blackConnection);
+        await ReadSnapshotAsync(whiteConnection);
+        ChatMessageSubmissionResult result = registry.PublishChatMessage(
+            blackConnection,
+            "  Hello, opponent!  ");
+        GameSessionDelivery senderDelivery = await blackConnection.Events.ReadAsync();
+        GameSessionDelivery opponentDelivery = await whiteConnection.Events.ReadAsync();
+        GameSessionConnection reconnectedBlack = registry.Connect(
+            CreateDefinition(("user:1", "Black"), ("user:2", "White")));
+        GameSessionSnapshot restoredSnapshot = await ReadSnapshotAsync(reconnectedBlack);
 
         Assert.AreEqual("Hello, opponent!", restoredSnapshot.ChatHistory[0].Text);
-        registry.Disconnect(blackConnection);
-        registry.Disconnect(whiteConnection);
-        registry.Disconnect(reconnectedBlack);
     }
 
     [TestMethod]

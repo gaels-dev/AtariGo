@@ -17,8 +17,9 @@ namespace AtariGo.Server.Tests.Features.Games.Application.Persistence;
 [TestCategory("Integration")]
 public sealed class GameRelationalPersistenceTests
 {
+
     [TestMethod]
-    public async Task ReadAsync_CompletedCapture_ReconstructsWithoutRuntimeOrJsonAsync()
+    public async Task ReadAsync_CompletedCapture_PreservesReplayedBoardBoardSequenceAsync()
     {
         await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
         GameSessionConnection black = await database.ConnectAsync("Black");
@@ -29,15 +30,99 @@ public sealed class GameRelationalPersistenceTests
         GameRuntimeState live = await database.ReadProgressAsync();
         await using AtariGoDbContext context = database.CreateContext();
         GamePersistenceService store = CreateFreshStore(database, context);
-
         Game game = await store.LoadAsync(database.GameId, CancellationToken.None);
         GameRuntimeState replayed = await store.ReadAsync(game, CancellationToken.None);
 
-        CollectionAssert.AreEqual(live.Board.Board, replayed.Board.Board);
+        Assert.AreSequenceEqual(live.Board.Board, replayed.Board.Board);
+    }
+
+    [TestMethod]
+    public async Task ReadAsync_CompletedCapture_ReturnsEmptyReplayedBoardBoardFirstAsync()
+    {
+        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
+        GameSessionConnection black = await database.ConnectAsync("Black");
+        GameSessionConnection white = await database.ConnectAsync("White");
+        await PlayAsync(database, black, new BoardPosition(0, 1));
+        await PlayAsync(database, white, new BoardPosition(0, 0));
+        await PlayAsync(database, black, new BoardPosition(1, 0));
+        GameRuntimeState live = await database.ReadProgressAsync();
+        await using AtariGoDbContext context = database.CreateContext();
+        GamePersistenceService store = CreateFreshStore(database, context);
+        Game game = await store.LoadAsync(database.GameId, CancellationToken.None);
+        GameRuntimeState replayed = await store.ReadAsync(game, CancellationToken.None);
+
         Assert.AreEqual(StoneColor.Empty, replayed.Board.Board[0]);
+    }
+
+    [TestMethod]
+    public async Task ReadAsync_CompletedCapture_PreservesExpectedReplayedBoardBlackCapturesAsync()
+    {
+        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
+        GameSessionConnection black = await database.ConnectAsync("Black");
+        GameSessionConnection white = await database.ConnectAsync("White");
+        await PlayAsync(database, black, new BoardPosition(0, 1));
+        await PlayAsync(database, white, new BoardPosition(0, 0));
+        await PlayAsync(database, black, new BoardPosition(1, 0));
+        GameRuntimeState live = await database.ReadProgressAsync();
+        await using AtariGoDbContext context = database.CreateContext();
+        GamePersistenceService store = CreateFreshStore(database, context);
+        Game game = await store.LoadAsync(database.GameId, CancellationToken.None);
+        GameRuntimeState replayed = await store.ReadAsync(game, CancellationToken.None);
+
         Assert.AreEqual(1, replayed.Board.BlackCaptures);
+    }
+
+    [TestMethod]
+    public async Task ReadAsync_CompletedCapture_ReturnsBlackReplayedBoardWinnerAsync()
+    {
+        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
+        GameSessionConnection black = await database.ConnectAsync("Black");
+        GameSessionConnection white = await database.ConnectAsync("White");
+        await PlayAsync(database, black, new BoardPosition(0, 1));
+        await PlayAsync(database, white, new BoardPosition(0, 0));
+        await PlayAsync(database, black, new BoardPosition(1, 0));
+        GameRuntimeState live = await database.ReadProgressAsync();
+        await using AtariGoDbContext context = database.CreateContext();
+        GamePersistenceService store = CreateFreshStore(database, context);
+        Game game = await store.LoadAsync(database.GameId, CancellationToken.None);
+        GameRuntimeState replayed = await store.ReadAsync(game, CancellationToken.None);
+
         Assert.AreEqual(StoneColor.Black, replayed.Board.Winner);
+    }
+
+    [TestMethod]
+    public async Task ReadAsync_CompletedCapture_ReturnsCompletedReplayedStatusAsync()
+    {
+        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
+        GameSessionConnection black = await database.ConnectAsync("Black");
+        GameSessionConnection white = await database.ConnectAsync("White");
+        await PlayAsync(database, black, new BoardPosition(0, 1));
+        await PlayAsync(database, white, new BoardPosition(0, 0));
+        await PlayAsync(database, black, new BoardPosition(1, 0));
+        GameRuntimeState live = await database.ReadProgressAsync();
+        await using AtariGoDbContext context = database.CreateContext();
+        GamePersistenceService store = CreateFreshStore(database, context);
+        Game game = await store.LoadAsync(database.GameId, CancellationToken.None);
+        GameRuntimeState replayed = await store.ReadAsync(game, CancellationToken.None);
+
         Assert.AreEqual(GameRuntimeState.Completed, replayed.Status);
+    }
+
+    [TestMethod]
+    public async Task ReadAsync_CompletedCapture_PreservesExpectedContextMovesCountAsyncAsync()
+    {
+        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
+        GameSessionConnection black = await database.ConnectAsync("Black");
+        GameSessionConnection white = await database.ConnectAsync("White");
+        await PlayAsync(database, black, new BoardPosition(0, 1));
+        await PlayAsync(database, white, new BoardPosition(0, 0));
+        await PlayAsync(database, black, new BoardPosition(1, 0));
+        GameRuntimeState live = await database.ReadProgressAsync();
+        await using AtariGoDbContext context = database.CreateContext();
+        GamePersistenceService store = CreateFreshStore(database, context);
+        Game game = await store.LoadAsync(database.GameId, CancellationToken.None);
+        GameRuntimeState replayed = await store.ReadAsync(game, CancellationToken.None);
+
         Assert.AreEqual(3, await context.Moves.CountAsync());
     }
 

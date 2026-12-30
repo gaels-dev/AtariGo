@@ -139,14 +139,15 @@ public sealed class RegistrationGrpcServiceTests
         RegisterAccountResponse pending = await client.RegisterAccountAsync(ValidRequest());
         var confirmation = new ConfirmRegistrationRequest
         {
-            RegistrationToken = pending.RegistrationToken, Code = host.Email.Codes.Single()
+            RegistrationToken = pending.RegistrationToken,
+            Code = host.Email.Codes.Single()
         };
-
         RegisterAccountResponse[] responses = await Task.WhenAll(
             client.ConfirmRegistrationAsync(confirmation.Clone()).ResponseAsync,
             client.ConfirmRegistrationAsync(confirmation.Clone()).ResponseAsync);
 
-        CollectionAssert.AreEqual(new[] { RegistrationResult.Success, RegistrationResult.Success },
+        Assert.AreSequenceEqual(
+            new[] { RegistrationResult.Success, RegistrationResult.Success },
             responses.Select(response => response.Result).ToArray());
     }
 

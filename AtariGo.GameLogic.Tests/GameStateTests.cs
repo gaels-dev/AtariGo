@@ -142,7 +142,7 @@ public sealed class GameStateTests
     {
         GameState state = new GameState();
 
-        CollectionAssert.AreEqual(new[] { ExpectedInitialPosition }, state.PositionHistory);
+        Assert.AreSequenceEqual(new[] { ExpectedInitialPosition }, state.PositionHistory);
     }
 
     [TestMethod]

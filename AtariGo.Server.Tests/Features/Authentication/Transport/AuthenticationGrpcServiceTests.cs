@@ -12,6 +12,8 @@ using AtariGo.Server.Features.Authentication.Application.Credentials;
 using AtariGo.Server.Features.Authentication.Application.PasswordRecovery;
 using AtariGo.Server.Tests.Features.Authentication.Transport.PasswordRecovery;
 
+using AtariGo.Server.Tests.Support;
+
 namespace AtariGo.Server.Tests.Features.Authentication.Transport;
 
 [TestClass]
@@ -165,7 +167,7 @@ public sealed partial class AuthenticationGrpcServiceTests
     }
 
     [TestMethod]
-    public async Task ResendLoginCode_CodeWriteFails_PreservesPreviousCodeAndPendingStateAsync()
+    public async Task ResendLoginCode_CodeWriteFails_ThrowsRpcExceptionAsync()
     {
         await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
         LoginResponse pending = await LoginAsync(host);
@@ -176,13 +178,70 @@ public sealed partial class AuthenticationGrpcServiceTests
             CREATE TRIGGER dbo.FailLoginCode ON dbo.AuthenticationCodes AFTER INSERT AS
             THROW 51000, 'Simulated code write failure.', 1;
             """);
-        await Assert.ThrowsAsync<Grpc.Core.RpcException>(() => ResendAsync(host,
-            pending.ChallengeToken));
+
+        await Assert.ThrowsAsync<Grpc.Core.RpcException>(
+            () => ResendAsync(host, pending.ChallengeToken));
+    }
+
+    [TestMethod]
+    public async Task ResendLoginCode_CodeWriteFails_ReturnsSuccessConfirmedResultAsync()
+    {
+        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
+        LoginResponse pending = await LoginAsync(host);
+        string code = host.Email.Codes.Last();
+        host.Clock.Advance(TimeSpan.FromSeconds(60));
+        await using AtariGoDbContext context = host.Database.CreateContext();
+        await context.Database.ExecuteSqlRawAsync("""
+            CREATE TRIGGER dbo.FailLoginCode ON dbo.AuthenticationCodes AFTER INSERT AS
+            THROW 51000, 'Simulated code write failure.', 1;
+            """);
+        await TestExceptionCapture.CaptureAsync<Grpc.Core.RpcException>(
+            () => ResendAsync(host, pending.ChallengeToken));
         await context.Database.ExecuteSqlRawAsync("DROP TRIGGER dbo.FailLoginCode;");
         LoginResponse confirmed = await VerifyAsync(host, pending.ChallengeToken, code);
+
         Assert.AreEqual(LoginResult.Success, confirmed.Result);
+    }
+
+    [TestMethod]
+    public async Task
+    ResendLoginCode_CodeWriteFails_PreservesPreviousCodeCountAsync()
+    {
+        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
+        LoginResponse pending = await LoginAsync(host);
+        string code = host.Email.Codes.Last();
+        host.Clock.Advance(TimeSpan.FromSeconds(60));
+        await using AtariGoDbContext context = host.Database.CreateContext();
+        await context.Database.ExecuteSqlRawAsync("""
+            CREATE TRIGGER dbo.FailLoginCode ON dbo.AuthenticationCodes AFTER INSERT AS
+            THROW 51000, 'Simulated code write failure.', 1;
+            """);
+        await TestExceptionCapture.CaptureAsync<Grpc.Core.RpcException>(
+            () => ResendAsync(host, pending.ChallengeToken));
+        await context.Database.ExecuteSqlRawAsync("DROP TRIGGER dbo.FailLoginCode;");
+        LoginResponse confirmed = await VerifyAsync(host, pending.ChallengeToken, code);
+
         Assert.AreEqual(1, await context.AuthenticationCodes.CountAsync());
-        Assert.AreEqual(1, host.Email.Codes.Count);
+    }
+
+    [TestMethod]
+    public async Task ResendLoginCode_CodeWriteFails_KeepsExpectedHostEmailCodesCountAsync()
+    {
+        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
+        LoginResponse pending = await LoginAsync(host);
+        string code = host.Email.Codes.Last();
+        host.Clock.Advance(TimeSpan.FromSeconds(60));
+        await using AtariGoDbContext context = host.Database.CreateContext();
+        await context.Database.ExecuteSqlRawAsync("""
+            CREATE TRIGGER dbo.FailLoginCode ON dbo.AuthenticationCodes AFTER INSERT AS
+            THROW 51000, 'Simulated code write failure.', 1;
+            """);
+        await TestExceptionCapture.CaptureAsync<Grpc.Core.RpcException>(
+            () => ResendAsync(host, pending.ChallengeToken));
+        await context.Database.ExecuteSqlRawAsync("DROP TRIGGER dbo.FailLoginCode;");
+        LoginResponse confirmed = await VerifyAsync(host, pending.ChallengeToken, code);
+
+        Assert.HasCount(1, host.Email.Codes);
     }
 
     [TestMethod]
@@ -220,11 +279,12 @@ public sealed partial class AuthenticationGrpcServiceTests
     }
 
     [TestMethod]
-    public async Task Login_PendingStoreAtCapacity_DeniesNewAttemptAndPreservesExistingOneAsync()
+    public async Task Login_PendingStoreAtCapacity_ReturnsUnavailableFullResultAsync()
     {
         await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
-        host.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<
-            LoginVerificationOptions>>().Value.MaximumPendingLogins = 1;
+        host.Services
+            .GetRequiredService<Microsoft.Extensions.Options.IOptions<LoginVerificationOptions>>()
+            .Value.MaximumPendingLogins = 1;
         LoginResponse pending = await LoginAsync(host);
         string code = host.Email.Codes.Last();
         host.Clock.Advance(TimeSpan.FromSeconds(60));
@@ -232,26 +292,123 @@ public sealed partial class AuthenticationGrpcServiceTests
         LoginResponse confirmed = await VerifyAsync(host, pending.ChallengeToken, code);
         host.Clock.Advance(TimeSpan.FromSeconds(60));
         LoginResponse next = await LoginAsync(host);
+
         Assert.AreEqual(LoginResult.Unavailable, full.Result);
-        Assert.AreEqual(LoginResult.Success, confirmed.Result);
-        Assert.AreEqual(LoginResult.ChallengeRequired, next.Result);
-        Assert.AreEqual(2, host.Email.Codes.Count);
     }
 
     [TestMethod]
-    public async Task Login_CustomResendDelay_ReturnsConfiguredDeadlineAsync()
+    public async Task Login_PendingStoreAtCapacity_ReturnsSuccessConfirmedResultAsync()
     {
         await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
-        host.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<
-            LoginVerificationOptions>>().Value.ResendSeconds = 120;
+        host.Services
+            .GetRequiredService<Microsoft.Extensions.Options.IOptions<LoginVerificationOptions>>()
+            .Value.MaximumPendingLogins = 1;
+        LoginResponse pending = await LoginAsync(host);
+        string code = host.Email.Codes.Last();
+        host.Clock.Advance(TimeSpan.FromSeconds(60));
+        LoginResponse full = await LoginAsync(host);
+        LoginResponse confirmed = await VerifyAsync(host, pending.ChallengeToken, code);
+        host.Clock.Advance(TimeSpan.FromSeconds(60));
+        LoginResponse next = await LoginAsync(host);
+
+        Assert.AreEqual(LoginResult.Success, confirmed.Result);
+    }
+
+    [TestMethod]
+    public async Task Login_PendingStoreAtCapacity_ReturnsChallengeRequiredNextResultAsync()
+    {
+        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
+        host.Services
+            .GetRequiredService<Microsoft.Extensions.Options.IOptions<LoginVerificationOptions>>()
+            .Value.MaximumPendingLogins = 1;
+        LoginResponse pending = await LoginAsync(host);
+        string code = host.Email.Codes.Last();
+        host.Clock.Advance(TimeSpan.FromSeconds(60));
+        LoginResponse full = await LoginAsync(host);
+        LoginResponse confirmed = await VerifyAsync(host, pending.ChallengeToken, code);
+        host.Clock.Advance(TimeSpan.FromSeconds(60));
+        LoginResponse next = await LoginAsync(host);
+
+        Assert.AreEqual(LoginResult.ChallengeRequired, next.Result);
+    }
+
+    [TestMethod]
+    public async Task Login_PendingStoreAtCapacity_KeepsExpectedHostEmailCodesCountAsync()
+    {
+        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
+        host.Services
+            .GetRequiredService<Microsoft.Extensions.Options.IOptions<LoginVerificationOptions>>()
+            .Value.MaximumPendingLogins = 1;
+        LoginResponse pending = await LoginAsync(host);
+        string code = host.Email.Codes.Last();
+        host.Clock.Advance(TimeSpan.FromSeconds(60));
+        LoginResponse full = await LoginAsync(host);
+        LoginResponse confirmed = await VerifyAsync(host, pending.ChallengeToken, code);
+        host.Clock.Advance(TimeSpan.FromSeconds(60));
+        LoginResponse next = await LoginAsync(host);
+
+        Assert.HasCount(2, host.Email.Codes);
+    }
+
+    [TestMethod]
+    public async Task Login_CustomResendDelay_PreservesExpectedPendingRetryAtUnixSecondsAsync()
+    {
+        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
+        host.Services
+            .GetRequiredService<Microsoft.Extensions.Options.IOptions<LoginVerificationOptions>>()
+            .Value.ResendSeconds = 120;
         LoginResponse pending = await LoginAsync(host);
         host.Clock.Advance(TimeSpan.FromSeconds(60));
         LoginResponse early = await ResendAsync(host, pending.ChallengeToken);
-        Assert.AreEqual(host.Clock.GetUtcNow().AddSeconds(60).ToUnixTimeSeconds(),
+
+        Assert.AreEqual(
+            host.Clock.GetUtcNow().AddSeconds(60).ToUnixTimeSeconds(),
             pending.RetryAtUnixSeconds);
+    }
+
+    [TestMethod]
+    public async Task Login_CustomResendDelay_ReturnsRateLimitedEarlyResultAsync()
+    {
+        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
+        host.Services
+            .GetRequiredService<Microsoft.Extensions.Options.IOptions<LoginVerificationOptions>>()
+            .Value.ResendSeconds = 120;
+        LoginResponse pending = await LoginAsync(host);
+        host.Clock.Advance(TimeSpan.FromSeconds(60));
+        LoginResponse early = await ResendAsync(host, pending.ChallengeToken);
+        host.Clock.GetUtcNow().AddSeconds(60).ToUnixTimeSeconds();
+
         Assert.AreEqual(LoginResult.RateLimited, early.Result);
+    }
+
+    [TestMethod]
+    public async Task Login_CustomResendDelay_PreservesExpectedEarlyRetryAtUnixSecondsAsync()
+    {
+        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
+        host.Services
+            .GetRequiredService<Microsoft.Extensions.Options.IOptions<LoginVerificationOptions>>()
+            .Value.ResendSeconds = 120;
+        LoginResponse pending = await LoginAsync(host);
+        host.Clock.Advance(TimeSpan.FromSeconds(60));
+        LoginResponse early = await ResendAsync(host, pending.ChallengeToken);
+        host.Clock.GetUtcNow().AddSeconds(60).ToUnixTimeSeconds();
+
         Assert.AreEqual(pending.RetryAtUnixSeconds, early.RetryAtUnixSeconds);
-        Assert.AreEqual(1, host.Email.Codes.Count);
+    }
+
+    [TestMethod]
+    public async Task Login_CustomResendDelay_KeepsExpectedHostEmailCodesCountAsync()
+    {
+        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
+        host.Services
+            .GetRequiredService<Microsoft.Extensions.Options.IOptions<LoginVerificationOptions>>()
+            .Value.ResendSeconds = 120;
+        LoginResponse pending = await LoginAsync(host);
+        host.Clock.Advance(TimeSpan.FromSeconds(60));
+        LoginResponse early = await ResendAsync(host, pending.ChallengeToken);
+        host.Clock.GetUtcNow().AddSeconds(60).ToUnixTimeSeconds();
+
+        Assert.HasCount(1, host.Email.Codes);
     }
 
     [TestMethod]
@@ -303,7 +460,7 @@ public sealed partial class AuthenticationGrpcServiceTests
     }
 
     [TestMethod]
-    public async Task Login_CorrectPassword_RequiresCodeAndConsumesItExactlyOnceAsync()
+    public async Task Login_CorrectPassword_ReturnsChallengeRequiredPendingResultAsync()
     {
         await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
         LoginResponse pending = await LoginAsync(host);
@@ -312,30 +469,174 @@ public sealed partial class AuthenticationGrpcServiceTests
         LoginResponse[] replies = await Task.WhenAll(
             VerifyAsync(host, pending.ChallengeToken, host.Email.Codes.Last()),
             VerifyAsync(host, pending.ChallengeToken, host.Email.Codes.Last()));
+
         Assert.AreEqual(LoginResult.ChallengeRequired, pending.Result);
+    }
+
+    [TestMethod]
+    public async Task Login_CorrectPassword_LeavesPendingSessionTokenEmptyAsync()
+    {
+        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
+        LoginResponse pending = await LoginAsync(host);
+        await using AtariGoDbContext context = host.Database.CreateContext();
+        int sessionsBefore = await context.Sessions.CountAsync();
+        LoginResponse[] replies = await Task.WhenAll(
+            VerifyAsync(host, pending.ChallengeToken, host.Email.Codes.Last()),
+            VerifyAsync(host, pending.ChallengeToken, host.Email.Codes.Last()));
+
         Assert.AreEqual(string.Empty, pending.SessionToken);
+    }
+
+    [TestMethod]
+    public async Task Login_CorrectPassword_ReturnsOExampleTestPendingMaskedEmailAsync()
+    {
+        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
+        LoginResponse pending = await LoginAsync(host);
+        await using AtariGoDbContext context = host.Database.CreateContext();
+        int sessionsBefore = await context.Sessions.CountAsync();
+        LoginResponse[] replies = await Task.WhenAll(
+            VerifyAsync(host, pending.ChallengeToken, host.Email.Codes.Last()),
+            VerifyAsync(host, pending.ChallengeToken, host.Email.Codes.Last()));
+
         Assert.AreEqual("O***@example.test", pending.MaskedEmail);
-        Assert.AreEqual(1, replies.Count(reply => reply.Result == LoginResult.Success));
-        Assert.AreEqual(1, replies.Count(reply => reply.Result == LoginResult.InvalidChallenge));
+    }
+
+    [TestMethod]
+    public async Task Login_CorrectPassword_IncludesSingleRepliesAsync()
+    {
+        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
+        LoginResponse pending = await LoginAsync(host);
+        await using AtariGoDbContext context = host.Database.CreateContext();
+        int sessionsBefore = await context.Sessions.CountAsync();
+        LoginResponse[] replies = await Task.WhenAll(
+            VerifyAsync(host, pending.ChallengeToken, host.Email.Codes.Last()),
+            VerifyAsync(host, pending.ChallengeToken, host.Email.Codes.Last()));
+
+        Assert.ContainsSingle(reply => reply.Result == LoginResult.Success, replies);
+    }
+
+    [TestMethod]
+    public async Task Login_CorrectPassword_IncludesSingleRepliesAfterRetryAsync()
+    {
+        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
+        LoginResponse pending = await LoginAsync(host);
+        await using AtariGoDbContext context = host.Database.CreateContext();
+        int sessionsBefore = await context.Sessions.CountAsync();
+        LoginResponse[] replies = await Task.WhenAll(
+            VerifyAsync(host, pending.ChallengeToken, host.Email.Codes.Last()),
+            VerifyAsync(host, pending.ChallengeToken, host.Email.Codes.Last()));
+
+        Assert.ContainsSingle(reply => reply.Result == LoginResult.InvalidChallenge, replies);
+    }
+
+    [TestMethod]
+    public async Task Login_CorrectPassword_PreservesExpectedContextSessionsCountAsyncAsync()
+    {
+        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
+        LoginResponse pending = await LoginAsync(host);
+        await using AtariGoDbContext context = host.Database.CreateContext();
+        int sessionsBefore = await context.Sessions.CountAsync();
+        LoginResponse[] replies = await Task.WhenAll(
+            VerifyAsync(host, pending.ChallengeToken, host.Email.Codes.Last()),
+            VerifyAsync(host, pending.ChallengeToken, host.Email.Codes.Last()));
+
         Assert.AreEqual(sessionsBefore + 1, await context.Sessions.CountAsync());
+    }
+
+    [TestMethod]
+    public async Task Login_CorrectPassword_ProvidesSavedUsedAtAsync()
+    {
+        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
+        LoginResponse pending = await LoginAsync(host);
+        await using AtariGoDbContext context = host.Database.CreateContext();
+        int sessionsBefore = await context.Sessions.CountAsync();
+        LoginResponse[] replies = await Task.WhenAll(
+            VerifyAsync(host, pending.ChallengeToken, host.Email.Codes.Last()),
+            VerifyAsync(host, pending.ChallengeToken, host.Email.Codes.Last()));
         AuthenticationCode saved = await context.AuthenticationCodes.AsNoTracking().SingleAsync();
+
         Assert.IsNotNull(saved.UsedAt);
+    }
+
+    [TestMethod]
+    public async Task Login_CorrectPassword_ChangesSavedCodeHashAsync()
+    {
+        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
+        LoginResponse pending = await LoginAsync(host);
+        await using AtariGoDbContext context = host.Database.CreateContext();
+        int sessionsBefore = await context.Sessions.CountAsync();
+        LoginResponse[] replies = await Task.WhenAll(
+            VerifyAsync(host, pending.ChallengeToken, host.Email.Codes.Last()),
+            VerifyAsync(host, pending.ChallengeToken, host.Email.Codes.Last()));
+        AuthenticationCode saved = await context.AuthenticationCodes.AsNoTracking().SingleAsync();
+
         Assert.AreNotEqual(host.Email.Codes.Last(), saved.CodeHash);
+    }
+
+    [TestMethod]
+    public async Task Login_CorrectPassword_LeavesHostEmailLastMessageBodyEmptyAsync()
+    {
+        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
+        LoginResponse pending = await LoginAsync(host);
+        await using AtariGoDbContext context = host.Database.CreateContext();
+        int sessionsBefore = await context.Sessions.CountAsync();
+        LoginResponse[] replies = await Task.WhenAll(
+            VerifyAsync(host, pending.ChallengeToken, host.Email.Codes.Last()),
+            VerifyAsync(host, pending.ChallengeToken, host.Email.Codes.Last()));
+        AuthenticationCode saved = await context.AuthenticationCodes.AsNoTracking().SingleAsync();
+        host.Email.Codes.Last();
+
         Assert.AreEqual(string.Empty, host.Email.LastMessage?.Body);
     }
 
     [TestMethod]
-    public async Task Login_UnknownAccountAndWrongPassword_UseSamePublicResponseAsync()
+    public async Task
+    Login_UnknownAccountAndWrongPassword_ReturnsInvalidCredentialsUnknownResultAsync()
     {
         await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
         LoginResponse unknown = await LoginAsync(host, "Missing", "Wrong8");
         LoginResponse wrong = await LoginAsync(host, "Owner", "Wrong8");
+
         Assert.AreEqual(LoginResult.InvalidCredentials, unknown.Result);
+    }
+
+    [TestMethod]
+    public async Task Login_UnknownAccountAndWrongPassword_PreservesExpectedWrongToStringAsync()
+    {
+        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
+        LoginResponse unknown = await LoginAsync(host, "Missing", "Wrong8");
+        LoginResponse wrong = await LoginAsync(host, "Owner", "Wrong8");
+
         Assert.AreEqual(unknown.ToString(), wrong.ToString());
-        Assert.AreEqual(0, host.Email.Codes.Count);
+    }
+
+    [TestMethod]
+    public async Task Login_UnknownAccountAndWrongPassword_LeavesHostEmailCodesEmptyAsync()
+    {
+        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
+        LoginResponse unknown = await LoginAsync(host, "Missing", "Wrong8");
+        LoginResponse wrong = await LoginAsync(host, "Owner", "Wrong8");
+        unknown.ToString();
+        wrong.ToString();
+
+        Assert.IsEmpty(host.Email.Codes);
+    }
+
+    [TestMethod]
+    public async Task
+    Login_UnknownAccountAndWrongPassword_PreservesExpectedContextCredentialsAsync()
+    {
+        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
+        LoginResponse unknown = await LoginAsync(host, "Missing", "Wrong8");
+        LoginResponse wrong = await LoginAsync(host, "Owner", "Wrong8");
+        unknown.ToString();
+        wrong.ToString();
         await using AtariGoDbContext context = host.Database.CreateContext();
-        Assert.AreEqual(1, await context.Credentials.Where(item => item.UserId == 1)
-            .Select(item => item.FailedAttempts).SingleAsync());
+
+        Assert.AreEqual(
+            1,
+            await context.Credentials.Where(item => item.UserId == 1).Select(
+                item => item.FailedAttempts).SingleAsync());
     }
 
     [TestMethod]
@@ -431,7 +732,7 @@ public sealed partial class AuthenticationGrpcServiceTests
     }
 
     [TestMethod]
-    public async Task Login_ActiveSuspension_ShowsReasonAndDeadlineWithoutSendingCodeAsync()
+    public async Task Login_ActiveSuspension_ReturnsAccountRestrictedResultResultAsync()
     {
         await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
         await using AtariGoDbContext context = host.Database.CreateContext();
@@ -440,25 +741,153 @@ public sealed partial class AuthenticationGrpcServiceTests
         {
             GameConfiguration = new GameConfiguration
             {
-                CaptureGoal = 1, GameTimeSeconds = 600, TurnTimeSeconds = 30
+                CaptureGoal = 1,
+                GameTimeSeconds = 600,
+                TurnTimeSeconds = 30
             },
-            GameType = "Public", State = "Waiting"
+            GameType = "Public",
+            State = "Waiting"
         };
         var report = new Report
         {
-            ReporterId = 2, ReportedUserId = 1, Game = game,
-            Category = "Inactivity", CreatedAt = now
+            ReporterId = 2,
+            ReportedUserId = 1,
+            Game = game,
+            Category = "Inactivity",
+            CreatedAt = now
         };
-        context.Sanctions.Add(new Sanction
-        {
-            UserId = 1, TriggeringReport = report, SanctionType = "TemporarySuspension",
-            Threshold = 3, StartedAt = now, EndsAt = now.AddDays(1)
-        });
+        context.Sanctions.Add(
+            new Sanction {
+                UserId = 1,
+                TriggeringReport = report,
+                SanctionType = "TemporarySuspension",
+                Threshold = 3,
+                StartedAt = now,
+                EndsAt = now.AddDays(
+                1) });
         await context.SaveChangesAsync();
         LoginResponse result = await LoginAsync(host);
+
         Assert.AreEqual(LoginResult.AccountRestricted, result.Result);
+    }
+
+    [TestMethod]
+    public async Task Login_ActiveSuspension_ReturnsInactivityResultRestrictionReasonAsync()
+    {
+        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
+        await using AtariGoDbContext context = host.Database.CreateContext();
+        DateTime now = host.Clock.GetUtcNow().UtcDateTime;
+        var game = new Game
+        {
+            GameConfiguration = new GameConfiguration
+            {
+                CaptureGoal = 1,
+                GameTimeSeconds = 600,
+                TurnTimeSeconds = 30
+            },
+            GameType = "Public",
+            State = "Waiting"
+        };
+        var report = new Report
+        {
+            ReporterId = 2,
+            ReportedUserId = 1,
+            Game = game,
+            Category = "Inactivity",
+            CreatedAt = now
+        };
+        context.Sanctions.Add(
+            new Sanction {
+                UserId = 1,
+                TriggeringReport = report,
+                SanctionType = "TemporarySuspension",
+                Threshold = 3,
+                StartedAt = now,
+                EndsAt = now.AddDays(
+                1) });
+        await context.SaveChangesAsync();
+        LoginResponse result = await LoginAsync(host);
+
         Assert.AreEqual("Inactivity", result.RestrictionReason);
-        Assert.AreEqual(0, host.Email.Codes.Count);
+    }
+
+    [TestMethod]
+    public async Task Login_ActiveSuspension_LeavesHostEmailCodesEmptyAsync()
+    {
+        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
+        await using AtariGoDbContext context = host.Database.CreateContext();
+        DateTime now = host.Clock.GetUtcNow().UtcDateTime;
+        var game = new Game
+        {
+            GameConfiguration = new GameConfiguration
+            {
+                CaptureGoal = 1,
+                GameTimeSeconds = 600,
+                TurnTimeSeconds = 30
+            },
+            GameType = "Public",
+            State = "Waiting"
+        };
+        var report = new Report
+        {
+            ReporterId = 2,
+            ReportedUserId = 1,
+            Game = game,
+            Category = "Inactivity",
+            CreatedAt = now
+        };
+        context.Sanctions.Add(
+            new Sanction {
+                UserId = 1,
+                TriggeringReport = report,
+                SanctionType = "TemporarySuspension",
+                Threshold = 3,
+                StartedAt = now,
+                EndsAt = now.AddDays(
+                1) });
+        await context.SaveChangesAsync();
+        LoginResponse result = await LoginAsync(host);
+
+        Assert.IsEmpty(host.Email.Codes);
+    }
+
+    [TestMethod]
+    public async Task Login_ActiveSuspension_IsGreaterThanResultRetryAtUnixSecondsAsync()
+    {
+        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
+        await using AtariGoDbContext context = host.Database.CreateContext();
+        DateTime now = host.Clock.GetUtcNow().UtcDateTime;
+        var game = new Game
+        {
+            GameConfiguration = new GameConfiguration
+            {
+                CaptureGoal = 1,
+                GameTimeSeconds = 600,
+                TurnTimeSeconds = 30
+            },
+            GameType = "Public",
+            State = "Waiting"
+        };
+        var report = new Report
+        {
+            ReporterId = 2,
+            ReportedUserId = 1,
+            Game = game,
+            Category = "Inactivity",
+            CreatedAt = now
+        };
+        context.Sanctions.Add(
+            new Sanction {
+                UserId = 1,
+                TriggeringReport = report,
+                SanctionType = "TemporarySuspension",
+                Threshold = 3,
+                StartedAt = now,
+                EndsAt = now.AddDays(
+                1) });
+        await context.SaveChangesAsync();
+        LoginResponse result = await LoginAsync(host);
+
         Assert.IsGreaterThan(0, result.RetryAtUnixSeconds);
     }
 
@@ -532,7 +961,8 @@ public sealed partial class AuthenticationGrpcServiceTests
     }
 
     [TestMethod]
-    public async Task ResendLoginCode_TooSoonOrAfterIssuanceWindow_DoesNotSendEmailAsync()
+    public async Task
+    ResendLoginCode_TooSoonOrAfterIssuanceWindow_ReturnsRateLimitedEarlyResultAsync()
     {
         await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
         LoginResponse pending = await LoginAsync(host);
@@ -543,11 +973,76 @@ public sealed partial class AuthenticationGrpcServiceTests
         LoginResponse resent = await ResendAsync(host, pending.ChallengeToken);
         host.Clock.Advance(TimeSpan.FromMinutes(30));
         LoginResponse late = await ResendAsync(host, pending.ChallengeToken);
+
         Assert.AreEqual(LoginResult.RateLimited, early.Result);
+    }
+
+    [TestMethod]
+    public async Task
+    ResendLoginCode_TooSoonOrAfterIssuanceWindow_ReturnsRateLimitedFreshLoginResultAsync()
+    {
+        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
+        LoginResponse pending = await LoginAsync(host);
+        host.Clock.Advance(TimeSpan.FromSeconds(29));
+        LoginResponse early = await ResendAsync(host, pending.ChallengeToken);
+        LoginResponse freshLogin = await LoginAsync(host);
+        host.Clock.Advance(TimeSpan.FromSeconds(1));
+        LoginResponse resent = await ResendAsync(host, pending.ChallengeToken);
+        host.Clock.Advance(TimeSpan.FromMinutes(30));
+        LoginResponse late = await ResendAsync(host, pending.ChallengeToken);
+
         Assert.AreEqual(LoginResult.RateLimited, freshLogin.Result);
+    }
+
+    [TestMethod]
+    public async Task
+    ResendLoginCode_TooSoonOrAfterIssuanceWindow_ReturnsChallengeRequiredResentResultAsync()
+    {
+        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
+        LoginResponse pending = await LoginAsync(host);
+        host.Clock.Advance(TimeSpan.FromSeconds(29));
+        LoginResponse early = await ResendAsync(host, pending.ChallengeToken);
+        LoginResponse freshLogin = await LoginAsync(host);
+        host.Clock.Advance(TimeSpan.FromSeconds(1));
+        LoginResponse resent = await ResendAsync(host, pending.ChallengeToken);
+        host.Clock.Advance(TimeSpan.FromMinutes(30));
+        LoginResponse late = await ResendAsync(host, pending.ChallengeToken);
+
         Assert.AreEqual(LoginResult.ChallengeRequired, resent.Result);
+    }
+
+    [TestMethod]
+    public async Task
+    ResendLoginCode_TooSoonOrAfterIssuanceWindow_ReturnsInvalidChallengeLateResultAsync()
+    {
+        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
+        LoginResponse pending = await LoginAsync(host);
+        host.Clock.Advance(TimeSpan.FromSeconds(29));
+        LoginResponse early = await ResendAsync(host, pending.ChallengeToken);
+        LoginResponse freshLogin = await LoginAsync(host);
+        host.Clock.Advance(TimeSpan.FromSeconds(1));
+        LoginResponse resent = await ResendAsync(host, pending.ChallengeToken);
+        host.Clock.Advance(TimeSpan.FromMinutes(30));
+        LoginResponse late = await ResendAsync(host, pending.ChallengeToken);
+
         Assert.AreEqual(LoginResult.InvalidChallenge, late.Result);
-        Assert.AreEqual(2, host.Email.Codes.Count);
+    }
+
+    [TestMethod]
+    public async Task
+    ResendLoginCode_TooSoonOrAfterIssuanceWindow_KeepsExpectedHostEmailCodesCountAsync()
+    {
+        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
+        LoginResponse pending = await LoginAsync(host);
+        host.Clock.Advance(TimeSpan.FromSeconds(29));
+        LoginResponse early = await ResendAsync(host, pending.ChallengeToken);
+        LoginResponse freshLogin = await LoginAsync(host);
+        host.Clock.Advance(TimeSpan.FromSeconds(1));
+        LoginResponse resent = await ResendAsync(host, pending.ChallengeToken);
+        host.Clock.Advance(TimeSpan.FromMinutes(30));
+        LoginResponse late = await ResendAsync(host, pending.ChallengeToken);
+
+        Assert.HasCount(2, host.Email.Codes);
     }
 
     [TestMethod]
@@ -560,7 +1055,8 @@ public sealed partial class AuthenticationGrpcServiceTests
             host.Clock.Advance(TimeSpan.FromSeconds(60));
             await ResendAsync(host, pending.ChallengeToken);
         }
-        Assert.AreEqual(6, host.Email.Codes.Count);
+
+        Assert.HasCount(6, host.Email.Codes);
     }
 
     private static Metadata CreateForgedAddressHeaders(string address)

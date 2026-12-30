@@ -70,23 +70,22 @@ public sealed class PublicMatchmakingServiceTests
     [TestMethod]
     public async Task ReadEventsAsync_TimerWakesBeforeDeadline_WaitsAgainAsync()
     {
-        // Arrange
         AdvancingMatchmakingTimeProvider time = new AdvancingMatchmakingTimeProvider(true);
         InMemoryPublicMatchmakingQueue queue = new InMemoryPublicMatchmakingQueue(time);
         PublicMatchmakingService service = new PublicMatchmakingService(queue, _lifecycle, time);
         MatchmakingTicket blackTicket = Join(service, "Black");
         Join(service, "White");
         using CancellationTokenSource timeout = new CancellationTokenSource(completionTimeout);
-        await using IAsyncEnumerator<MatchmakingNotification> reader =
-            service.ReadEventsAsync(blackTicket, timeout.Token).GetAsyncEnumerator();
+        await using IAsyncEnumerator<MatchmakingNotification> reader = service.ReadEventsAsync(
+            blackTicket,
+            timeout.Token).GetAsyncEnumerator();
         await ReadCountdownAsync(reader);
         _lifecycle.Completion.SetResult(PreparedGameId);
-
-        // Act
         await ReadNextAsync<PublicGamePreparedNotification>(reader);
 
-        // Assert
-        Assert.IsTrue(time.TimerCount >= 2,
+        Assert.IsGreaterThanOrEqualTo(
+            2,
+            time.TimerCount,
             "An early timer wake must schedule another wait before preparing the game.");
     }
 

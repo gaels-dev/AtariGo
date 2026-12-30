@@ -14,22 +14,26 @@ namespace AtariGo.Server.Tests.Features.Games.Application;
 [TestCategory("Integration")]
 public sealed class GameCoordinatorTests
 {
+
     [TestMethod]
-    public async Task ProcessAsync_RepeatedInitialCellAttempts_KeepsSetupAndAllowsLegalMoveAsync()
+    public async Task ProcessAsync_RepeatedInitialCellAttempts_RejectsEarlyResultIsAcceptedAsync()
     {
-        // Arrange
         await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
         GameSessionConnection black = await database.ConnectAsync("Black");
         GameActionCommand early = await database.CreateMoveAsync(new BoardPosition(4, 4));
-
-        // Act
         await database.Coordinator.ProcessAsync(black, early, CancellationToken.None);
         GameActionResult earlyResult = await ReadResultAsync(black);
         await database.ConnectAsync("White");
         Game before = await database.ReadAsync();
-        StoneColor[] previousBoard = (StoneColor[])(await database.ReadProgressAsync())
-            .Board.Board.Clone();
-        (int Row, int Column)[] positions = { (3, 4), (3, 5), (4, 4), (4, 5) };
+        StoneColor[] previousBoard =
+            (StoneColor[])(await database.ReadProgressAsync()).Board.Board.Clone();
+        (int Row, int Column)[] positions =
+        {
+            (3, 4),
+            (3, 5),
+            (4, 4),
+            (4, 5)
+        };
         Task<GameActionResult[]> responses = ReadActionResultsAsync(black, 100);
         List<Task> attempts = new List<Task>();
         for (int attempt = 0; attempt < 100; attempt++)
@@ -42,31 +46,507 @@ public sealed class GameCoordinatorTests
                 Row = row,
                 Column = column
             };
-            attempts.Add(Task.Run(() => database.Coordinator.ProcessAsync(
-                black, command, CancellationToken.None)));
+            attempts.Add(
+                Task.Run(
+                    () => database.Coordinator.ProcessAsync(
+                        black,
+                        command,
+                        CancellationToken.None)));
         }
+
         await Task.WhenAll(attempts);
         GameActionResult[] results = await responses;
 
-        // Assert
         Assert.IsFalse(earlyResult.IsAccepted);
-        Assert.AreEqual("Waiting", earlyResult.Rejection);
-        foreach (GameActionResult result in results)
+    }
+
+    [TestMethod]
+    public async Task
+    ProcessAsync_RepeatedInitialCellAttempts_ReturnsWaitingEarlyResultRejectionAsync()
+    {
+        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
+        GameSessionConnection black = await database.ConnectAsync("Black");
+        GameActionCommand early = await database.CreateMoveAsync(new BoardPosition(4, 4));
+        await database.Coordinator.ProcessAsync(black, early, CancellationToken.None);
+        GameActionResult earlyResult = await ReadResultAsync(black);
+        await database.ConnectAsync("White");
+        Game before = await database.ReadAsync();
+        StoneColor[] previousBoard =
+            (StoneColor[])(await database.ReadProgressAsync()).Board.Board.Clone();
+        (int Row, int Column)[] positions =
         {
-            Assert.IsFalse(result.IsAccepted);
-            Assert.AreEqual("Occupied", result.Rejection);
+            (3, 4),
+            (3, 5),
+            (4, 4),
+            (4, 5)
+        };
+        Task<GameActionResult[]> responses = ReadActionResultsAsync(black, 100);
+        List<Task> attempts = new List<Task>();
+        for (int attempt = 0; attempt < 100; attempt++)
+        {
+            (int row, int column) = positions[attempt % positions.Length];
+            GameActionCommand command = new GameActionCommand
+            {
+                ActionId = Guid.NewGuid().ToString("N"),
+                ExpectedVersion = before.StateVersion,
+                Row = row,
+                Column = column
+            };
+            attempts.Add(
+                Task.Run(
+                    () => database.Coordinator.ProcessAsync(
+                        black,
+                        command,
+                        CancellationToken.None)));
         }
+
+        await Task.WhenAll(attempts);
+        GameActionResult[] results = await responses;
+
+        Assert.AreEqual("Waiting", earlyResult.Rejection);
+    }
+
+    [TestMethod]
+    public async Task
+    ProcessAsync_RepeatedInitialCellAttempts_OmitsResultResultIsAcceptedFromResultsAsync()
+    {
+        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
+        GameSessionConnection black = await database.ConnectAsync("Black");
+        GameActionCommand early = await database.CreateMoveAsync(new BoardPosition(4, 4));
+        await database.Coordinator.ProcessAsync(black, early, CancellationToken.None);
+        GameActionResult earlyResult = await ReadResultAsync(black);
+        await database.ConnectAsync("White");
+        Game before = await database.ReadAsync();
+        StoneColor[] previousBoard =
+            (StoneColor[])(await database.ReadProgressAsync()).Board.Board.Clone();
+        (int Row, int Column)[] positions =
+        {
+            (3, 4),
+            (3, 5),
+            (4, 4),
+            (4, 5)
+        };
+        Task<GameActionResult[]> responses = ReadActionResultsAsync(black, 100);
+        List<Task> attempts = new List<Task>();
+        for (int attempt = 0; attempt < 100; attempt++)
+        {
+            (int row, int column) = positions[attempt % positions.Length];
+            GameActionCommand command = new GameActionCommand
+            {
+                ActionId = Guid.NewGuid().ToString("N"),
+                ExpectedVersion = before.StateVersion,
+                Row = row,
+                Column = column
+            };
+            attempts.Add(
+                Task.Run(
+                    () => database.Coordinator.ProcessAsync(
+                        black,
+                        command,
+                        CancellationToken.None)));
+        }
+
+        await Task.WhenAll(attempts);
+        GameActionResult[] results = await responses;
+
+        Assert.DoesNotContain(result => result.IsAccepted, results);
+    }
+
+    [TestMethod]
+    public async Task ProcessAsync_RepeatedInitialCellAttempts_PreservesResultsSequenceAsync()
+    {
+        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
+        GameSessionConnection black = await database.ConnectAsync("Black");
+        GameActionCommand early = await database.CreateMoveAsync(new BoardPosition(4, 4));
+        await database.Coordinator.ProcessAsync(black, early, CancellationToken.None);
+        GameActionResult earlyResult = await ReadResultAsync(black);
+        await database.ConnectAsync("White");
+        Game before = await database.ReadAsync();
+        StoneColor[] previousBoard =
+            (StoneColor[])(await database.ReadProgressAsync()).Board.Board.Clone();
+        (int Row, int Column)[] positions =
+        {
+            (3, 4),
+            (3, 5),
+            (4, 4),
+            (4, 5)
+        };
+        Task<GameActionResult[]> responses = ReadActionResultsAsync(black, 100);
+        List<Task> attempts = new List<Task>();
+        for (int attempt = 0; attempt < 100; attempt++)
+        {
+            (int row, int column) = positions[attempt % positions.Length];
+            GameActionCommand command = new GameActionCommand
+            {
+                ActionId = Guid.NewGuid().ToString("N"),
+                ExpectedVersion = before.StateVersion,
+                Row = row,
+                Column = column
+            };
+            attempts.Add(
+                Task.Run(
+                    () => database.Coordinator.ProcessAsync(
+                        black,
+                        command,
+                        CancellationToken.None)));
+        }
+
+        await Task.WhenAll(attempts);
+        GameActionResult[] results = await responses;
+
+        Assert.AreSequenceEqual(
+            Enumerable.Repeat("Occupied", results.Length),
+            results.Select(result => result.Rejection));
+    }
+
+    [TestMethod]
+    public async Task
+    ProcessAsync_RepeatedInitialCellAttempts_PreservesAfterBoardBoardSequenceAsync()
+    {
+        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
+        GameSessionConnection black = await database.ConnectAsync("Black");
+        GameActionCommand early = await database.CreateMoveAsync(new BoardPosition(4, 4));
+        await database.Coordinator.ProcessAsync(black, early, CancellationToken.None);
+        GameActionResult earlyResult = await ReadResultAsync(black);
+        await database.ConnectAsync("White");
+        Game before = await database.ReadAsync();
+        StoneColor[] previousBoard =
+            (StoneColor[])(await database.ReadProgressAsync()).Board.Board.Clone();
+        (int Row, int Column)[] positions =
+        {
+            (3, 4),
+            (3, 5),
+            (4, 4),
+            (4, 5)
+        };
+        Task<GameActionResult[]> responses = ReadActionResultsAsync(black, 100);
+        List<Task> attempts = new List<Task>();
+        for (int attempt = 0; attempt < 100; attempt++)
+        {
+            (int row, int column) = positions[attempt % positions.Length];
+            GameActionCommand command = new GameActionCommand
+            {
+                ActionId = Guid.NewGuid().ToString("N"),
+                ExpectedVersion = before.StateVersion,
+                Row = row,
+                Column = column
+            };
+            attempts.Add(
+                Task.Run(
+                    () => database.Coordinator.ProcessAsync(
+                        black,
+                        command,
+                        CancellationToken.None)));
+        }
+
+        await Task.WhenAll(attempts);
+        GameActionResult[] results = await responses;
+        Enumerable.Repeat("Occupied", results.Length);
+        results.Select(result => result.Rejection);
         GameRuntimeState after = await database.ReadProgressAsync();
-        CollectionAssert.AreEqual(previousBoard, after.Board.Board);
+
+        Assert.AreSequenceEqual(previousBoard, after.Board.Board);
+    }
+
+    [TestMethod]
+    public async Task
+    ProcessAsync_RepeatedInitialCellAttempts_PreservesExpectedAfterBoardTurnNumberAsync()
+    {
+        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
+        GameSessionConnection black = await database.ConnectAsync("Black");
+        GameActionCommand early = await database.CreateMoveAsync(new BoardPosition(4, 4));
+        await database.Coordinator.ProcessAsync(black, early, CancellationToken.None);
+        GameActionResult earlyResult = await ReadResultAsync(black);
+        await database.ConnectAsync("White");
+        Game before = await database.ReadAsync();
+        StoneColor[] previousBoard =
+            (StoneColor[])(await database.ReadProgressAsync()).Board.Board.Clone();
+        (int Row, int Column)[] positions =
+        {
+            (3, 4),
+            (3, 5),
+            (4, 4),
+            (4, 5)
+        };
+        Task<GameActionResult[]> responses = ReadActionResultsAsync(black, 100);
+        List<Task> attempts = new List<Task>();
+        for (int attempt = 0; attempt < 100; attempt++)
+        {
+            (int row, int column) = positions[attempt % positions.Length];
+            GameActionCommand command = new GameActionCommand
+            {
+                ActionId = Guid.NewGuid().ToString("N"),
+                ExpectedVersion = before.StateVersion,
+                Row = row,
+                Column = column
+            };
+            attempts.Add(
+                Task.Run(
+                    () => database.Coordinator.ProcessAsync(
+                        black,
+                        command,
+                        CancellationToken.None)));
+        }
+
+        await Task.WhenAll(attempts);
+        GameActionResult[] results = await responses;
+        Enumerable.Repeat("Occupied", results.Length);
+        results.Select(result => result.Rejection);
+        GameRuntimeState after = await database.ReadProgressAsync();
+
         Assert.AreEqual(1, after.Board.TurnNumber);
+    }
+
+    [TestMethod]
+    public async Task
+    ProcessAsync_RepeatedInitialCellAttempts_PreservesExpectedAfterBoardBlackCapturesAsync()
+    {
+        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
+        GameSessionConnection black = await database.ConnectAsync("Black");
+        GameActionCommand early = await database.CreateMoveAsync(new BoardPosition(4, 4));
+        await database.Coordinator.ProcessAsync(black, early, CancellationToken.None);
+        GameActionResult earlyResult = await ReadResultAsync(black);
+        await database.ConnectAsync("White");
+        Game before = await database.ReadAsync();
+        StoneColor[] previousBoard =
+            (StoneColor[])(await database.ReadProgressAsync()).Board.Board.Clone();
+        (int Row, int Column)[] positions =
+        {
+            (3, 4),
+            (3, 5),
+            (4, 4),
+            (4, 5)
+        };
+        Task<GameActionResult[]> responses = ReadActionResultsAsync(black, 100);
+        List<Task> attempts = new List<Task>();
+        for (int attempt = 0; attempt < 100; attempt++)
+        {
+            (int row, int column) = positions[attempt % positions.Length];
+            GameActionCommand command = new GameActionCommand
+            {
+                ActionId = Guid.NewGuid().ToString("N"),
+                ExpectedVersion = before.StateVersion,
+                Row = row,
+                Column = column
+            };
+            attempts.Add(
+                Task.Run(
+                    () => database.Coordinator.ProcessAsync(
+                        black,
+                        command,
+                        CancellationToken.None)));
+        }
+
+        await Task.WhenAll(attempts);
+        GameActionResult[] results = await responses;
+        Enumerable.Repeat("Occupied", results.Length);
+        results.Select(result => result.Rejection);
+        GameRuntimeState after = await database.ReadProgressAsync();
+
         Assert.AreEqual(0, after.Board.BlackCaptures);
+    }
+
+    [TestMethod]
+    public async Task
+    ProcessAsync_RepeatedInitialCellAttempts_PreservesExpectedAfterBoardWhiteCapturesAsync()
+    {
+        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
+        GameSessionConnection black = await database.ConnectAsync("Black");
+        GameActionCommand early = await database.CreateMoveAsync(new BoardPosition(4, 4));
+        await database.Coordinator.ProcessAsync(black, early, CancellationToken.None);
+        GameActionResult earlyResult = await ReadResultAsync(black);
+        await database.ConnectAsync("White");
+        Game before = await database.ReadAsync();
+        StoneColor[] previousBoard =
+            (StoneColor[])(await database.ReadProgressAsync()).Board.Board.Clone();
+        (int Row, int Column)[] positions =
+        {
+            (3, 4),
+            (3, 5),
+            (4, 4),
+            (4, 5)
+        };
+        Task<GameActionResult[]> responses = ReadActionResultsAsync(black, 100);
+        List<Task> attempts = new List<Task>();
+        for (int attempt = 0; attempt < 100; attempt++)
+        {
+            (int row, int column) = positions[attempt % positions.Length];
+            GameActionCommand command = new GameActionCommand
+            {
+                ActionId = Guid.NewGuid().ToString("N"),
+                ExpectedVersion = before.StateVersion,
+                Row = row,
+                Column = column
+            };
+            attempts.Add(
+                Task.Run(
+                    () => database.Coordinator.ProcessAsync(
+                        black,
+                        command,
+                        CancellationToken.None)));
+        }
+
+        await Task.WhenAll(attempts);
+        GameActionResult[] results = await responses;
+        Enumerable.Repeat("Occupied", results.Length);
+        results.Select(result => result.Rejection);
+        GameRuntimeState after = await database.ReadProgressAsync();
+
         Assert.AreEqual(0, after.Board.WhiteCaptures);
+    }
+
+    [TestMethod]
+    public async Task
+    ProcessAsync_RepeatedInitialCellAttempts_PreservesExpectedContextMovesCountAsyncAsync()
+    {
+        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
+        GameSessionConnection black = await database.ConnectAsync("Black");
+        GameActionCommand early = await database.CreateMoveAsync(new BoardPosition(4, 4));
+        await database.Coordinator.ProcessAsync(black, early, CancellationToken.None);
+        GameActionResult earlyResult = await ReadResultAsync(black);
+        await database.ConnectAsync("White");
+        Game before = await database.ReadAsync();
+        StoneColor[] previousBoard =
+            (StoneColor[])(await database.ReadProgressAsync()).Board.Board.Clone();
+        (int Row, int Column)[] positions =
+        {
+            (3, 4),
+            (3, 5),
+            (4, 4),
+            (4, 5)
+        };
+        Task<GameActionResult[]> responses = ReadActionResultsAsync(black, 100);
+        List<Task> attempts = new List<Task>();
+        for (int attempt = 0; attempt < 100; attempt++)
+        {
+            (int row, int column) = positions[attempt % positions.Length];
+            GameActionCommand command = new GameActionCommand
+            {
+                ActionId = Guid.NewGuid().ToString("N"),
+                ExpectedVersion = before.StateVersion,
+                Row = row,
+                Column = column
+            };
+            attempts.Add(
+                Task.Run(
+                    () => database.Coordinator.ProcessAsync(
+                        black,
+                        command,
+                        CancellationToken.None)));
+        }
+
+        await Task.WhenAll(attempts);
+        GameActionResult[] results = await responses;
+        Enumerable.Repeat("Occupied", results.Length);
+        results.Select(result => result.Rejection);
+        GameRuntimeState after = await database.ReadProgressAsync();
         using AtariGoDbContext context = database.CreateContext();
+
         Assert.AreEqual(0, await context.Moves.CountAsync());
+    }
+
+    [TestMethod]
+    public async Task ProcessAsync_RepeatedInitialCellAttempts_ConfirmsAcceptedIsAcceptedAsync()
+    {
+        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
+        GameSessionConnection black = await database.ConnectAsync("Black");
+        GameActionCommand early = await database.CreateMoveAsync(new BoardPosition(4, 4));
+        await database.Coordinator.ProcessAsync(black, early, CancellationToken.None);
+        GameActionResult earlyResult = await ReadResultAsync(black);
+        await database.ConnectAsync("White");
+        Game before = await database.ReadAsync();
+        StoneColor[] previousBoard =
+            (StoneColor[])(await database.ReadProgressAsync()).Board.Board.Clone();
+        (int Row, int Column)[] positions =
+        {
+            (3, 4),
+            (3, 5),
+            (4, 4),
+            (4, 5)
+        };
+        Task<GameActionResult[]> responses = ReadActionResultsAsync(black, 100);
+        List<Task> attempts = new List<Task>();
+        for (int attempt = 0; attempt < 100; attempt++)
+        {
+            (int row, int column) = positions[attempt % positions.Length];
+            GameActionCommand command = new GameActionCommand
+            {
+                ActionId = Guid.NewGuid().ToString("N"),
+                ExpectedVersion = before.StateVersion,
+                Row = row,
+                Column = column
+            };
+            attempts.Add(
+                Task.Run(
+                    () => database.Coordinator.ProcessAsync(
+                        black,
+                        command,
+                        CancellationToken.None)));
+        }
+
+        await Task.WhenAll(attempts);
+        GameActionResult[] results = await responses;
+        Enumerable.Repeat("Occupied", results.Length);
+        results.Select(result => result.Rejection);
+        GameRuntimeState after = await database.ReadProgressAsync();
+        using AtariGoDbContext context = database.CreateContext();
         GameActionCommand legal = await database.CreateMoveAsync(new BoardPosition(0, 0));
         await database.Coordinator.ProcessAsync(black, legal, CancellationToken.None);
         GameActionResult accepted = await ReadResultAsync(black);
+
         Assert.IsTrue(accepted.IsAccepted);
+    }
+
+    [TestMethod]
+    public async Task
+    Process_RepeatedInitialCellAttempts_PreservesExpectedContextMovesCountAsyncAsync()
+    {
+        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
+        GameSessionConnection black = await database.ConnectAsync("Black");
+        GameActionCommand early = await database.CreateMoveAsync(new BoardPosition(4, 4));
+        await database.Coordinator.ProcessAsync(black, early, CancellationToken.None);
+        GameActionResult earlyResult = await ReadResultAsync(black);
+        await database.ConnectAsync("White");
+        Game before = await database.ReadAsync();
+        StoneColor[] previousBoard =
+            (StoneColor[])(await database.ReadProgressAsync()).Board.Board.Clone();
+        (int Row, int Column)[] positions =
+        {
+            (3, 4),
+            (3, 5),
+            (4, 4),
+            (4, 5)
+        };
+        Task<GameActionResult[]> responses = ReadActionResultsAsync(black, 100);
+        List<Task> attempts = new List<Task>();
+        for (int attempt = 0; attempt < 100; attempt++)
+        {
+            (int row, int column) = positions[attempt % positions.Length];
+            GameActionCommand command = new GameActionCommand
+            {
+                ActionId = Guid.NewGuid().ToString("N"),
+                ExpectedVersion = before.StateVersion,
+                Row = row,
+                Column = column
+            };
+            attempts.Add(
+                Task.Run(
+                    () => database.Coordinator.ProcessAsync(
+                        black,
+                        command,
+                        CancellationToken.None)));
+        }
+
+        await Task.WhenAll(attempts);
+        GameActionResult[] results = await responses;
+        Enumerable.Repeat("Occupied", results.Length);
+        results.Select(result => result.Rejection);
+        GameRuntimeState after = await database.ReadProgressAsync();
+        using AtariGoDbContext context = database.CreateContext();
+        GameActionCommand legal = await database.CreateMoveAsync(new BoardPosition(0, 0));
+        await database.Coordinator.ProcessAsync(black, legal, CancellationToken.None);
+        GameActionResult accepted = await ReadResultAsync(black);
+
         Assert.AreEqual(1, await context.Moves.CountAsync());
     }
 
@@ -245,24 +725,68 @@ public sealed class GameCoordinatorTests
     }
 
     [TestMethod]
-    public async Task ProcessAsync_MoveArrivesAtDeadline_RejectsOldTurnAsync()
+    public async Task ProcessAsync_MoveArrivesAtDeadline_RejectsResultIsAcceptedAsync()
     {
-        // Arrange
         await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
         GameSessionConnection black = await database.ConnectAsync("Black");
         await database.ConnectAsync("White");
         GameActionCommand move = await database.CreateMoveAsync(new BoardPosition(0, 0));
-        StoneColor[] previousBoard = (StoneColor[])(await database.ReadProgressAsync())
-            .Board.Board.Clone();
+        StoneColor[] previousBoard =
+            (StoneColor[])(await database.ReadProgressAsync()).Board.Board.Clone();
         database.Time.Advance(TimeSpan.FromSeconds(30));
-        // Act
         await database.Coordinator.ProcessAsync(black, move, CancellationToken.None);
         GameActionResult result = await ReadResultAsync(black);
-        // Assert
+
         Assert.IsFalse(result.IsAccepted);
+    }
+
+    [TestMethod]
+    public async Task ProcessAsync_MoveArrivesAtDeadline_ReturnsStaleVersionResultRejectionAsync()
+    {
+        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
+        GameSessionConnection black = await database.ConnectAsync("Black");
+        await database.ConnectAsync("White");
+        GameActionCommand move = await database.CreateMoveAsync(new BoardPosition(0, 0));
+        StoneColor[] previousBoard =
+            (StoneColor[])(await database.ReadProgressAsync()).Board.Board.Clone();
+        database.Time.Advance(TimeSpan.FromSeconds(30));
+        await database.Coordinator.ProcessAsync(black, move, CancellationToken.None);
+        GameActionResult result = await ReadResultAsync(black);
+
         Assert.AreEqual("StaleVersion", result.Rejection);
+    }
+
+    [TestMethod]
+    public async Task ProcessAsync_MoveArrivesAtDeadline_PreservesStateBoardBoardSequenceAsync()
+    {
+        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
+        GameSessionConnection black = await database.ConnectAsync("Black");
+        await database.ConnectAsync("White");
+        GameActionCommand move = await database.CreateMoveAsync(new BoardPosition(0, 0));
+        StoneColor[] previousBoard =
+            (StoneColor[])(await database.ReadProgressAsync()).Board.Board.Clone();
+        database.Time.Advance(TimeSpan.FromSeconds(30));
+        await database.Coordinator.ProcessAsync(black, move, CancellationToken.None);
+        GameActionResult result = await ReadResultAsync(black);
         GameRuntimeState state = await database.ReadProgressAsync();
-        CollectionAssert.AreEqual(previousBoard, state.Board.Board);
+
+        Assert.AreSequenceEqual(previousBoard, state.Board.Board);
+    }
+
+    [TestMethod]
+    public async Task ProcessAsync_MoveArrivesAtDeadline_ReturnsWhiteStateBoardCurrentTurnAsync()
+    {
+        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
+        GameSessionConnection black = await database.ConnectAsync("Black");
+        await database.ConnectAsync("White");
+        GameActionCommand move = await database.CreateMoveAsync(new BoardPosition(0, 0));
+        StoneColor[] previousBoard =
+            (StoneColor[])(await database.ReadProgressAsync()).Board.Board.Clone();
+        database.Time.Advance(TimeSpan.FromSeconds(30));
+        await database.Coordinator.ProcessAsync(black, move, CancellationToken.None);
+        GameActionResult result = await ReadResultAsync(black);
+        GameRuntimeState state = await database.ReadProgressAsync();
+
         Assert.AreEqual(StoneColor.White, state.Board.CurrentTurn);
     }
 
@@ -404,10 +928,11 @@ public sealed class GameCoordinatorTests
     [DataRow(31, StoneColor.White, 2)]
     [DataRow(60, StoneColor.Black, 3)]
     [DataRow(61, StoneColor.Black, 3)]
-    public async Task ProcessAsync_TurnExpiresDuringLookup_RejectsAndPersistsTimeoutAsync(
-        int elapsedSeconds, StoneColor expectedTurn, int expectedTurnNumber)
+    public async Task ProcessAsync_TurnExpiresDuringLookup_RejectsResultIsAcceptedAsync(
+        int elapsedSeconds,
+        StoneColor expectedTurn,
+        int expectedTurnNumber)
     {
-        // Arrange
         GameActionLookupInterceptor interceptor = new GameActionLookupInterceptor();
         await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync(
             interceptor);
@@ -415,28 +940,299 @@ public sealed class GameCoordinatorTests
         await database.ConnectAsync("White");
         GameActionCommand move = await database.CreateMoveAsync(new BoardPosition(0, 1));
         DateTime startedAt = database.Time.GetUtcNow().UtcDateTime;
-        StoneColor[] previousBoard = (StoneColor[])(await database.ReadProgressAsync())
-            .Board.Board.Clone();
+        StoneColor[] previousBoard =
+            (StoneColor[])(await database.ReadProgressAsync()).Board.Board.Clone();
         interceptor.LookupCallback = () => database.Time.Advance(
             TimeSpan.FromSeconds(elapsedSeconds));
-        // Act
         await database.Coordinator.ProcessAsync(black, move, CancellationToken.None);
         GameActionResult result = await ReadResultAsync(black);
         Game progress = await database.ReadAsync();
         GameRuntimeState state = await database.ReadProgressAsync();
         using AtariGoDbContext context = database.CreateContext();
-        // Assert
+
         Assert.IsFalse(result.IsAccepted);
+    }
+
+    [TestMethod]
+    [DataRow(30, StoneColor.White, 2)]
+    [DataRow(31, StoneColor.White, 2)]
+    [DataRow(60, StoneColor.Black, 3)]
+    [DataRow(61, StoneColor.Black, 3)]
+    public async Task ProcessAsync_TurnExpiresDuringLookup_ReturnsStaleVersionResultRejectionAsync(
+        int elapsedSeconds,
+        StoneColor expectedTurn,
+        int expectedTurnNumber)
+    {
+        GameActionLookupInterceptor interceptor = new GameActionLookupInterceptor();
+        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync(
+            interceptor);
+        GameSessionConnection black = await database.ConnectAsync("Black");
+        await database.ConnectAsync("White");
+        GameActionCommand move = await database.CreateMoveAsync(new BoardPosition(0, 1));
+        DateTime startedAt = database.Time.GetUtcNow().UtcDateTime;
+        StoneColor[] previousBoard =
+            (StoneColor[])(await database.ReadProgressAsync()).Board.Board.Clone();
+        interceptor.LookupCallback = () => database.Time.Advance(
+            TimeSpan.FromSeconds(elapsedSeconds));
+        await database.Coordinator.ProcessAsync(black, move, CancellationToken.None);
+        GameActionResult result = await ReadResultAsync(black);
+        Game progress = await database.ReadAsync();
+        GameRuntimeState state = await database.ReadProgressAsync();
+        using AtariGoDbContext context = database.CreateContext();
+
         Assert.AreEqual("StaleVersion", result.Rejection);
+    }
+
+    [TestMethod]
+    [DataRow(30, StoneColor.White, 2)]
+    [DataRow(31, StoneColor.White, 2)]
+    [DataRow(60, StoneColor.Black, 3)]
+    [DataRow(61, StoneColor.Black, 3)]
+    public async Task
+    ProcessAsync_TurnExpiresDuringLookup_PreservesExpectedStateBoardCurrentTurnAsync(
+        int elapsedSeconds,
+        StoneColor expectedTurn,
+        int expectedTurnNumber)
+    {
+        GameActionLookupInterceptor interceptor = new GameActionLookupInterceptor();
+        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync(
+            interceptor);
+        GameSessionConnection black = await database.ConnectAsync("Black");
+        await database.ConnectAsync("White");
+        GameActionCommand move = await database.CreateMoveAsync(new BoardPosition(0, 1));
+        DateTime startedAt = database.Time.GetUtcNow().UtcDateTime;
+        StoneColor[] previousBoard =
+            (StoneColor[])(await database.ReadProgressAsync()).Board.Board.Clone();
+        interceptor.LookupCallback = () => database.Time.Advance(
+            TimeSpan.FromSeconds(elapsedSeconds));
+        await database.Coordinator.ProcessAsync(black, move, CancellationToken.None);
+        GameActionResult result = await ReadResultAsync(black);
+        Game progress = await database.ReadAsync();
+        GameRuntimeState state = await database.ReadProgressAsync();
+        using AtariGoDbContext context = database.CreateContext();
+
         Assert.AreEqual(expectedTurn, state.Board.CurrentTurn);
+    }
+
+    [TestMethod]
+    [DataRow(30, StoneColor.White, 2)]
+    [DataRow(31, StoneColor.White, 2)]
+    [DataRow(60, StoneColor.Black, 3)]
+    [DataRow(61, StoneColor.Black, 3)]
+    public async Task
+    ProcessAsync_TurnExpiresDuringLookup_PreservesExpectedStateBoardTurnNumberAsync(
+        int elapsedSeconds,
+        StoneColor expectedTurn,
+        int expectedTurnNumber)
+    {
+        GameActionLookupInterceptor interceptor = new GameActionLookupInterceptor();
+        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync(
+            interceptor);
+        GameSessionConnection black = await database.ConnectAsync("Black");
+        await database.ConnectAsync("White");
+        GameActionCommand move = await database.CreateMoveAsync(new BoardPosition(0, 1));
+        DateTime startedAt = database.Time.GetUtcNow().UtcDateTime;
+        StoneColor[] previousBoard =
+            (StoneColor[])(await database.ReadProgressAsync()).Board.Board.Clone();
+        interceptor.LookupCallback = () => database.Time.Advance(
+            TimeSpan.FromSeconds(elapsedSeconds));
+        await database.Coordinator.ProcessAsync(black, move, CancellationToken.None);
+        GameActionResult result = await ReadResultAsync(black);
+        Game progress = await database.ReadAsync();
+        GameRuntimeState state = await database.ReadProgressAsync();
+        using AtariGoDbContext context = database.CreateContext();
+
         Assert.AreEqual(expectedTurnNumber, state.Board.TurnNumber);
+    }
+
+    [TestMethod]
+    [DataRow(30, StoneColor.White, 2)]
+    [DataRow(31, StoneColor.White, 2)]
+    [DataRow(60, StoneColor.Black, 3)]
+    [DataRow(61, StoneColor.Black, 3)]
+    public async Task ProcessAsync_TurnExpiresDuringLookup_PreservesExpectedStateDeadlineUtcAsync(
+        int elapsedSeconds,
+        StoneColor expectedTurn,
+        int expectedTurnNumber)
+    {
+        GameActionLookupInterceptor interceptor = new GameActionLookupInterceptor();
+        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync(
+            interceptor);
+        GameSessionConnection black = await database.ConnectAsync("Black");
+        await database.ConnectAsync("White");
+        GameActionCommand move = await database.CreateMoveAsync(new BoardPosition(0, 1));
+        DateTime startedAt = database.Time.GetUtcNow().UtcDateTime;
+        StoneColor[] previousBoard =
+            (StoneColor[])(await database.ReadProgressAsync()).Board.Board.Clone();
+        interceptor.LookupCallback = () => database.Time.Advance(
+            TimeSpan.FromSeconds(elapsedSeconds));
+        await database.Coordinator.ProcessAsync(black, move, CancellationToken.None);
+        GameActionResult result = await ReadResultAsync(black);
+        Game progress = await database.ReadAsync();
+        GameRuntimeState state = await database.ReadProgressAsync();
+        using AtariGoDbContext context = database.CreateContext();
+
         Assert.AreEqual(startedAt.AddSeconds(expectedTurnNumber * 30), state.DeadlineUtc);
+    }
+
+    [TestMethod]
+    [DataRow(30, StoneColor.White, 2)]
+    [DataRow(31, StoneColor.White, 2)]
+    [DataRow(60, StoneColor.Black, 3)]
+    [DataRow(61, StoneColor.Black, 3)]
+    public async Task
+    ProcessAsync_TurnExpiresDuringLookup_PreservesExpectedProgressStateVersionAsync(
+        int elapsedSeconds,
+        StoneColor expectedTurn,
+        int expectedTurnNumber)
+    {
+        GameActionLookupInterceptor interceptor = new GameActionLookupInterceptor();
+        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync(
+            interceptor);
+        GameSessionConnection black = await database.ConnectAsync("Black");
+        await database.ConnectAsync("White");
+        GameActionCommand move = await database.CreateMoveAsync(new BoardPosition(0, 1));
+        DateTime startedAt = database.Time.GetUtcNow().UtcDateTime;
+        StoneColor[] previousBoard =
+            (StoneColor[])(await database.ReadProgressAsync()).Board.Board.Clone();
+        interceptor.LookupCallback = () => database.Time.Advance(
+            TimeSpan.FromSeconds(elapsedSeconds));
+        await database.Coordinator.ProcessAsync(black, move, CancellationToken.None);
+        GameActionResult result = await ReadResultAsync(black);
+        Game progress = await database.ReadAsync();
+        GameRuntimeState state = await database.ReadProgressAsync();
+        using AtariGoDbContext context = database.CreateContext();
+        startedAt.AddSeconds(expectedTurnNumber * 30);
+
         Assert.AreEqual(move.ExpectedVersion + 1, progress.StateVersion);
+    }
+
+    [TestMethod]
+    [DataRow(30, StoneColor.White, 2)]
+    [DataRow(31, StoneColor.White, 2)]
+    [DataRow(60, StoneColor.Black, 3)]
+    [DataRow(61, StoneColor.Black, 3)]
+    public async Task ProcessAsync_TurnExpiresDuringLookup_PreservesExpectedResultVersionAsync(
+        int elapsedSeconds,
+        StoneColor expectedTurn,
+        int expectedTurnNumber)
+    {
+        GameActionLookupInterceptor interceptor = new GameActionLookupInterceptor();
+        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync(
+            interceptor);
+        GameSessionConnection black = await database.ConnectAsync("Black");
+        await database.ConnectAsync("White");
+        GameActionCommand move = await database.CreateMoveAsync(new BoardPosition(0, 1));
+        DateTime startedAt = database.Time.GetUtcNow().UtcDateTime;
+        StoneColor[] previousBoard =
+            (StoneColor[])(await database.ReadProgressAsync()).Board.Board.Clone();
+        interceptor.LookupCallback = () => database.Time.Advance(
+            TimeSpan.FromSeconds(elapsedSeconds));
+        await database.Coordinator.ProcessAsync(black, move, CancellationToken.None);
+        GameActionResult result = await ReadResultAsync(black);
+        Game progress = await database.ReadAsync();
+        GameRuntimeState state = await database.ReadProgressAsync();
+        using AtariGoDbContext context = database.CreateContext();
+        startedAt.AddSeconds(expectedTurnNumber * 30);
+
         Assert.AreEqual(progress.StateVersion, result.Version);
-        CollectionAssert.AreEqual(previousBoard, state.Board.Board);
+    }
+
+    [TestMethod]
+    [DataRow(30, StoneColor.White, 2)]
+    [DataRow(31, StoneColor.White, 2)]
+    [DataRow(60, StoneColor.Black, 3)]
+    [DataRow(61, StoneColor.Black, 3)]
+    public async Task ProcessAsync_TurnExpiresDuringLookup_PreservesStateBoardBoardSequenceAsync(
+        int elapsedSeconds,
+        StoneColor expectedTurn,
+        int expectedTurnNumber)
+    {
+        GameActionLookupInterceptor interceptor = new GameActionLookupInterceptor();
+        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync(
+            interceptor);
+        GameSessionConnection black = await database.ConnectAsync("Black");
+        await database.ConnectAsync("White");
+        GameActionCommand move = await database.CreateMoveAsync(new BoardPosition(0, 1));
+        DateTime startedAt = database.Time.GetUtcNow().UtcDateTime;
+        StoneColor[] previousBoard =
+            (StoneColor[])(await database.ReadProgressAsync()).Board.Board.Clone();
+        interceptor.LookupCallback = () => database.Time.Advance(
+            TimeSpan.FromSeconds(elapsedSeconds));
+        await database.Coordinator.ProcessAsync(black, move, CancellationToken.None);
+        GameActionResult result = await ReadResultAsync(black);
+        Game progress = await database.ReadAsync();
+        GameRuntimeState state = await database.ReadProgressAsync();
+        using AtariGoDbContext context = database.CreateContext();
+        startedAt.AddSeconds(expectedTurnNumber * 30);
+
+        Assert.AreSequenceEqual(previousBoard, state.Board.Board);
+    }
+
+    [TestMethod]
+    [DataRow(30, StoneColor.White, 2)]
+    [DataRow(31, StoneColor.White, 2)]
+    [DataRow(60, StoneColor.Black, 3)]
+    [DataRow(61, StoneColor.Black, 3)]
+    public async Task
+    ProcessAsync_TurnExpiresDuringLookup_PreservesExpectedContextMovesCountAsyncAsync(
+        int elapsedSeconds,
+        StoneColor expectedTurn,
+        int expectedTurnNumber)
+    {
+        GameActionLookupInterceptor interceptor = new GameActionLookupInterceptor();
+        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync(
+            interceptor);
+        GameSessionConnection black = await database.ConnectAsync("Black");
+        await database.ConnectAsync("White");
+        GameActionCommand move = await database.CreateMoveAsync(new BoardPosition(0, 1));
+        DateTime startedAt = database.Time.GetUtcNow().UtcDateTime;
+        StoneColor[] previousBoard =
+            (StoneColor[])(await database.ReadProgressAsync()).Board.Board.Clone();
+        interceptor.LookupCallback = () => database.Time.Advance(
+            TimeSpan.FromSeconds(elapsedSeconds));
+        await database.Coordinator.ProcessAsync(black, move, CancellationToken.None);
+        GameActionResult result = await ReadResultAsync(black);
+        Game progress = await database.ReadAsync();
+        GameRuntimeState state = await database.ReadProgressAsync();
+        using AtariGoDbContext context = database.CreateContext();
+        startedAt.AddSeconds(expectedTurnNumber * 30);
+
         Assert.AreEqual(0, await context.Moves.CountAsync());
-        Assert.AreEqual(1, await context.GameEvents.CountAsync(
-            entry => entry.EventType == "Timeout"));
+    }
+
+    [TestMethod]
+    [DataRow(30, StoneColor.White, 2)]
+    [DataRow(31, StoneColor.White, 2)]
+    [DataRow(60, StoneColor.Black, 3)]
+    [DataRow(61, StoneColor.Black, 3)]
+    public async Task
+    ProcessAsync_TurnExpiresDuringLookup_RecordsOneTimeoutEventAsync(
+        int elapsedSeconds,
+        StoneColor expectedTurn,
+        int expectedTurnNumber)
+    {
+        GameActionLookupInterceptor interceptor = new GameActionLookupInterceptor();
+        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync(
+            interceptor);
+        GameSessionConnection black = await database.ConnectAsync("Black");
+        await database.ConnectAsync("White");
+        GameActionCommand move = await database.CreateMoveAsync(new BoardPosition(0, 1));
+        DateTime startedAt = database.Time.GetUtcNow().UtcDateTime;
+        StoneColor[] previousBoard =
+            (StoneColor[])(await database.ReadProgressAsync()).Board.Board.Clone();
+        interceptor.LookupCallback = () => database.Time.Advance(
+            TimeSpan.FromSeconds(elapsedSeconds));
+        await database.Coordinator.ProcessAsync(black, move, CancellationToken.None);
+        GameActionResult result = await ReadResultAsync(black);
+        Game progress = await database.ReadAsync();
+        GameRuntimeState state = await database.ReadProgressAsync();
+        using AtariGoDbContext context = database.CreateContext();
+        startedAt.AddSeconds(expectedTurnNumber * 30);
+
+        Assert.AreEqual(
+            1,
+            await context.GameEvents.CountAsync(entry => entry.EventType == "Timeout"));
     }
 
     [TestMethod]

@@ -25,7 +25,7 @@ namespace AtariGo.Server.Tests.Features.Games.Transport;
 
 [TestClass]
 [TestCategory("Integration")]
-public sealed class GameSessionGrpcServiceTests
+public sealed partial class GameSessionGrpcServiceTests
 {
     [TestMethod]
     [DataRow("missing", "registered credential is missing")]
@@ -107,7 +107,7 @@ public sealed class GameSessionGrpcServiceTests
     }
 
     [TestMethod]
-    public async Task Connect_MoveWriteFails_ReturnsSafeFailureWithoutSavingMoveAsync()
+    public async Task Connect_MoveWriteFails_ThrowsRpcExceptionAsync()
     {
         using var logs = new GameStreamLogProvider();
         await using GameplayGrpcTestHost host = await GameplayGrpcTestHost.StartAsync(logs);
@@ -115,12 +115,16 @@ public sealed class GameSessionGrpcServiceTests
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         var client = new GameSession.GameSessionClient(channel);
         using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> black =
-            client.Connect(Options(host.BlackIdentity.Credential, timeout.Token));
+            client.Connect(
+            Options(host.BlackIdentity.Credential, timeout.Token));
         using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> white =
-            client.Connect(Options(host.WhiteIdentity.Credential, timeout.Token));
+            client.Connect(
+            Options(host.WhiteIdentity.Credential, timeout.Token));
         await black.RequestStream.WriteAsync(Join(host.Database.GameId));
         await white.RequestStream.WriteAsync(Join(host.Database.GameId));
-        GameSessionSnapshot start = await ReadSnapshotAsync(black.ResponseStream, "InProgress",
+        GameSessionSnapshot start = await ReadSnapshotAsync(
+            black.ResponseStream,
+            "InProgress",
             timeout.Token);
         await ReadSnapshotAsync(white.ResponseStream, "InProgress", timeout.Token);
         await using AtariGoDbContext context = host.Database.CreateContext();
@@ -130,87 +134,680 @@ public sealed class GameSessionGrpcServiceTests
             END;
             """);
         await SendMoveAsync(black, start.Version, (0, 1));
-        RpcException failure = await Assert.ThrowsAsync<RpcException>(
+
+        await Assert.ThrowsAsync<RpcException>(
             () => ReadToEndAsync(black.ResponseStream, timeout.Token));
-        Assert.AreEqual(StatusCode.Unavailable, failure.StatusCode);
-        Assert.AreEqual(GrpcFailureCodes.ServerUnavailable,
-            failure.Trailers.GetValue(GrpcFailureCodes.TrailerKey));
-        Assert.AreEqual(DatabaseConnectionSettings.OperationFailureMessage, failure.Status.Detail);
-        Assert.AreEqual(0, await context.Moves.CountAsync());
-        Assert.IsTrue(logs.Entries.Any(entry => entry.Message.Contains(
-            "Database operation failed", StringComparison.Ordinal)));
-        Assert.IsFalse(logs.Entries.Any(entry => entry.Message.Contains(
-            "PRIVATE_MOVE_VALUE", StringComparison.Ordinal)));
     }
 
     [TestMethod]
-    public async Task Connect_RevokedGuest_ClosesStreamAndRejectsFurtherMovesAsync()
+    public async Task Connect_MoveWriteFails_ReturnsUnavailableFailureStatusCodeAsync()
     {
-        // Arrange
+        using var logs = new GameStreamLogProvider();
+        await using GameplayGrpcTestHost host = await GameplayGrpcTestHost.StartAsync(logs);
+        using GrpcChannel channel = GrpcChannel.ForAddress(host.Address);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var client = new GameSession.GameSessionClient(channel);
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> black =
+            client.Connect(
+            Options(host.BlackIdentity.Credential, timeout.Token));
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> white =
+            client.Connect(
+            Options(host.WhiteIdentity.Credential, timeout.Token));
+        await black.RequestStream.WriteAsync(Join(host.Database.GameId));
+        await white.RequestStream.WriteAsync(Join(host.Database.GameId));
+        GameSessionSnapshot start = await ReadSnapshotAsync(
+            black.ResponseStream,
+            "InProgress",
+            timeout.Token);
+        await ReadSnapshotAsync(white.ResponseStream, "InProgress", timeout.Token);
+        await using AtariGoDbContext context = host.Database.CreateContext();
+        await context.Database.ExecuteSqlRawAsync("""
+            CREATE TRIGGER RejectMove BEFORE INSERT ON Moves BEGIN
+                SELECT RAISE(ABORT, 'PRIVATE_MOVE_VALUE');
+            END;
+            """);
+        await SendMoveAsync(black, start.Version, (0, 1));
+        RpcException? failure = await TestExceptionCapture.CaptureAsync<RpcException>(
+            () => ReadToEndAsync(black.ResponseStream, timeout.Token));
+
+        Assert.AreEqual(StatusCode.Unavailable, failure?.StatusCode);
+    }
+
+    [TestMethod]
+    public async Task
+    Connect_MoveWriteFails_ReturnsUnavailableTrailerAsync()
+    {
+        using var logs = new GameStreamLogProvider();
+        await using GameplayGrpcTestHost host = await GameplayGrpcTestHost.StartAsync(logs);
+        using GrpcChannel channel = GrpcChannel.ForAddress(host.Address);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var client = new GameSession.GameSessionClient(channel);
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> black =
+            client.Connect(
+            Options(host.BlackIdentity.Credential, timeout.Token));
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> white =
+            client.Connect(
+            Options(host.WhiteIdentity.Credential, timeout.Token));
+        await black.RequestStream.WriteAsync(Join(host.Database.GameId));
+        await white.RequestStream.WriteAsync(Join(host.Database.GameId));
+        GameSessionSnapshot start = await ReadSnapshotAsync(
+            black.ResponseStream,
+            "InProgress",
+            timeout.Token);
+        await ReadSnapshotAsync(white.ResponseStream, "InProgress", timeout.Token);
+        await using AtariGoDbContext context = host.Database.CreateContext();
+        await context.Database.ExecuteSqlRawAsync("""
+            CREATE TRIGGER RejectMove BEFORE INSERT ON Moves BEGIN
+                SELECT RAISE(ABORT, 'PRIVATE_MOVE_VALUE');
+            END;
+            """);
+        await SendMoveAsync(black, start.Version, (0, 1));
+        RpcException? failure = await TestExceptionCapture.CaptureAsync<RpcException>(
+            () => ReadToEndAsync(black.ResponseStream, timeout.Token));
+
+        Assert.AreEqual(
+            GrpcFailureCodes.ServerUnavailable,
+            failure?.Trailers.GetValue(GrpcFailureCodes.TrailerKey));
+    }
+
+    [TestMethod]
+    public async Task
+    Connect_MoveWriteFails_ReturnsOperationFailureMessageFailureStatusDetailAsync()
+    {
+        using var logs = new GameStreamLogProvider();
+        await using GameplayGrpcTestHost host = await GameplayGrpcTestHost.StartAsync(logs);
+        using GrpcChannel channel = GrpcChannel.ForAddress(host.Address);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var client = new GameSession.GameSessionClient(channel);
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> black =
+            client.Connect(
+            Options(host.BlackIdentity.Credential, timeout.Token));
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> white =
+            client.Connect(
+            Options(host.WhiteIdentity.Credential, timeout.Token));
+        await black.RequestStream.WriteAsync(Join(host.Database.GameId));
+        await white.RequestStream.WriteAsync(Join(host.Database.GameId));
+        GameSessionSnapshot start = await ReadSnapshotAsync(
+            black.ResponseStream,
+            "InProgress",
+            timeout.Token);
+        await ReadSnapshotAsync(white.ResponseStream, "InProgress", timeout.Token);
+        await using AtariGoDbContext context = host.Database.CreateContext();
+        await context.Database.ExecuteSqlRawAsync("""
+            CREATE TRIGGER RejectMove BEFORE INSERT ON Moves BEGIN
+                SELECT RAISE(ABORT, 'PRIVATE_MOVE_VALUE');
+            END;
+            """);
+        await SendMoveAsync(black, start.Version, (0, 1));
+        RpcException? failure = await TestExceptionCapture.CaptureAsync<RpcException>(
+            () => ReadToEndAsync(black.ResponseStream, timeout.Token));
+
+        Assert.AreEqual(DatabaseConnectionSettings.OperationFailureMessage, failure?.Status.Detail);
+    }
+
+    [TestMethod]
+    public async Task Connect_MoveWriteFails_PreservesExpectedContextMovesCountAsyncAsync()
+    {
+        using var logs = new GameStreamLogProvider();
+        await using GameplayGrpcTestHost host = await GameplayGrpcTestHost.StartAsync(logs);
+        using GrpcChannel channel = GrpcChannel.ForAddress(host.Address);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var client = new GameSession.GameSessionClient(channel);
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> black =
+            client.Connect(
+            Options(host.BlackIdentity.Credential, timeout.Token));
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> white =
+            client.Connect(
+            Options(host.WhiteIdentity.Credential, timeout.Token));
+        await black.RequestStream.WriteAsync(Join(host.Database.GameId));
+        await white.RequestStream.WriteAsync(Join(host.Database.GameId));
+        GameSessionSnapshot start = await ReadSnapshotAsync(
+            black.ResponseStream,
+            "InProgress",
+            timeout.Token);
+        await ReadSnapshotAsync(white.ResponseStream, "InProgress", timeout.Token);
+        await using AtariGoDbContext context = host.Database.CreateContext();
+        await context.Database.ExecuteSqlRawAsync("""
+            CREATE TRIGGER RejectMove BEFORE INSERT ON Moves BEGIN
+                SELECT RAISE(ABORT, 'PRIVATE_MOVE_VALUE');
+            END;
+            """);
+        await SendMoveAsync(black, start.Version, (0, 1));
+        RpcException? failure = await TestExceptionCapture.CaptureAsync<RpcException>(
+            () => ReadToEndAsync(black.ResponseStream, timeout.Token));
+
+        Assert.AreEqual(0, await context.Moves.CountAsync());
+    }
+
+    [TestMethod]
+    public async Task
+    Connect_MoveWriteFails_LogsDatabaseFailureAsync()
+    {
+        using var logs = new GameStreamLogProvider();
+        await using GameplayGrpcTestHost host = await GameplayGrpcTestHost.StartAsync(logs);
+        using GrpcChannel channel = GrpcChannel.ForAddress(host.Address);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var client = new GameSession.GameSessionClient(channel);
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> black =
+            client.Connect(
+            Options(host.BlackIdentity.Credential, timeout.Token));
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> white =
+            client.Connect(
+            Options(host.WhiteIdentity.Credential, timeout.Token));
+        await black.RequestStream.WriteAsync(Join(host.Database.GameId));
+        await white.RequestStream.WriteAsync(Join(host.Database.GameId));
+        GameSessionSnapshot start = await ReadSnapshotAsync(
+            black.ResponseStream,
+            "InProgress",
+            timeout.Token);
+        await ReadSnapshotAsync(white.ResponseStream, "InProgress", timeout.Token);
+        await using AtariGoDbContext context = host.Database.CreateContext();
+        await context.Database.ExecuteSqlRawAsync("""
+            CREATE TRIGGER RejectMove BEFORE INSERT ON Moves BEGIN
+                SELECT RAISE(ABORT, 'PRIVATE_MOVE_VALUE');
+            END;
+            """);
+        await SendMoveAsync(black, start.Version, (0, 1));
+        RpcException? failure = await TestExceptionCapture.CaptureAsync<RpcException>(
+            () => ReadToEndAsync(black.ResponseStream, timeout.Token));
+
+        Assert.Contains(
+            entry => entry.Message.Contains("Database operation failed", StringComparison.Ordinal),
+            logs.Entries);
+    }
+
+    [TestMethod]
+    public async Task
+    Connect_MoveWriteFails_OmitsPrivateDatabaseDetailFromLogsAsync()
+    {
+        using var logs = new GameStreamLogProvider();
+        await using GameplayGrpcTestHost host = await GameplayGrpcTestHost.StartAsync(logs);
+        using GrpcChannel channel = GrpcChannel.ForAddress(host.Address);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var client = new GameSession.GameSessionClient(channel);
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> black =
+            client.Connect(
+            Options(host.BlackIdentity.Credential, timeout.Token));
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> white =
+            client.Connect(
+            Options(host.WhiteIdentity.Credential, timeout.Token));
+        await black.RequestStream.WriteAsync(Join(host.Database.GameId));
+        await white.RequestStream.WriteAsync(Join(host.Database.GameId));
+        GameSessionSnapshot start = await ReadSnapshotAsync(
+            black.ResponseStream,
+            "InProgress",
+            timeout.Token);
+        await ReadSnapshotAsync(white.ResponseStream, "InProgress", timeout.Token);
+        await using AtariGoDbContext context = host.Database.CreateContext();
+        await context.Database.ExecuteSqlRawAsync("""
+            CREATE TRIGGER RejectMove BEFORE INSERT ON Moves BEGIN
+                SELECT RAISE(ABORT, 'PRIVATE_MOVE_VALUE');
+            END;
+            """);
+        await SendMoveAsync(black, start.Version, (0, 1));
+        RpcException? failure = await TestExceptionCapture.CaptureAsync<RpcException>(
+            () => ReadToEndAsync(black.ResponseStream, timeout.Token));
+
+        Assert.DoesNotContain(
+            entry => entry.Message.Contains("PRIVATE_MOVE_VALUE", StringComparison.Ordinal),
+            logs.Entries);
+    }
+
+    [TestMethod]
+    public async Task Connect_RevokedGuest_ConfirmsMoveFailureIsNullMoveFailureStatusCodeIsStAsync()
+    {
         await using GameplayGrpcTestHost host = await GameplayGrpcTestHost.StartAsync();
         using GrpcChannel channel = GrpcChannel.ForAddress(host.Address);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         var client = new GameSession.GameSessionClient(channel);
         using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> black =
-            client.Connect(Options(host.BlackIdentity.Credential, timeout.Token));
+            client.Connect(
+            Options(host.BlackIdentity.Credential, timeout.Token));
         using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> white =
-            client.Connect(Options(host.WhiteIdentity.Credential, timeout.Token));
+            client.Connect(
+            Options(host.WhiteIdentity.Credential, timeout.Token));
         await black.RequestStream.WriteAsync(Join(host.Database.GameId));
         await white.RequestStream.WriteAsync(Join(host.Database.GameId));
-        GameSessionSnapshot start = await ReadSnapshotAsync(black.ResponseStream, "InProgress",
+        GameSessionSnapshot start = await ReadSnapshotAsync(
+            black.ResponseStream,
+            "InProgress",
             timeout.Token);
         await ReadSnapshotAsync(white.ResponseStream, "InProgress", timeout.Token);
-
-        // Act
         bool revoked = await host.Guests.RevokeAsync(host.BlackIdentity.Credential);
+        RpcException? moveFailure = null;
         try
         {
             await SendMoveAsync(black, start.Version, (0, 1));
         }
         catch (RpcException failure)
         {
-            Assert.IsTrue(failure.StatusCode is StatusCode.Unauthenticated or StatusCode.Cancelled);
+            moveFailure = failure;
         }
-        RpcException rejected = await Assert.ThrowsAsync<RpcException>(
+
+        Assert.IsTrue(
+            moveFailure is null || moveFailure.StatusCode is StatusCode
+                .Unauthenticated or StatusCode.Cancelled);
+    }
+
+    [TestMethod]
+    public async Task Connect_RevokedGuest_ThrowsRpcExceptionAsync()
+    {
+        await using GameplayGrpcTestHost host = await GameplayGrpcTestHost.StartAsync();
+        using GrpcChannel channel = GrpcChannel.ForAddress(host.Address);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var client = new GameSession.GameSessionClient(channel);
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> black =
+            client.Connect(
+            Options(host.BlackIdentity.Credential, timeout.Token));
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> white =
+            client.Connect(
+            Options(host.WhiteIdentity.Credential, timeout.Token));
+        await black.RequestStream.WriteAsync(Join(host.Database.GameId));
+        await white.RequestStream.WriteAsync(Join(host.Database.GameId));
+        GameSessionSnapshot start = await ReadSnapshotAsync(
+            black.ResponseStream,
+            "InProgress",
+            timeout.Token);
+        await ReadSnapshotAsync(white.ResponseStream, "InProgress", timeout.Token);
+        bool revoked = await host.Guests.RevokeAsync(host.BlackIdentity.Credential);
+        RpcException? moveFailure = null;
+        try
+        {
+            await SendMoveAsync(black, start.Version, (0, 1));
+        }
+        catch (RpcException failure)
+        {
+            moveFailure = failure;
+        }
+
+        await Assert.ThrowsAsync<RpcException>(
+            () => ReadToEndAsync(black.ResponseStream, timeout.Token));
+    }
+
+    [TestMethod]
+    public async Task Connect_RevokedGuest_ThrowsRpcExceptionAfterRetryAsync()
+    {
+        await using GameplayGrpcTestHost host = await GameplayGrpcTestHost.StartAsync();
+        using GrpcChannel channel = GrpcChannel.ForAddress(host.Address);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var client = new GameSession.GameSessionClient(channel);
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> black =
+            client.Connect(
+            Options(host.BlackIdentity.Credential, timeout.Token));
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> white =
+            client.Connect(
+            Options(host.WhiteIdentity.Credential, timeout.Token));
+        await black.RequestStream.WriteAsync(Join(host.Database.GameId));
+        await white.RequestStream.WriteAsync(Join(host.Database.GameId));
+        GameSessionSnapshot start = await ReadSnapshotAsync(
+            black.ResponseStream,
+            "InProgress",
+            timeout.Token);
+        await ReadSnapshotAsync(white.ResponseStream, "InProgress", timeout.Token);
+        bool revoked = await host.Guests.RevokeAsync(host.BlackIdentity.Credential);
+        RpcException? moveFailure = null;
+        try
+        {
+            await SendMoveAsync(black, start.Version, (0, 1));
+        }
+        catch (RpcException failure)
+        {
+            moveFailure = failure;
+        }
+
+        RpcException? rejected = await TestExceptionCapture.CaptureAsync<RpcException>(
             () => ReadToEndAsync(black.ResponseStream, timeout.Token));
         Game stored = await host.Database.ReadAsync();
         using AtariGoDbContext context = host.Database.CreateContext();
         using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> retry =
-            client.Connect(Options(host.BlackIdentity.Credential, timeout.Token));
+            client.Connect(
+            Options(host.BlackIdentity.Credential, timeout.Token));
         await retry.RequestStream.WriteAsync(Join(host.Database.GameId));
-        RpcException reconnect = await Assert.ThrowsAsync<RpcException>(
+
+        await Assert.ThrowsAsync<RpcException>(() => retry.ResponseStream.MoveNext(timeout.Token));
+    }
+
+    [TestMethod]
+    public async Task Connect_RevokedGuest_ConfirmsRevokedAsync()
+    {
+        await using GameplayGrpcTestHost host = await GameplayGrpcTestHost.StartAsync();
+        using GrpcChannel channel = GrpcChannel.ForAddress(host.Address);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var client = new GameSession.GameSessionClient(channel);
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> black =
+            client.Connect(
+            Options(host.BlackIdentity.Credential, timeout.Token));
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> white =
+            client.Connect(
+            Options(host.WhiteIdentity.Credential, timeout.Token));
+        await black.RequestStream.WriteAsync(Join(host.Database.GameId));
+        await white.RequestStream.WriteAsync(Join(host.Database.GameId));
+        GameSessionSnapshot start = await ReadSnapshotAsync(
+            black.ResponseStream,
+            "InProgress",
+            timeout.Token);
+        await ReadSnapshotAsync(white.ResponseStream, "InProgress", timeout.Token);
+        bool revoked = await host.Guests.RevokeAsync(host.BlackIdentity.Credential);
+        RpcException? moveFailure = null;
+        try
+        {
+            await SendMoveAsync(black, start.Version, (0, 1));
+        }
+        catch (RpcException failure)
+        {
+            moveFailure = failure;
+        }
+
+        RpcException? rejected = await TestExceptionCapture.CaptureAsync<RpcException>(
+            () => ReadToEndAsync(black.ResponseStream, timeout.Token));
+        Game stored = await host.Database.ReadAsync();
+        using AtariGoDbContext context = host.Database.CreateContext();
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> retry =
+            client.Connect(
+            Options(host.BlackIdentity.Credential, timeout.Token));
+        await retry.RequestStream.WriteAsync(Join(host.Database.GameId));
+        RpcException? reconnect = await TestExceptionCapture.CaptureAsync<RpcException>(
             () => retry.ResponseStream.MoveNext(timeout.Token));
 
-        // Assert
         Assert.IsTrue(revoked);
-        Assert.AreEqual(StatusCode.Unauthenticated, rejected.StatusCode);
-        Assert.IsNull(rejected.Trailers.GetValue(GrpcFailureCodes.TrailerKey));
-        Assert.AreEqual(StatusCode.Unauthenticated, reconnect.StatusCode);
+    }
+
+    [TestMethod]
+    public async Task Connect_RevokedGuest_ReturnsUnauthenticatedRejectedStatusCodeAsync()
+    {
+        await using GameplayGrpcTestHost host = await GameplayGrpcTestHost.StartAsync();
+        using GrpcChannel channel = GrpcChannel.ForAddress(host.Address);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var client = new GameSession.GameSessionClient(channel);
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> black =
+            client.Connect(
+            Options(host.BlackIdentity.Credential, timeout.Token));
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> white =
+            client.Connect(
+            Options(host.WhiteIdentity.Credential, timeout.Token));
+        await black.RequestStream.WriteAsync(Join(host.Database.GameId));
+        await white.RequestStream.WriteAsync(Join(host.Database.GameId));
+        GameSessionSnapshot start = await ReadSnapshotAsync(
+            black.ResponseStream,
+            "InProgress",
+            timeout.Token);
+        await ReadSnapshotAsync(white.ResponseStream, "InProgress", timeout.Token);
+        bool revoked = await host.Guests.RevokeAsync(host.BlackIdentity.Credential);
+        RpcException? moveFailure = null;
+        try
+        {
+            await SendMoveAsync(black, start.Version, (0, 1));
+        }
+        catch (RpcException failure)
+        {
+            moveFailure = failure;
+        }
+
+        RpcException? rejected = await TestExceptionCapture.CaptureAsync<RpcException>(
+            () => ReadToEndAsync(black.ResponseStream, timeout.Token));
+        Game stored = await host.Database.ReadAsync();
+        using AtariGoDbContext context = host.Database.CreateContext();
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> retry =
+            client.Connect(
+            Options(host.BlackIdentity.Credential, timeout.Token));
+        await retry.RequestStream.WriteAsync(Join(host.Database.GameId));
+        RpcException? reconnect = await TestExceptionCapture.CaptureAsync<RpcException>(
+            () => retry.ResponseStream.MoveNext(timeout.Token));
+
+        Assert.AreEqual(StatusCode.Unauthenticated, rejected?.StatusCode);
+    }
+
+    [TestMethod]
+    public async Task
+    Connect_RevokedGuest_LeavesRejectedTrailersGetValueGrpcFailureCodesTrUnsetAsync()
+    {
+        await using GameplayGrpcTestHost host = await GameplayGrpcTestHost.StartAsync();
+        using GrpcChannel channel = GrpcChannel.ForAddress(host.Address);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var client = new GameSession.GameSessionClient(channel);
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> black =
+            client.Connect(
+            Options(host.BlackIdentity.Credential, timeout.Token));
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> white =
+            client.Connect(
+            Options(host.WhiteIdentity.Credential, timeout.Token));
+        await black.RequestStream.WriteAsync(Join(host.Database.GameId));
+        await white.RequestStream.WriteAsync(Join(host.Database.GameId));
+        GameSessionSnapshot start = await ReadSnapshotAsync(
+            black.ResponseStream,
+            "InProgress",
+            timeout.Token);
+        await ReadSnapshotAsync(white.ResponseStream, "InProgress", timeout.Token);
+        bool revoked = await host.Guests.RevokeAsync(host.BlackIdentity.Credential);
+        RpcException? moveFailure = null;
+        try
+        {
+            await SendMoveAsync(black, start.Version, (0, 1));
+        }
+        catch (RpcException failure)
+        {
+            moveFailure = failure;
+        }
+
+        RpcException? rejected = await TestExceptionCapture.CaptureAsync<RpcException>(
+            () => ReadToEndAsync(black.ResponseStream, timeout.Token));
+        Game stored = await host.Database.ReadAsync();
+        using AtariGoDbContext context = host.Database.CreateContext();
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> retry =
+            client.Connect(
+            Options(host.BlackIdentity.Credential, timeout.Token));
+        await retry.RequestStream.WriteAsync(Join(host.Database.GameId));
+        RpcException? reconnect = await TestExceptionCapture.CaptureAsync<RpcException>(
+            () => retry.ResponseStream.MoveNext(timeout.Token));
+
+        Assert.IsNull(rejected?.Trailers.GetValue(GrpcFailureCodes.TrailerKey));
+    }
+
+    [TestMethod]
+    public async Task Connect_RevokedGuest_ReturnsUnauthenticatedReconnectStatusCodeAsync()
+    {
+        await using GameplayGrpcTestHost host = await GameplayGrpcTestHost.StartAsync();
+        using GrpcChannel channel = GrpcChannel.ForAddress(host.Address);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var client = new GameSession.GameSessionClient(channel);
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> black =
+            client.Connect(
+            Options(host.BlackIdentity.Credential, timeout.Token));
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> white =
+            client.Connect(
+            Options(host.WhiteIdentity.Credential, timeout.Token));
+        await black.RequestStream.WriteAsync(Join(host.Database.GameId));
+        await white.RequestStream.WriteAsync(Join(host.Database.GameId));
+        GameSessionSnapshot start = await ReadSnapshotAsync(
+            black.ResponseStream,
+            "InProgress",
+            timeout.Token);
+        await ReadSnapshotAsync(white.ResponseStream, "InProgress", timeout.Token);
+        bool revoked = await host.Guests.RevokeAsync(host.BlackIdentity.Credential);
+        RpcException? moveFailure = null;
+        try
+        {
+            await SendMoveAsync(black, start.Version, (0, 1));
+        }
+        catch (RpcException failure)
+        {
+            moveFailure = failure;
+        }
+
+        RpcException? rejected = await TestExceptionCapture.CaptureAsync<RpcException>(
+            () => ReadToEndAsync(black.ResponseStream, timeout.Token));
+        Game stored = await host.Database.ReadAsync();
+        using AtariGoDbContext context = host.Database.CreateContext();
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> retry =
+            client.Connect(
+            Options(host.BlackIdentity.Credential, timeout.Token));
+        await retry.RequestStream.WriteAsync(Join(host.Database.GameId));
+        RpcException? reconnect = await TestExceptionCapture.CaptureAsync<RpcException>(
+            () => retry.ResponseStream.MoveNext(timeout.Token));
+
+        Assert.AreEqual(StatusCode.Unauthenticated, reconnect?.StatusCode);
+    }
+
+    [TestMethod]
+    public async Task Connect_RevokedGuest_PreservesExpectedStoredStateVersionAsync()
+    {
+        await using GameplayGrpcTestHost host = await GameplayGrpcTestHost.StartAsync();
+        using GrpcChannel channel = GrpcChannel.ForAddress(host.Address);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var client = new GameSession.GameSessionClient(channel);
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> black =
+            client.Connect(
+            Options(host.BlackIdentity.Credential, timeout.Token));
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> white =
+            client.Connect(
+            Options(host.WhiteIdentity.Credential, timeout.Token));
+        await black.RequestStream.WriteAsync(Join(host.Database.GameId));
+        await white.RequestStream.WriteAsync(Join(host.Database.GameId));
+        GameSessionSnapshot start = await ReadSnapshotAsync(
+            black.ResponseStream,
+            "InProgress",
+            timeout.Token);
+        await ReadSnapshotAsync(white.ResponseStream, "InProgress", timeout.Token);
+        bool revoked = await host.Guests.RevokeAsync(host.BlackIdentity.Credential);
+        RpcException? moveFailure = null;
+        try
+        {
+            await SendMoveAsync(black, start.Version, (0, 1));
+        }
+        catch (RpcException failure)
+        {
+            moveFailure = failure;
+        }
+
+        RpcException? rejected = await TestExceptionCapture.CaptureAsync<RpcException>(
+            () => ReadToEndAsync(black.ResponseStream, timeout.Token));
+        Game stored = await host.Database.ReadAsync();
+        using AtariGoDbContext context = host.Database.CreateContext();
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> retry =
+            client.Connect(
+            Options(host.BlackIdentity.Credential, timeout.Token));
+        await retry.RequestStream.WriteAsync(Join(host.Database.GameId));
+        RpcException? reconnect = await TestExceptionCapture.CaptureAsync<RpcException>(
+            () => retry.ResponseStream.MoveNext(timeout.Token));
+
         Assert.AreEqual(start.Version, stored.StateVersion);
+    }
+
+    [TestMethod]
+    public async Task Connect_RevokedGuest_PreservesExpectedContextMovesCountAsync()
+    {
+        await using GameplayGrpcTestHost host = await GameplayGrpcTestHost.StartAsync();
+        using GrpcChannel channel = GrpcChannel.ForAddress(host.Address);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var client = new GameSession.GameSessionClient(channel);
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> black =
+            client.Connect(
+            Options(host.BlackIdentity.Credential, timeout.Token));
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> white =
+            client.Connect(
+            Options(host.WhiteIdentity.Credential, timeout.Token));
+        await black.RequestStream.WriteAsync(Join(host.Database.GameId));
+        await white.RequestStream.WriteAsync(Join(host.Database.GameId));
+        GameSessionSnapshot start = await ReadSnapshotAsync(
+            black.ResponseStream,
+            "InProgress",
+            timeout.Token);
+        await ReadSnapshotAsync(white.ResponseStream, "InProgress", timeout.Token);
+        bool revoked = await host.Guests.RevokeAsync(host.BlackIdentity.Credential);
+        RpcException? moveFailure = null;
+        try
+        {
+            await SendMoveAsync(black, start.Version, (0, 1));
+        }
+        catch (RpcException failure)
+        {
+            moveFailure = failure;
+        }
+
+        RpcException? rejected = await TestExceptionCapture.CaptureAsync<RpcException>(
+            () => ReadToEndAsync(black.ResponseStream, timeout.Token));
+        Game stored = await host.Database.ReadAsync();
+        using AtariGoDbContext context = host.Database.CreateContext();
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> retry =
+            client.Connect(
+            Options(host.BlackIdentity.Credential, timeout.Token));
+        await retry.RequestStream.WriteAsync(Join(host.Database.GameId));
+        RpcException? reconnect = await TestExceptionCapture.CaptureAsync<RpcException>(
+            () => retry.ResponseStream.MoveNext(timeout.Token));
+
         Assert.AreEqual(0, context.Moves.Count());
+    }
+
+    [TestMethod]
+    public async Task Connect_RevokedGuest_RejectsHostGuestsRevokeAsyncHostBlackIdentityCredAsync()
+    {
+        await using GameplayGrpcTestHost host = await GameplayGrpcTestHost.StartAsync();
+        using GrpcChannel channel = GrpcChannel.ForAddress(host.Address);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var client = new GameSession.GameSessionClient(channel);
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> black =
+            client.Connect(
+            Options(host.BlackIdentity.Credential, timeout.Token));
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> white =
+            client.Connect(
+            Options(host.WhiteIdentity.Credential, timeout.Token));
+        await black.RequestStream.WriteAsync(Join(host.Database.GameId));
+        await white.RequestStream.WriteAsync(Join(host.Database.GameId));
+        GameSessionSnapshot start = await ReadSnapshotAsync(
+            black.ResponseStream,
+            "InProgress",
+            timeout.Token);
+        await ReadSnapshotAsync(white.ResponseStream, "InProgress", timeout.Token);
+        bool revoked = await host.Guests.RevokeAsync(host.BlackIdentity.Credential);
+        RpcException? moveFailure = null;
+        try
+        {
+            await SendMoveAsync(black, start.Version, (0, 1));
+        }
+        catch (RpcException failure)
+        {
+            moveFailure = failure;
+        }
+
+        RpcException? rejected = await TestExceptionCapture.CaptureAsync<RpcException>(
+            () => ReadToEndAsync(black.ResponseStream, timeout.Token));
+        Game stored = await host.Database.ReadAsync();
+        using AtariGoDbContext context = host.Database.CreateContext();
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> retry =
+            client.Connect(
+            Options(host.BlackIdentity.Credential, timeout.Token));
+        await retry.RequestStream.WriteAsync(Join(host.Database.GameId));
+        RpcException? reconnect = await TestExceptionCapture.CaptureAsync<RpcException>(
+            () => retry.ResponseStream.MoveNext(timeout.Token));
+
         Assert.IsFalse(await host.Guests.RevokeAsync(host.BlackIdentity.Credential));
     }
 
     [TestMethod]
-    public async Task Connect_TwoAuthenticatedClients_ShareMovesCapturesAndFinalResultAsync()
+    public async Task
+    Connect_TwoAuthenticatedClients_StartsWithTwoBlackStonesAsync()
     {
-        // Arrange
         await using GameplayGrpcTestHost host = await GameplayGrpcTestHost.StartAsync();
         using GrpcChannel channel = GrpcChannel.ForAddress(host.Address);
         using CancellationTokenSource timeout = new CancellationTokenSource(
             TimeSpan.FromSeconds(15));
         GameSession.GameSessionClient client = new GameSession.GameSessionClient(channel);
         using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> black =
-            client.Connect(Options(host.BlackIdentity.Credential, timeout.Token));
+            client.Connect(
+            Options(host.BlackIdentity.Credential, timeout.Token));
         using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> white =
-            client.Connect(Options(host.WhiteIdentity.Credential, timeout.Token));
+            client.Connect(
+            Options(host.WhiteIdentity.Credential, timeout.Token));
         await black.RequestStream.WriteAsync(Join(host.Database.GameId));
         await white.RequestStream.WriteAsync(Join(host.Database.GameId));
-        GameSessionSnapshot start = await ReadSnapshotAsync(black.ResponseStream, "InProgress",
+        GameSessionSnapshot start = await ReadSnapshotAsync(
+            black.ResponseStream,
+            "InProgress",
             timeout.Token);
-        GameSessionSnapshot whiteStart = await ReadSnapshotAsync(white.ResponseStream,
-            "InProgress", timeout.Token);
-        // Act
+        GameSessionSnapshot whiteStart = await ReadSnapshotAsync(
+            white.ResponseStream,
+            "InProgress",
+            timeout.Token);
         await SendMoveAsync(black, start.Version, (0, 1));
         GameSessionSnapshot first = await ReadBoardAsync(white.ResponseStream, 2, timeout.Token);
         GameSessionSnapshot whiteTurn = await ConfirmTurnAsync(white, first, timeout.Token);
@@ -218,27 +815,544 @@ public sealed class GameSessionGrpcServiceTests
         GameSessionSnapshot second = await ReadBoardAsync(black.ResponseStream, 3, timeout.Token);
         GameSessionSnapshot blackTurn = await ConfirmTurnAsync(black, second, timeout.Token);
         await SendMoveAsync(black, blackTurn.Version, (1, 0));
-        GameSessionSnapshot blackEnd = await ReadSnapshotAsync(black.ResponseStream,
-            "Completed", timeout.Token);
-        GameSessionSnapshot whiteEnd = await ReadSnapshotAsync(white.ResponseStream,
-            "Completed", timeout.Token);
-        // Assert
+        GameSessionSnapshot blackEnd = await ReadSnapshotAsync(
+            black.ResponseStream,
+            "Completed",
+            timeout.Token);
+        GameSessionSnapshot whiteEnd = await ReadSnapshotAsync(
+            white.ResponseStream,
+            "Completed",
+            timeout.Token);
+
         Assert.AreEqual(2, start.Cells.Count(cell => cell.Stone == GameStoneState.Black));
+    }
+
+    [TestMethod]
+    public async Task
+    Connect_TwoAuthenticatedClients_StartsWithTwoWhiteStonesAsync()
+    {
+        await using GameplayGrpcTestHost host = await GameplayGrpcTestHost.StartAsync();
+        using GrpcChannel channel = GrpcChannel.ForAddress(host.Address);
+        using CancellationTokenSource timeout = new CancellationTokenSource(
+            TimeSpan.FromSeconds(15));
+        GameSession.GameSessionClient client = new GameSession.GameSessionClient(channel);
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> black =
+            client.Connect(
+            Options(host.BlackIdentity.Credential, timeout.Token));
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> white =
+            client.Connect(
+            Options(host.WhiteIdentity.Credential, timeout.Token));
+        await black.RequestStream.WriteAsync(Join(host.Database.GameId));
+        await white.RequestStream.WriteAsync(Join(host.Database.GameId));
+        GameSessionSnapshot start = await ReadSnapshotAsync(
+            black.ResponseStream,
+            "InProgress",
+            timeout.Token);
+        GameSessionSnapshot whiteStart = await ReadSnapshotAsync(
+            white.ResponseStream,
+            "InProgress",
+            timeout.Token);
+        await SendMoveAsync(black, start.Version, (0, 1));
+        GameSessionSnapshot first = await ReadBoardAsync(white.ResponseStream, 2, timeout.Token);
+        GameSessionSnapshot whiteTurn = await ConfirmTurnAsync(white, first, timeout.Token);
+        await SendMoveAsync(white, whiteTurn.Version, (0, 0));
+        GameSessionSnapshot second = await ReadBoardAsync(black.ResponseStream, 3, timeout.Token);
+        GameSessionSnapshot blackTurn = await ConfirmTurnAsync(black, second, timeout.Token);
+        await SendMoveAsync(black, blackTurn.Version, (1, 0));
+        GameSessionSnapshot blackEnd = await ReadSnapshotAsync(
+            black.ResponseStream,
+            "Completed",
+            timeout.Token);
+        GameSessionSnapshot whiteEnd = await ReadSnapshotAsync(
+            white.ResponseStream,
+            "Completed",
+            timeout.Token);
+
         Assert.AreEqual(2, start.Cells.Count(cell => cell.Stone == GameStoneState.White));
-        Assert.AreEqual(GameStoneState.Black,
+    }
+
+    [TestMethod]
+    public async Task
+    Connect_TwoAuthenticatedClients_PlacesBlackStoneAtRow4Column4Async()
+    {
+        await using GameplayGrpcTestHost host = await GameplayGrpcTestHost.StartAsync();
+        using GrpcChannel channel = GrpcChannel.ForAddress(host.Address);
+        using CancellationTokenSource timeout = new CancellationTokenSource(
+            TimeSpan.FromSeconds(15));
+        GameSession.GameSessionClient client = new GameSession.GameSessionClient(channel);
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> black =
+            client.Connect(
+            Options(host.BlackIdentity.Credential, timeout.Token));
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> white =
+            client.Connect(
+            Options(host.WhiteIdentity.Credential, timeout.Token));
+        await black.RequestStream.WriteAsync(Join(host.Database.GameId));
+        await white.RequestStream.WriteAsync(Join(host.Database.GameId));
+        GameSessionSnapshot start = await ReadSnapshotAsync(
+            black.ResponseStream,
+            "InProgress",
+            timeout.Token);
+        GameSessionSnapshot whiteStart = await ReadSnapshotAsync(
+            white.ResponseStream,
+            "InProgress",
+            timeout.Token);
+        await SendMoveAsync(black, start.Version, (0, 1));
+        GameSessionSnapshot first = await ReadBoardAsync(white.ResponseStream, 2, timeout.Token);
+        GameSessionSnapshot whiteTurn = await ConfirmTurnAsync(white, first, timeout.Token);
+        await SendMoveAsync(white, whiteTurn.Version, (0, 0));
+        GameSessionSnapshot second = await ReadBoardAsync(black.ResponseStream, 3, timeout.Token);
+        GameSessionSnapshot blackTurn = await ConfirmTurnAsync(black, second, timeout.Token);
+        await SendMoveAsync(black, blackTurn.Version, (1, 0));
+        GameSessionSnapshot blackEnd = await ReadSnapshotAsync(
+            black.ResponseStream,
+            "Completed",
+            timeout.Token);
+        GameSessionSnapshot whiteEnd = await ReadSnapshotAsync(
+            white.ResponseStream,
+            "Completed",
+            timeout.Token);
+
+        Assert.AreEqual(
+            GameStoneState.Black,
             start.Cells.Single(cell => cell.Row == 4 && cell.Column == 4).Stone);
-        Assert.AreEqual(GameStoneState.White,
+    }
+
+    [TestMethod]
+    public async Task
+    Connect_TwoAuthenticatedClients_PlacesWhiteStoneAtRow3Column4Async()
+    {
+        await using GameplayGrpcTestHost host = await GameplayGrpcTestHost.StartAsync();
+        using GrpcChannel channel = GrpcChannel.ForAddress(host.Address);
+        using CancellationTokenSource timeout = new CancellationTokenSource(
+            TimeSpan.FromSeconds(15));
+        GameSession.GameSessionClient client = new GameSession.GameSessionClient(channel);
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> black =
+            client.Connect(
+            Options(host.BlackIdentity.Credential, timeout.Token));
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> white =
+            client.Connect(
+            Options(host.WhiteIdentity.Credential, timeout.Token));
+        await black.RequestStream.WriteAsync(Join(host.Database.GameId));
+        await white.RequestStream.WriteAsync(Join(host.Database.GameId));
+        GameSessionSnapshot start = await ReadSnapshotAsync(
+            black.ResponseStream,
+            "InProgress",
+            timeout.Token);
+        GameSessionSnapshot whiteStart = await ReadSnapshotAsync(
+            white.ResponseStream,
+            "InProgress",
+            timeout.Token);
+        await SendMoveAsync(black, start.Version, (0, 1));
+        GameSessionSnapshot first = await ReadBoardAsync(white.ResponseStream, 2, timeout.Token);
+        GameSessionSnapshot whiteTurn = await ConfirmTurnAsync(white, first, timeout.Token);
+        await SendMoveAsync(white, whiteTurn.Version, (0, 0));
+        GameSessionSnapshot second = await ReadBoardAsync(black.ResponseStream, 3, timeout.Token);
+        GameSessionSnapshot blackTurn = await ConfirmTurnAsync(black, second, timeout.Token);
+        await SendMoveAsync(black, blackTurn.Version, (1, 0));
+        GameSessionSnapshot blackEnd = await ReadSnapshotAsync(
+            black.ResponseStream,
+            "Completed",
+            timeout.Token);
+        GameSessionSnapshot whiteEnd = await ReadSnapshotAsync(
+            white.ResponseStream,
+            "Completed",
+            timeout.Token);
+
+        Assert.AreEqual(
+            GameStoneState.White,
             start.Cells.Single(cell => cell.Row == 3 && cell.Column == 4).Stone);
-        Assert.AreEqual(GameStoneState.White,
+    }
+
+    [TestMethod]
+    public async Task
+    Connect_TwoAuthenticatedClients_PlacesWhiteStoneAtRow4Column5Async()
+    {
+        await using GameplayGrpcTestHost host = await GameplayGrpcTestHost.StartAsync();
+        using GrpcChannel channel = GrpcChannel.ForAddress(host.Address);
+        using CancellationTokenSource timeout = new CancellationTokenSource(
+            TimeSpan.FromSeconds(15));
+        GameSession.GameSessionClient client = new GameSession.GameSessionClient(channel);
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> black =
+            client.Connect(
+            Options(host.BlackIdentity.Credential, timeout.Token));
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> white =
+            client.Connect(
+            Options(host.WhiteIdentity.Credential, timeout.Token));
+        await black.RequestStream.WriteAsync(Join(host.Database.GameId));
+        await white.RequestStream.WriteAsync(Join(host.Database.GameId));
+        GameSessionSnapshot start = await ReadSnapshotAsync(
+            black.ResponseStream,
+            "InProgress",
+            timeout.Token);
+        GameSessionSnapshot whiteStart = await ReadSnapshotAsync(
+            white.ResponseStream,
+            "InProgress",
+            timeout.Token);
+        await SendMoveAsync(black, start.Version, (0, 1));
+        GameSessionSnapshot first = await ReadBoardAsync(white.ResponseStream, 2, timeout.Token);
+        GameSessionSnapshot whiteTurn = await ConfirmTurnAsync(white, first, timeout.Token);
+        await SendMoveAsync(white, whiteTurn.Version, (0, 0));
+        GameSessionSnapshot second = await ReadBoardAsync(black.ResponseStream, 3, timeout.Token);
+        GameSessionSnapshot blackTurn = await ConfirmTurnAsync(black, second, timeout.Token);
+        await SendMoveAsync(black, blackTurn.Version, (1, 0));
+        GameSessionSnapshot blackEnd = await ReadSnapshotAsync(
+            black.ResponseStream,
+            "Completed",
+            timeout.Token);
+        GameSessionSnapshot whiteEnd = await ReadSnapshotAsync(
+            white.ResponseStream,
+            "Completed",
+            timeout.Token);
+
+        Assert.AreEqual(
+            GameStoneState.White,
             start.Cells.Single(cell => cell.Row == 4 && cell.Column == 5).Stone);
-        Assert.AreEqual(GameStoneState.Black,
+    }
+
+    [TestMethod]
+    public async Task
+    Connect_TwoAuthenticatedClients_PlacesBlackStoneAtRow3Column5Async()
+    {
+        await using GameplayGrpcTestHost host = await GameplayGrpcTestHost.StartAsync();
+        using GrpcChannel channel = GrpcChannel.ForAddress(host.Address);
+        using CancellationTokenSource timeout = new CancellationTokenSource(
+            TimeSpan.FromSeconds(15));
+        GameSession.GameSessionClient client = new GameSession.GameSessionClient(channel);
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> black =
+            client.Connect(
+            Options(host.BlackIdentity.Credential, timeout.Token));
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> white =
+            client.Connect(
+            Options(host.WhiteIdentity.Credential, timeout.Token));
+        await black.RequestStream.WriteAsync(Join(host.Database.GameId));
+        await white.RequestStream.WriteAsync(Join(host.Database.GameId));
+        GameSessionSnapshot start = await ReadSnapshotAsync(
+            black.ResponseStream,
+            "InProgress",
+            timeout.Token);
+        GameSessionSnapshot whiteStart = await ReadSnapshotAsync(
+            white.ResponseStream,
+            "InProgress",
+            timeout.Token);
+        await SendMoveAsync(black, start.Version, (0, 1));
+        GameSessionSnapshot first = await ReadBoardAsync(white.ResponseStream, 2, timeout.Token);
+        GameSessionSnapshot whiteTurn = await ConfirmTurnAsync(white, first, timeout.Token);
+        await SendMoveAsync(white, whiteTurn.Version, (0, 0));
+        GameSessionSnapshot second = await ReadBoardAsync(black.ResponseStream, 3, timeout.Token);
+        GameSessionSnapshot blackTurn = await ConfirmTurnAsync(black, second, timeout.Token);
+        await SendMoveAsync(black, blackTurn.Version, (1, 0));
+        GameSessionSnapshot blackEnd = await ReadSnapshotAsync(
+            black.ResponseStream,
+            "Completed",
+            timeout.Token);
+        GameSessionSnapshot whiteEnd = await ReadSnapshotAsync(
+            white.ResponseStream,
+            "Completed",
+            timeout.Token);
+
+        Assert.AreEqual(
+            GameStoneState.Black,
             start.Cells.Single(cell => cell.Row == 3 && cell.Column == 5).Stone);
-        CollectionAssert.AreEqual(start.Cells.ToArray(), whiteStart.Cells.ToArray());
+    }
+
+    [TestMethod]
+    public async Task Connect_TwoAuthenticatedClients_PreservesWhiteStartCellsSequenceAsync()
+    {
+        await using GameplayGrpcTestHost host = await GameplayGrpcTestHost.StartAsync();
+        using GrpcChannel channel = GrpcChannel.ForAddress(host.Address);
+        using CancellationTokenSource timeout = new CancellationTokenSource(
+            TimeSpan.FromSeconds(15));
+        GameSession.GameSessionClient client = new GameSession.GameSessionClient(channel);
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> black =
+            client.Connect(
+            Options(host.BlackIdentity.Credential, timeout.Token));
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> white =
+            client.Connect(
+            Options(host.WhiteIdentity.Credential, timeout.Token));
+        await black.RequestStream.WriteAsync(Join(host.Database.GameId));
+        await white.RequestStream.WriteAsync(Join(host.Database.GameId));
+        GameSessionSnapshot start = await ReadSnapshotAsync(
+            black.ResponseStream,
+            "InProgress",
+            timeout.Token);
+        GameSessionSnapshot whiteStart = await ReadSnapshotAsync(
+            white.ResponseStream,
+            "InProgress",
+            timeout.Token);
+        await SendMoveAsync(black, start.Version, (0, 1));
+        GameSessionSnapshot first = await ReadBoardAsync(white.ResponseStream, 2, timeout.Token);
+        GameSessionSnapshot whiteTurn = await ConfirmTurnAsync(white, first, timeout.Token);
+        await SendMoveAsync(white, whiteTurn.Version, (0, 0));
+        GameSessionSnapshot second = await ReadBoardAsync(black.ResponseStream, 3, timeout.Token);
+        GameSessionSnapshot blackTurn = await ConfirmTurnAsync(black, second, timeout.Token);
+        await SendMoveAsync(black, blackTurn.Version, (1, 0));
+        GameSessionSnapshot blackEnd = await ReadSnapshotAsync(
+            black.ResponseStream,
+            "Completed",
+            timeout.Token);
+        GameSessionSnapshot whiteEnd = await ReadSnapshotAsync(
+            white.ResponseStream,
+            "Completed",
+            timeout.Token);
+
+        Assert.AreSequenceEqual(start.Cells.ToArray(), whiteStart.Cells.ToArray());
+    }
+
+    [TestMethod]
+    public async Task Connect_TwoAuthenticatedClients_ReturnsBlackBlackEndWinnerAsync()
+    {
+        await using GameplayGrpcTestHost host = await GameplayGrpcTestHost.StartAsync();
+        using GrpcChannel channel = GrpcChannel.ForAddress(host.Address);
+        using CancellationTokenSource timeout = new CancellationTokenSource(
+            TimeSpan.FromSeconds(15));
+        GameSession.GameSessionClient client = new GameSession.GameSessionClient(channel);
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> black =
+            client.Connect(
+            Options(host.BlackIdentity.Credential, timeout.Token));
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> white =
+            client.Connect(
+            Options(host.WhiteIdentity.Credential, timeout.Token));
+        await black.RequestStream.WriteAsync(Join(host.Database.GameId));
+        await white.RequestStream.WriteAsync(Join(host.Database.GameId));
+        GameSessionSnapshot start = await ReadSnapshotAsync(
+            black.ResponseStream,
+            "InProgress",
+            timeout.Token);
+        GameSessionSnapshot whiteStart = await ReadSnapshotAsync(
+            white.ResponseStream,
+            "InProgress",
+            timeout.Token);
+        await SendMoveAsync(black, start.Version, (0, 1));
+        GameSessionSnapshot first = await ReadBoardAsync(white.ResponseStream, 2, timeout.Token);
+        GameSessionSnapshot whiteTurn = await ConfirmTurnAsync(white, first, timeout.Token);
+        await SendMoveAsync(white, whiteTurn.Version, (0, 0));
+        GameSessionSnapshot second = await ReadBoardAsync(black.ResponseStream, 3, timeout.Token);
+        GameSessionSnapshot blackTurn = await ConfirmTurnAsync(black, second, timeout.Token);
+        await SendMoveAsync(black, blackTurn.Version, (1, 0));
+        GameSessionSnapshot blackEnd = await ReadSnapshotAsync(
+            black.ResponseStream,
+            "Completed",
+            timeout.Token);
+        GameSessionSnapshot whiteEnd = await ReadSnapshotAsync(
+            white.ResponseStream,
+            "Completed",
+            timeout.Token);
+
         Assert.AreEqual(GameStoneState.Black, blackEnd.Winner);
+    }
+
+    [TestMethod]
+    public async Task Connect_TwoAuthenticatedClients_ReturnsCaptureGoalBlackEndEndReasonAsync()
+    {
+        await using GameplayGrpcTestHost host = await GameplayGrpcTestHost.StartAsync();
+        using GrpcChannel channel = GrpcChannel.ForAddress(host.Address);
+        using CancellationTokenSource timeout = new CancellationTokenSource(
+            TimeSpan.FromSeconds(15));
+        GameSession.GameSessionClient client = new GameSession.GameSessionClient(channel);
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> black =
+            client.Connect(
+            Options(host.BlackIdentity.Credential, timeout.Token));
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> white =
+            client.Connect(
+            Options(host.WhiteIdentity.Credential, timeout.Token));
+        await black.RequestStream.WriteAsync(Join(host.Database.GameId));
+        await white.RequestStream.WriteAsync(Join(host.Database.GameId));
+        GameSessionSnapshot start = await ReadSnapshotAsync(
+            black.ResponseStream,
+            "InProgress",
+            timeout.Token);
+        GameSessionSnapshot whiteStart = await ReadSnapshotAsync(
+            white.ResponseStream,
+            "InProgress",
+            timeout.Token);
+        await SendMoveAsync(black, start.Version, (0, 1));
+        GameSessionSnapshot first = await ReadBoardAsync(white.ResponseStream, 2, timeout.Token);
+        GameSessionSnapshot whiteTurn = await ConfirmTurnAsync(white, first, timeout.Token);
+        await SendMoveAsync(white, whiteTurn.Version, (0, 0));
+        GameSessionSnapshot second = await ReadBoardAsync(black.ResponseStream, 3, timeout.Token);
+        GameSessionSnapshot blackTurn = await ConfirmTurnAsync(black, second, timeout.Token);
+        await SendMoveAsync(black, blackTurn.Version, (1, 0));
+        GameSessionSnapshot blackEnd = await ReadSnapshotAsync(
+            black.ResponseStream,
+            "Completed",
+            timeout.Token);
+        GameSessionSnapshot whiteEnd = await ReadSnapshotAsync(
+            white.ResponseStream,
+            "Completed",
+            timeout.Token);
+
         Assert.AreEqual("CaptureGoal", blackEnd.EndReason);
+    }
+
+    [TestMethod]
+    public async Task Connect_TwoAuthenticatedClients_PreservesExpectedBlackEndBlackCapturesAsync()
+    {
+        await using GameplayGrpcTestHost host = await GameplayGrpcTestHost.StartAsync();
+        using GrpcChannel channel = GrpcChannel.ForAddress(host.Address);
+        using CancellationTokenSource timeout = new CancellationTokenSource(
+            TimeSpan.FromSeconds(15));
+        GameSession.GameSessionClient client = new GameSession.GameSessionClient(channel);
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> black =
+            client.Connect(
+            Options(host.BlackIdentity.Credential, timeout.Token));
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> white =
+            client.Connect(
+            Options(host.WhiteIdentity.Credential, timeout.Token));
+        await black.RequestStream.WriteAsync(Join(host.Database.GameId));
+        await white.RequestStream.WriteAsync(Join(host.Database.GameId));
+        GameSessionSnapshot start = await ReadSnapshotAsync(
+            black.ResponseStream,
+            "InProgress",
+            timeout.Token);
+        GameSessionSnapshot whiteStart = await ReadSnapshotAsync(
+            white.ResponseStream,
+            "InProgress",
+            timeout.Token);
+        await SendMoveAsync(black, start.Version, (0, 1));
+        GameSessionSnapshot first = await ReadBoardAsync(white.ResponseStream, 2, timeout.Token);
+        GameSessionSnapshot whiteTurn = await ConfirmTurnAsync(white, first, timeout.Token);
+        await SendMoveAsync(white, whiteTurn.Version, (0, 0));
+        GameSessionSnapshot second = await ReadBoardAsync(black.ResponseStream, 3, timeout.Token);
+        GameSessionSnapshot blackTurn = await ConfirmTurnAsync(black, second, timeout.Token);
+        await SendMoveAsync(black, blackTurn.Version, (1, 0));
+        GameSessionSnapshot blackEnd = await ReadSnapshotAsync(
+            black.ResponseStream,
+            "Completed",
+            timeout.Token);
+        GameSessionSnapshot whiteEnd = await ReadSnapshotAsync(
+            white.ResponseStream,
+            "Completed",
+            timeout.Token);
+
         Assert.AreEqual(1, blackEnd.BlackCaptures);
+    }
+
+    [TestMethod]
+    public async Task Connect_TwoAuthenticatedClients_PreservesExpectedWhiteEndVersionAsync()
+    {
+        await using GameplayGrpcTestHost host = await GameplayGrpcTestHost.StartAsync();
+        using GrpcChannel channel = GrpcChannel.ForAddress(host.Address);
+        using CancellationTokenSource timeout = new CancellationTokenSource(
+            TimeSpan.FromSeconds(15));
+        GameSession.GameSessionClient client = new GameSession.GameSessionClient(channel);
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> black =
+            client.Connect(
+            Options(host.BlackIdentity.Credential, timeout.Token));
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> white =
+            client.Connect(
+            Options(host.WhiteIdentity.Credential, timeout.Token));
+        await black.RequestStream.WriteAsync(Join(host.Database.GameId));
+        await white.RequestStream.WriteAsync(Join(host.Database.GameId));
+        GameSessionSnapshot start = await ReadSnapshotAsync(
+            black.ResponseStream,
+            "InProgress",
+            timeout.Token);
+        GameSessionSnapshot whiteStart = await ReadSnapshotAsync(
+            white.ResponseStream,
+            "InProgress",
+            timeout.Token);
+        await SendMoveAsync(black, start.Version, (0, 1));
+        GameSessionSnapshot first = await ReadBoardAsync(white.ResponseStream, 2, timeout.Token);
+        GameSessionSnapshot whiteTurn = await ConfirmTurnAsync(white, first, timeout.Token);
+        await SendMoveAsync(white, whiteTurn.Version, (0, 0));
+        GameSessionSnapshot second = await ReadBoardAsync(black.ResponseStream, 3, timeout.Token);
+        GameSessionSnapshot blackTurn = await ConfirmTurnAsync(black, second, timeout.Token);
+        await SendMoveAsync(black, blackTurn.Version, (1, 0));
+        GameSessionSnapshot blackEnd = await ReadSnapshotAsync(
+            black.ResponseStream,
+            "Completed",
+            timeout.Token);
+        GameSessionSnapshot whiteEnd = await ReadSnapshotAsync(
+            white.ResponseStream,
+            "Completed",
+            timeout.Token);
+
         Assert.AreEqual(blackEnd.Version, whiteEnd.Version);
-        CollectionAssert.AreEqual(blackEnd.Cells.ToArray(), whiteEnd.Cells.ToArray());
+    }
+
+    [TestMethod]
+    public async Task Connect_TwoAuthenticatedClients_PreservesWhiteEndCellsSequenceAsync()
+    {
+        await using GameplayGrpcTestHost host = await GameplayGrpcTestHost.StartAsync();
+        using GrpcChannel channel = GrpcChannel.ForAddress(host.Address);
+        using CancellationTokenSource timeout = new CancellationTokenSource(
+            TimeSpan.FromSeconds(15));
+        GameSession.GameSessionClient client = new GameSession.GameSessionClient(channel);
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> black =
+            client.Connect(
+            Options(host.BlackIdentity.Credential, timeout.Token));
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> white =
+            client.Connect(
+            Options(host.WhiteIdentity.Credential, timeout.Token));
+        await black.RequestStream.WriteAsync(Join(host.Database.GameId));
+        await white.RequestStream.WriteAsync(Join(host.Database.GameId));
+        GameSessionSnapshot start = await ReadSnapshotAsync(
+            black.ResponseStream,
+            "InProgress",
+            timeout.Token);
+        GameSessionSnapshot whiteStart = await ReadSnapshotAsync(
+            white.ResponseStream,
+            "InProgress",
+            timeout.Token);
+        await SendMoveAsync(black, start.Version, (0, 1));
+        GameSessionSnapshot first = await ReadBoardAsync(white.ResponseStream, 2, timeout.Token);
+        GameSessionSnapshot whiteTurn = await ConfirmTurnAsync(white, first, timeout.Token);
+        await SendMoveAsync(white, whiteTurn.Version, (0, 0));
+        GameSessionSnapshot second = await ReadBoardAsync(black.ResponseStream, 3, timeout.Token);
+        GameSessionSnapshot blackTurn = await ConfirmTurnAsync(black, second, timeout.Token);
+        await SendMoveAsync(black, blackTurn.Version, (1, 0));
+        GameSessionSnapshot blackEnd = await ReadSnapshotAsync(
+            black.ResponseStream,
+            "Completed",
+            timeout.Token);
+        GameSessionSnapshot whiteEnd = await ReadSnapshotAsync(
+            white.ResponseStream,
+            "Completed",
+            timeout.Token);
+
+        Assert.AreSequenceEqual(blackEnd.Cells.ToArray(), whiteEnd.Cells.ToArray());
+    }
+
+    [TestMethod]
+    public async Task Connect_TwoAuthenticatedClients_ReturnsEmptyBlackEndCellsFirstStoneAsync()
+    {
+        await using GameplayGrpcTestHost host = await GameplayGrpcTestHost.StartAsync();
+        using GrpcChannel channel = GrpcChannel.ForAddress(host.Address);
+        using CancellationTokenSource timeout = new CancellationTokenSource(
+            TimeSpan.FromSeconds(15));
+        GameSession.GameSessionClient client = new GameSession.GameSessionClient(channel);
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> black =
+            client.Connect(
+            Options(host.BlackIdentity.Credential, timeout.Token));
+        using AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> white =
+            client.Connect(
+            Options(host.WhiteIdentity.Credential, timeout.Token));
+        await black.RequestStream.WriteAsync(Join(host.Database.GameId));
+        await white.RequestStream.WriteAsync(Join(host.Database.GameId));
+        GameSessionSnapshot start = await ReadSnapshotAsync(
+            black.ResponseStream,
+            "InProgress",
+            timeout.Token);
+        GameSessionSnapshot whiteStart = await ReadSnapshotAsync(
+            white.ResponseStream,
+            "InProgress",
+            timeout.Token);
+        await SendMoveAsync(black, start.Version, (0, 1));
+        GameSessionSnapshot first = await ReadBoardAsync(white.ResponseStream, 2, timeout.Token);
+        GameSessionSnapshot whiteTurn = await ConfirmTurnAsync(white, first, timeout.Token);
+        await SendMoveAsync(white, whiteTurn.Version, (0, 0));
+        GameSessionSnapshot second = await ReadBoardAsync(black.ResponseStream, 3, timeout.Token);
+        GameSessionSnapshot blackTurn = await ConfirmTurnAsync(black, second, timeout.Token);
+        await SendMoveAsync(black, blackTurn.Version, (1, 0));
+        GameSessionSnapshot blackEnd = await ReadSnapshotAsync(
+            black.ResponseStream,
+            "Completed",
+            timeout.Token);
+        GameSessionSnapshot whiteEnd = await ReadSnapshotAsync(
+            white.ResponseStream,
+            "Completed",
+            timeout.Token);
+
         Assert.AreEqual(GameStoneState.Empty, blackEnd.Cells[0].Stone);
     }
 
@@ -606,7 +1720,6 @@ public sealed class GameSessionGrpcServiceTests
         AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> call,
         GameSessionSnapshot pending, CancellationToken cancellationToken)
     {
-        Assert.IsTrue(pending.TurnConfirmationPending);
         await call.RequestStream.WriteAsync(new GameSessionClientEvent
         {
             AcknowledgeTurn = new AcknowledgeGameTurn

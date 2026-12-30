@@ -8,23 +8,23 @@ namespace AtariGo.Server.Tests.Features.Rooms.Application.Invitations;
 [TestCategory("Unit")]
 public sealed class RoomInvitationEmailContentTests
 {
+
     [TestMethod]
     [DataRow("es-MX", "Código de sala")]
     [DataRow("de-DE", "Raumcode")]
     [DataRow("fr-FR", "Room code")]
     [DataRow("not a culture", "Room code")]
     public void CreateMessage_SupportedOrUnknownCulture_FormatsLocalizedInvitation(
-        string culture, string expected)
+        string culture,
+        string expected)
     {
-        // Arrange
         RoomInvitationEntry invitation = CreateInvitation();
-
-        // Act
         EmailMessage message = RoomInvitationEmailContent.CreateMessage(
-            invitation, "friend@example.test", culture);
+            invitation,
+            "friend@example.test",
+            culture);
 
-        // Assert
-        StringAssert.Contains(message.Body, expected);
+        Assert.Contains(expected, message.Body);
     }
 
     [TestMethod]
@@ -46,15 +46,13 @@ public sealed class RoomInvitationEmailContentTests
     [DataRow("AZ9Q2M")]
     public void CreateMessage_Invitation_ReplacesTemplateValue(string expectedValue)
     {
-        // Arrange
         RoomInvitationEntry invitation = CreateInvitation();
-
-        // Act
         EmailMessage message = RoomInvitationEmailContent.CreateMessage(
-            invitation, "friend@example.test", "en");
+            invitation,
+            "friend@example.test",
+            "en");
 
-        // Assert
-        StringAssert.Contains(message.Body, expectedValue);
+        Assert.Contains(expectedValue, message.Body);
     }
 
     private static RoomInvitationEntry CreateInvitation()

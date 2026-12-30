@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 
 using AtariGo.Server.Infrastructure.Configuration;
+using AtariGo.Server.Tests.Support;
 
 namespace AtariGo.Server.Tests.Infrastructure.Configuration;
 
@@ -30,9 +31,8 @@ public sealed class LanEndpointSettingsTests
     }
 
     [TestMethod]
-    public void Configure_LanEnabledWithoutCertificate_RejectsConfiguration()
+    public void Configure_LanEnabledWithoutCertificate_ThrowsInvalidOperationException()
     {
-        // Arrange
         WebApplicationBuilder builder = WebApplication.CreateBuilder();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
@@ -41,13 +41,28 @@ public sealed class LanEndpointSettingsTests
             ["Kestrel:Endpoints:Grpc:Url"] = "https://localhost:7061"
         });
 
-        // Act
         Action configure = () => LanEndpointSettings.Configure(builder);
 
-        // Assert
-        InvalidOperationException failure =
-            Assert.ThrowsExactly<InvalidOperationException>(configure);
-        StringAssert.Contains(failure.Message, "New-LanCertificate.ps1");
+        Assert.ThrowsExactly<InvalidOperationException>(configure);
+    }
+
+    [TestMethod]
+    public void
+    Configure_LanEnabledWithoutCertificate_IdentifiesCertificateSetupScript()
+    {
+        WebApplicationBuilder builder = WebApplication.CreateBuilder();
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            [LanEndpointSettings.EnabledKey] = "true",
+            [LanEndpointSettings.CertificateThumbprintKey] = null,
+            ["Kestrel:Endpoints:Grpc:Url"] = "https://localhost:7061"
+        });
+        Action configure = () => LanEndpointSettings.Configure(builder);
+
+        InvalidOperationException? failure =
+            TestExceptionCapture.Capture<InvalidOperationException>(configure);
+
+        Assert.Contains("New-LanCertificate.ps1", failure?.Message ?? string.Empty);
     }
 
     [TestMethod]

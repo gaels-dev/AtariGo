@@ -189,21 +189,17 @@ public sealed class MatchmakingGrpcServiceTests
     [TestMethod]
     public async Task SearchPublicMatch_PlayerLeavesCountdown_NotifiesCancellationAndRequeueAsync()
     {
-        // Arrange
         await using MatchmakingTestContext context = await MatchmakingTestContext.StartAsync();
         await using SearchPair pair = await context.OpenPairAsync();
-
-        // Act
         pair.Black.Dispose();
         MatchmakingEvent cancelled = await ReadNextEventAsync(pair.White, context.Token);
         MatchmakingEvent requeued = await ReadNextEventAsync(pair.White, context.Token);
 
-        // Assert
-        CollectionAssert.AreEqual(new[]
-        {
-            MatchmakingEvent.EventOneofCase.MatchCountdownCancelled,
-            MatchmakingEvent.EventOneofCase.SearchQueued
-        }, new[] { cancelled.EventCase, requeued.EventCase });
+        Assert.AreSequenceEqual(
+            new[] {
+                MatchmakingEvent.EventOneofCase.MatchCountdownCancelled,
+                MatchmakingEvent.EventOneofCase.SearchQueued },
+            new[] { cancelled.EventCase, requeued.EventCase });
     }
 
     [TestMethod]

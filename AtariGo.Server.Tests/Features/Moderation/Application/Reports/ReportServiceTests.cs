@@ -21,32 +21,34 @@ public sealed partial class ReportServiceTests
     [DataRow(ReportSubmissionCategory.Inactivity, 1, "TemporarySuspension")]
     [DataRow(ReportSubmissionCategory.Manipulation, 1, "TemporarySuspension")]
     public async Task SubmitReportAsync_DistinctGroups_CreateFixedSanctionsAsync(
-        ReportSubmissionCategory category, int groupDelayHours, string expectedType)
+        ReportSubmissionCategory category,
+        int groupDelayHours,
+        string expectedType)
     {
-        // Arrange
         await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
         await using AtariGoDbContext context = database.CreateContext();
         (User target, _, List<Game> games) = await SeedAsync(context);
         ManualTimeProvider time = new ManualTimeProvider();
         ReportService service = new ReportService(context, time);
-
-        // Act
         for (int index = 0; index < ReporterCount; index++)
         {
             if (index == 3)
             {
                 time.Advance(TimeSpan.FromHours(groupDelayHours));
             }
+
             await SubmitGameReportAsync(service, games[index], category);
         }
 
-        // Assert
-        List<Sanction> sanctions = await context.Sanctions.AsNoTracking()
-            .Where(sanction => sanction.UserId == target.UserId
-                && sanction.SanctionType == expectedType)
-            .OrderBy(sanction => sanction.TriggeringReportId).ToListAsync();
-        CollectionAssert.AreEqual(new[] { 24d, 24d }, sanctions
-            .Select(sanction => (sanction.EndsAt - sanction.StartedAt).TotalHours).ToArray());
+        List<Sanction> sanctions = await context.Sanctions.AsNoTracking().Where(
+            sanction => sanction.UserId == target.UserId && sanction
+                .SanctionType == expectedType).OrderBy(
+                sanction => sanction.TriggeringReportId).ToListAsync();
+
+        Assert.AreSequenceEqual(
+            new[] { 24d, 24d },
+            sanctions.Select(
+                sanction => (sanction.EndsAt - sanction.StartedAt).TotalHours).ToArray());
     }
 
     [TestMethod]
@@ -87,36 +89,126 @@ public sealed partial class ReportServiceTests
     }
 
     [TestMethod]
-    public async Task SubmitReportAsync_NewGroupAfterThirtyDays_CreatesAnotherSanctionAsync()
+    public async Task SubmitReportAsync_NewGroupAfterThirtyDays_KeepsExpectedSanctionsCountAsync()
     {
-        // Arrange
         await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
         await using AtariGoDbContext context = database.CreateContext();
         (_, List<User> reporters, List<Game> games) = await SeedAsync(context);
         ManualTimeProvider time = new ManualTimeProvider();
         ReportService service = new ReportService(context, time);
-
-        // Act
         for (int index = 0; index < ReporterCount; index++)
         {
             if (index == 3)
             {
                 time.Advance(TimeSpan.FromDays(31));
             }
+
             await service.SubmitReportAsync(
                 new SessionIdentity(reporters[index].UserId, reporters[index].UserName),
                 new SubmitReportCommand(
-                    games[index].GameId, ReportSubmissionCategory.Inactivity, null),
+                    games[index].GameId,
+                    ReportSubmissionCategory.Inactivity,
+                    null),
                 CancellationToken.None);
         }
 
-        // Assert
-        List<Sanction> sanctions = await context.Sanctions.AsNoTracking()
-            .OrderBy(sanction => sanction.StartedAt).ToListAsync();
-        Assert.AreEqual(2, sanctions.Count);
+        List<Sanction> sanctions = await context.Sanctions.AsNoTracking().OrderBy(
+            sanction => sanction.StartedAt).ToListAsync();
+
+        Assert.HasCount(2, sanctions);
+    }
+
+    [TestMethod]
+    public async Task
+    SubmitReportAsync_NewGroupAfterThirtyDays_PreservesExpectedSanctionsFirstThresholdAsync()
+    {
+        await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
+        await using AtariGoDbContext context = database.CreateContext();
+        (_, List<User> reporters, List<Game> games) = await SeedAsync(context);
+        ManualTimeProvider time = new ManualTimeProvider();
+        ReportService service = new ReportService(context, time);
+        for (int index = 0; index < ReporterCount; index++)
+        {
+            if (index == 3)
+            {
+                time.Advance(TimeSpan.FromDays(31));
+            }
+
+            await service.SubmitReportAsync(
+                new SessionIdentity(reporters[index].UserId, reporters[index].UserName),
+                new SubmitReportCommand(
+                    games[index].GameId,
+                    ReportSubmissionCategory.Inactivity,
+                    null),
+                CancellationToken.None);
+        }
+
+        List<Sanction> sanctions = await context.Sanctions.AsNoTracking().OrderBy(
+            sanction => sanction.StartedAt).ToListAsync();
+
         Assert.AreEqual(3, sanctions[0].Threshold);
+    }
+
+    [TestMethod]
+    public async Task
+    SubmitReport_NewGroupAfterThirtyDays_PreservesExpectedSanctionsSecondThresholdAsync()
+    {
+        await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
+        await using AtariGoDbContext context = database.CreateContext();
+        (_, List<User> reporters, List<Game> games) = await SeedAsync(context);
+        ManualTimeProvider time = new ManualTimeProvider();
+        ReportService service = new ReportService(context, time);
+        for (int index = 0; index < ReporterCount; index++)
+        {
+            if (index == 3)
+            {
+                time.Advance(TimeSpan.FromDays(31));
+            }
+
+            await service.SubmitReportAsync(
+                new SessionIdentity(reporters[index].UserId, reporters[index].UserName),
+                new SubmitReportCommand(
+                    games[index].GameId,
+                    ReportSubmissionCategory.Inactivity,
+                    null),
+                CancellationToken.None);
+        }
+
+        List<Sanction> sanctions = await context.Sanctions.AsNoTracking().OrderBy(
+            sanction => sanction.StartedAt).ToListAsync();
+
         Assert.AreEqual(3, sanctions[1].Threshold);
-        Assert.IsTrue(sanctions[1].StartedAt > sanctions[0].EndsAt);
+    }
+
+    [TestMethod]
+    public async Task
+    SubmitReportAsync_NewGroupAfterThirtyDays_IsGreaterThanSanctionsStartedAtAsync()
+    {
+        await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
+        await using AtariGoDbContext context = database.CreateContext();
+        (_, List<User> reporters, List<Game> games) = await SeedAsync(context);
+        ManualTimeProvider time = new ManualTimeProvider();
+        ReportService service = new ReportService(context, time);
+        for (int index = 0; index < ReporterCount; index++)
+        {
+            if (index == 3)
+            {
+                time.Advance(TimeSpan.FromDays(31));
+            }
+
+            await service.SubmitReportAsync(
+                new SessionIdentity(reporters[index].UserId, reporters[index].UserName),
+                new SubmitReportCommand(
+                    games[index].GameId,
+                    ReportSubmissionCategory.Inactivity,
+                    null),
+                CancellationToken.None);
+        }
+
+        List<Sanction> sanctions = await context.Sanctions.AsNoTracking().OrderBy(
+            sanction => sanction.StartedAt).ToListAsync();
+
+        Assert.IsGreaterThan(sanctions[0].EndsAt, sanctions[1].StartedAt);
     }
 
     [TestMethod]

@@ -8,6 +8,7 @@ using AtariGo.Server.Tests.Features.Games.Support;
 using AtariGo.Contracts;
 using AtariGo.Contracts.Diagnostics;
 using AtariGo.Server.Infrastructure.Diagnostics;
+using AtariGo.Server.Tests.Support;
 
 namespace AtariGo.Server.Tests.Infrastructure.Diagnostics;
 
@@ -18,32 +19,231 @@ public sealed class GrpcServerErrorInterceptorTests
     private const string PrivateDetail = "PRIVATE_TEST_MARKER";
 
     [TestMethod]
-    public async Task UnaryServerHandler_UnexpectedFailure_WritesCorrelatedOriginToFileAsync()
+    public async Task UnaryServerHandler_UnexpectedFailure_PreservesExpectedFailureGetTypeAsync()
     {
-        // Arrange
+        string directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        GameSessionTestCallContext context = new GameSessionTestCallContext("test-credential");
+        try
+        {
+            RpcException? failure = await CaptureFailureAsync(directory, context);
+
+            Assert.AreEqual(typeof(RpcException), failure?.GetType());
+        }
+        finally
+        {
+            DeleteTestLogs(directory);
+        }
+    }
+
+    [TestMethod]
+    public async Task UnaryServerHandler_UnexpectedFailure_ReturnsInternalFailureStatusCodeAsync()
+    {
         string directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
         string traceId = ActivityTraceId.CreateRandom().ToHexString();
         var context = new GameSessionTestCallContext("test-credential");
         context.RequestHeaders.Add(GrpcDiagnosticHeaders.TraceId, traceId);
-
         try
         {
-            // Act
-            RpcException failure = await CaptureFailureAsync(directory, context);
+            RpcException? failure = await CaptureFailureAsync(directory, context);
             string path = Directory.GetFiles(directory, "server-*.log").Single();
             string log = await File.ReadAllTextAsync(path);
 
-            // Assert
-            Assert.AreEqual(StatusCode.Internal, failure.StatusCode);
-            Assert.AreEqual(ServerFailureDiagnostics.PublicMessage, failure.Status.Detail);
-            Assert.AreEqual(GrpcFailureCodes.ServerUnavailable,
-                failure.Trailers.GetValue(GrpcFailureCodes.TrailerKey));
-            StringAssert.Contains(log, $"TraceId: {traceId}");
-            StringAssert.Contains(log, context.Method);
-            StringAssert.Contains(log, $".{nameof(FailAsync)} (");
-            StringAssert.Contains(log, $".{nameof(ReadRequiredSetting)} (");
-            StringAssert.Contains(log, $"{nameof(GrpcServerErrorInterceptorTests)}.cs:");
+            Assert.AreEqual(StatusCode.Internal, failure?.StatusCode);
+        }
+        finally
+        {
+            DeleteTestLogs(directory);
+        }
+    }
+
+    [TestMethod]
+    public async Task
+    UnaryServerHandler_UnexpectedFailure_ReturnsPublicMessageFailureStatusDetailAsync()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        string traceId = ActivityTraceId.CreateRandom().ToHexString();
+        var context = new GameSessionTestCallContext("test-credential");
+        context.RequestHeaders.Add(GrpcDiagnosticHeaders.TraceId, traceId);
+        try
+        {
+            RpcException? failure = await CaptureFailureAsync(directory, context);
+            string path = Directory.GetFiles(directory, "server-*.log").Single();
+            string log = await File.ReadAllTextAsync(path);
+
+            Assert.AreEqual(ServerFailureDiagnostics.PublicMessage, failure?.Status.Detail);
+        }
+        finally
+        {
+            DeleteTestLogs(directory);
+        }
+    }
+
+    [TestMethod]
+    public async Task
+    UnaryServerHandler_UnexpectedFailure_ReturnsUnavailableTrailerAsync()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        string traceId = ActivityTraceId.CreateRandom().ToHexString();
+        var context = new GameSessionTestCallContext("test-credential");
+        context.RequestHeaders.Add(GrpcDiagnosticHeaders.TraceId, traceId);
+        try
+        {
+            RpcException? failure = await CaptureFailureAsync(directory, context);
+            string path = Directory.GetFiles(directory, "server-*.log").Single();
+            string log = await File.ReadAllTextAsync(path);
+
+            Assert.AreEqual(
+                GrpcFailureCodes.ServerUnavailable,
+                failure?.Trailers.GetValue(GrpcFailureCodes.TrailerKey));
+        }
+        finally
+        {
+            DeleteTestLogs(directory);
+        }
+    }
+
+    [TestMethod]
+    public async Task UnaryServerHandler_UnexpectedFailure_IncludesTraceIdTraceIdInLogAsync()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        string traceId = ActivityTraceId.CreateRandom().ToHexString();
+        var context = new GameSessionTestCallContext("test-credential");
+        context.RequestHeaders.Add(GrpcDiagnosticHeaders.TraceId, traceId);
+        try
+        {
+            RpcException? failure = await CaptureFailureAsync(directory, context);
+            string path = Directory.GetFiles(directory, "server-*.log").Single();
+            string log = await File.ReadAllTextAsync(path);
+
+            Assert.Contains($"TraceId: {traceId}", log);
+        }
+        finally
+        {
+            DeleteTestLogs(directory);
+        }
+    }
+
+    [TestMethod]
+    public async Task UnaryServerHandler_UnexpectedFailure_IncludesContextMethodInLogAsync()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        string traceId = ActivityTraceId.CreateRandom().ToHexString();
+        var context = new GameSessionTestCallContext("test-credential");
+        context.RequestHeaders.Add(GrpcDiagnosticHeaders.TraceId, traceId);
+        try
+        {
+            RpcException? failure = await CaptureFailureAsync(directory, context);
+            string path = Directory.GetFiles(directory, "server-*.log").Single();
+            string log = await File.ReadAllTextAsync(path);
+
+            Assert.Contains(context.Method, log);
+        }
+        finally
+        {
+            DeleteTestLogs(directory);
+        }
+    }
+
+    [TestMethod]
+    public async Task UnaryServerHandler_UnexpectedFailure_IncludesNameofFailAsyncInLogAsync()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        string traceId = ActivityTraceId.CreateRandom().ToHexString();
+        var context = new GameSessionTestCallContext("test-credential");
+        context.RequestHeaders.Add(GrpcDiagnosticHeaders.TraceId, traceId);
+        try
+        {
+            RpcException? failure = await CaptureFailureAsync(directory, context);
+            string path = Directory.GetFiles(directory, "server-*.log").Single();
+            string log = await File.ReadAllTextAsync(path);
+
+            Assert.Contains($".{nameof(FailAsync)} (", log);
+        }
+        finally
+        {
+            DeleteTestLogs(directory);
+        }
+    }
+
+    [TestMethod]
+    public async Task
+    UnaryServerHandler_UnexpectedFailure_IncludesNameofReadRequiredSettingInLogAsync()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        string traceId = ActivityTraceId.CreateRandom().ToHexString();
+        var context = new GameSessionTestCallContext("test-credential");
+        context.RequestHeaders.Add(GrpcDiagnosticHeaders.TraceId, traceId);
+        try
+        {
+            RpcException? failure = await CaptureFailureAsync(directory, context);
+            string path = Directory.GetFiles(directory, "server-*.log").Single();
+            string log = await File.ReadAllTextAsync(path);
+
+            Assert.Contains($".{nameof(ReadRequiredSetting)} (", log);
+        }
+        finally
+        {
+            DeleteTestLogs(directory);
+        }
+    }
+
+    [TestMethod]
+    public async Task
+    UnaryServerHandler_UnexpectedFailure_LogsSourceFileAsync()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        string traceId = ActivityTraceId.CreateRandom().ToHexString();
+        var context = new GameSessionTestCallContext("test-credential");
+        context.RequestHeaders.Add(GrpcDiagnosticHeaders.TraceId, traceId);
+        try
+        {
+            RpcException? failure = await CaptureFailureAsync(directory, context);
+            string path = Directory.GetFiles(directory, "server-*.log").Single();
+            string log = await File.ReadAllTextAsync(path);
+
+            Assert.Contains($"{nameof(GrpcServerErrorInterceptorTests)}.cs:", log);
+        }
+        finally
+        {
+            DeleteTestLogs(directory);
+        }
+    }
+
+    [TestMethod]
+    public async Task UnaryServerHandler_UnexpectedFailure_RejectsLogContainsPrivateDetailAsync()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        string traceId = ActivityTraceId.CreateRandom().ToHexString();
+        var context = new GameSessionTestCallContext("test-credential");
+        context.RequestHeaders.Add(GrpcDiagnosticHeaders.TraceId, traceId);
+        try
+        {
+            RpcException? failure = await CaptureFailureAsync(directory, context);
+            string path = Directory.GetFiles(directory, "server-*.log").Single();
+            string log = await File.ReadAllTextAsync(path);
+
             Assert.IsFalse(log.Contains(PrivateDetail, StringComparison.Ordinal));
+        }
+        finally
+        {
+            DeleteTestLogs(directory);
+        }
+    }
+
+    [TestMethod]
+    public async Task
+    UnaryServerHandler_UnexpectedFailure_LogsOneErrorAsync()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        string traceId = ActivityTraceId.CreateRandom().ToHexString();
+        var context = new GameSessionTestCallContext("test-credential");
+        context.RequestHeaders.Add(GrpcDiagnosticHeaders.TraceId, traceId);
+        try
+        {
+            RpcException? failure = await CaptureFailureAsync(directory, context);
+            string path = Directory.GetFiles(directory, "server-*.log").Single();
+            string log = await File.ReadAllTextAsync(path);
+
             Assert.AreEqual(1, log.Split("[Error]", StringSplitOptions.None).Length - 1);
         }
         finally
@@ -52,17 +252,13 @@ public sealed class GrpcServerErrorInterceptorTests
         }
     }
 
-    private static async Task<RpcException> CaptureFailureAsync(string directory,
-        ServerCallContext context)
+    private static async Task<RpcException?> CaptureFailureAsync(string directory, ServerCallContext context)
     {
         await using var writer = new ServerLogFileWriter(directory);
         using var factory = new LoggerFactory();
         factory.AddProvider(new ServerFileLoggerProvider(writer));
-        var interceptor = new GrpcServerErrorInterceptor(
-            factory.CreateLogger<GrpcServerErrorInterceptor>());
-        return await Assert.ThrowsExactlyAsync<RpcException>(
-            () => interceptor.UnaryServerHandler<object, object>(new object(), context,
-                (_, _) => FailAsync()));
+        var interceptor = new GrpcServerErrorInterceptor(factory.CreateLogger<GrpcServerErrorInterceptor>());
+        return await TestExceptionCapture.CaptureAsync<RpcException>(() => interceptor.UnaryServerHandler<object, object>(new object (), context, (_, _) => FailAsync()));
     }
 
     private static async Task<object> FailAsync()

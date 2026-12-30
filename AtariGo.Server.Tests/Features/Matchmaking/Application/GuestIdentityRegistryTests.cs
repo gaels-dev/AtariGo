@@ -34,15 +34,11 @@ public sealed class GuestIdentityRegistryTests
     [TestMethod]
     public void Find_ValidCredential_DoesNotWriteLog()
     {
-        // Arrange
         using GuestIdentityTestContext context = new GuestIdentityTestContext();
         IssuedGuestIdentity issued = context.Registry.Create(GuestName);
-
-        // Act
         context.Registry.Find(issued.Credential);
 
-        // Assert
-        Assert.AreEqual(0, context.Logs.Entries.Count);
+        Assert.IsEmpty(context.Logs.Entries);
     }
 
     [TestMethod]

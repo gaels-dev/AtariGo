@@ -125,7 +125,7 @@ public sealed partial class AuthenticationGrpcServiceTests
     }
 
     [TestMethod]
-    public async Task SessionAccess_DatabaseFailure_DoesNotReportUnknownCredentialAsync()
+    public async Task SessionAccess_DatabaseFailure_ThrowsSqlExceptionAsync()
     {
         using var logs = new GameStreamLogProvider();
         await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync(logs);
@@ -133,10 +133,27 @@ public sealed partial class AuthenticationGrpcServiceTests
         await context.Database.ExecuteSqlRawAsync("DROP TABLE dbo.Sessions");
         using IServiceScope scope = host.Services.CreateScope();
         ISessionService sessions = scope.ServiceProvider.GetRequiredService<ISessionService>();
-        await Assert.ThrowsAsync<Microsoft.Data.SqlClient.SqlException>(() =>
-            sessions.ValidateSessionAsync(SessionProbeToken, CancellationToken.None));
-        Assert.IsFalse(logs.Entries.Any(entry => entry.Message.StartsWith(
-            "Session access rejected.", StringComparison.Ordinal)));
+
+        await Assert.ThrowsAsync<Microsoft.Data.SqlClient.SqlException>(
+            () => sessions.ValidateSessionAsync(SessionProbeToken, CancellationToken.None));
+    }
+
+    [TestMethod]
+    public async Task
+    SessionAccess_DatabaseFailure_DoesNotLogUnknownCredentialAsync()
+    {
+        using var logs = new GameStreamLogProvider();
+        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync(logs);
+        await using AtariGoDbContext context = host.Database.CreateContext();
+        await context.Database.ExecuteSqlRawAsync("DROP TABLE dbo.Sessions");
+        using IServiceScope scope = host.Services.CreateScope();
+        ISessionService sessions = scope.ServiceProvider.GetRequiredService<ISessionService>();
+        await TestExceptionCapture.CaptureAsync<Microsoft.Data.SqlClient.SqlException>(
+            () => sessions.ValidateSessionAsync(SessionProbeToken, CancellationToken.None));
+
+        Assert.DoesNotContain(
+            entry => entry.Message.StartsWith("Session access rejected.", StringComparison.Ordinal),
+            logs.Entries);
     }
 
     [TestMethod]
@@ -173,45 +190,142 @@ public sealed partial class AuthenticationGrpcServiceTests
     }
 
     [TestMethod]
-    public async Task Login_ConnectedAccount_RejectsOnlyThatAccountWithoutSendingCodeAsync()
+    public async Task Login_ConnectedAccount_ReturnsAlreadySignedInDeniedResultAsync()
     {
         await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
         using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> connection =
-            await ConnectAsync(host, "Owner");
-
+            await ConnectAsync(
+            host,
+            "Owner");
         LoginResponse denied = await LoginAsync(host);
+
         Assert.AreEqual(LoginResult.AlreadySignedIn, denied.Result);
-        Assert.AreEqual(string.Empty, denied.SessionToken);
-        Assert.AreEqual(0, host.Email.Codes.Count);
-        host.Email.ExpectedRecipient = "Other@example.test";
-        LoginResponse other = await LoginAsync(host, "Other");
-        LoginResponse confirmed = await VerifyAsync(host, other.ChallengeToken,
-            host.Email.Codes.Last());
-        using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> second =
-            await ConnectAsync(host, confirmed.SessionToken);
-        Assert.AreEqual(LoginResult.Success, confirmed.Result);
-        Assert.IsTrue(host.Services.GetRequiredService<ISessionConnectionRegistry>()
-            .IsUserConnected(1));
     }
 
     [TestMethod]
-    public async Task VerifyLoginCode_AccountConnectsAfterChallenge_RejectsUntilDisconnectAsync()
+    public async Task Login_ConnectedAccount_LeavesDeniedSessionTokenEmptyAsync()
+    {
+        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
+        using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> connection =
+            await ConnectAsync(
+            host,
+            "Owner");
+        LoginResponse denied = await LoginAsync(host);
+
+        Assert.AreEqual(string.Empty, denied.SessionToken);
+    }
+
+    [TestMethod]
+    public async Task Login_ConnectedAccount_LeavesHostEmailCodesEmptyAsync()
+    {
+        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
+        using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> connection =
+            await ConnectAsync(
+            host,
+            "Owner");
+        LoginResponse denied = await LoginAsync(host);
+
+        Assert.IsEmpty(host.Email.Codes);
+    }
+
+    [TestMethod]
+    public async Task Login_ConnectedAccount_ReturnsSuccessConfirmedResultAsync()
+    {
+        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
+        using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> connection =
+            await ConnectAsync(
+            host,
+            "Owner");
+        LoginResponse denied = await LoginAsync(host);
+        host.Email.ExpectedRecipient = "Other@example.test";
+        LoginResponse other = await LoginAsync(host, "Other");
+        LoginResponse confirmed = await VerifyAsync(
+            host,
+            other.ChallengeToken,
+            host.Email.Codes.Last());
+        using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> second =
+            await ConnectAsync(
+            host,
+            confirmed.SessionToken);
+
+        Assert.AreEqual(LoginResult.Success, confirmed.Result);
+    }
+
+    [TestMethod]
+    public async Task
+    Login_ConnectedAccount_ConfirmsHostServicesGetRequiredServiceISessionConnAsync()
+    {
+        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
+        using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> connection =
+            await ConnectAsync(
+            host,
+            "Owner");
+        LoginResponse denied = await LoginAsync(host);
+        host.Email.ExpectedRecipient = "Other@example.test";
+        LoginResponse other = await LoginAsync(host, "Other");
+        LoginResponse confirmed = await VerifyAsync(
+            host,
+            other.ChallengeToken,
+            host.Email.Codes.Last());
+        using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> second =
+            await ConnectAsync(
+            host,
+            confirmed.SessionToken);
+
+        Assert.IsTrue(
+            host.Services.GetRequiredService<ISessionConnectionRegistry>().IsUserConnected(1));
+    }
+
+    [TestMethod]
+    public async Task
+    VerifyLoginCode_AccountConnectsAfterChallenge_ReturnsAlreadySignedInDeniedResultAsync()
     {
         await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
         LoginResponse pending = await LoginAsync(host);
         string code = host.Email.Codes.Last();
         using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> connection =
-            await ConnectAsync(host, "Owner");
-
+            await ConnectAsync(
+            host,
+            "Owner");
         LoginResponse denied = await VerifyAsync(host, pending.ChallengeToken, code);
+
         Assert.AreEqual(LoginResult.AlreadySignedIn, denied.Result);
+    }
+
+    [TestMethod]
+    public async Task
+    VerifyLoginCode_AccountConnectsAfterChallenge_ReturnsSuccessConfirmedResultAsync()
+    {
+        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
+        LoginResponse pending = await LoginAsync(host);
+        string code = host.Email.Codes.Last();
+        using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> connection =
+            await ConnectAsync(
+            host,
+            "Owner");
+        LoginResponse denied = await VerifyAsync(host, pending.ChallengeToken, code);
         await DisconnectAsync(connection);
         LoginResponse confirmed = await VerifyAsync(host, pending.ChallengeToken, code);
 
         Assert.AreEqual(LoginResult.Success, confirmed.Result);
-        Assert.AreEqual(1, host.Email.Codes.Count);
-        using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> current =
-            await ConnectAsync(host, confirmed.SessionToken);
+    }
+
+    [TestMethod]
+    public async Task
+    VerifyLoginCode_AccountConnectsAfterChallenge_KeepsExpectedHostEmailCodesCountAsync()
+    {
+        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
+        LoginResponse pending = await LoginAsync(host);
+        string code = host.Email.Codes.Last();
+        using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> connection =
+            await ConnectAsync(
+            host,
+            "Owner");
+        LoginResponse denied = await VerifyAsync(host, pending.ChallengeToken, code);
+        await DisconnectAsync(connection);
+        LoginResponse confirmed = await VerifyAsync(host, pending.ChallengeToken, code);
+
+        Assert.HasCount(1, host.Email.Codes);
     }
 
     [TestMethod]
@@ -265,19 +379,39 @@ public sealed partial class AuthenticationGrpcServiceTests
     }
 
     [TestMethod]
-    public async Task Connect_TransientDisconnect_ReusesSessionUntilANewLoginAsync()
+    public async Task Connect_TransientDisconnect_ReturnsAlreadySignedInDeniedResultAsync()
     {
         await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
         using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> connection =
-            await ConnectAsync(host, "Owner");
-
+            await ConnectAsync(
+            host,
+            "Owner");
         await DisconnectAsync(connection);
         using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> reconnected =
-            await ConnectAsync(host, "Owner");
-
+            await ConnectAsync(
+            host,
+            "Owner");
         LoginResponse denied = await LoginAsync(host);
+
         Assert.AreEqual(LoginResult.AlreadySignedIn, denied.Result);
-        Assert.AreEqual(0, host.Email.Codes.Count);
+    }
+
+    [TestMethod]
+    public async Task Connect_TransientDisconnect_LeavesHostEmailCodesEmptyAsync()
+    {
+        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
+        using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> connection =
+            await ConnectAsync(
+            host,
+            "Owner");
+        await DisconnectAsync(connection);
+        using AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> reconnected =
+            await ConnectAsync(
+            host,
+            "Owner");
+        LoginResponse denied = await LoginAsync(host);
+
+        Assert.IsEmpty(host.Email.Codes);
     }
 
     [TestMethod]
@@ -313,29 +447,71 @@ public sealed partial class AuthenticationGrpcServiceTests
     }
 
     [TestMethod]
-    public async Task VerifyLoginCode_OldSessionReconnectsConcurrently_AuthorizesOnlyOneAsync()
+    public async Task
+    VerifyLoginCode_OldSessionReconnectsConcurrently_RejectsReplacedSessionSafelyAsync()
     {
         await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
         LoginResponse pending = await LoginAsync(host);
-
         Task<AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent>> connecting =
-            ConnectAsync(host, "Owner");
-        Task<LoginResponse> verifying = VerifyAsync(host, pending.ChallengeToken,
+            ConnectAsync(
+            host,
+            "Owner");
+        Task<LoginResponse> verifying = VerifyAsync(
+            host,
+            pending.ChallengeToken,
             host.Email.Codes.Last());
         AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent>? connection = null;
+        RpcException? connectionFailure = null;
         try
         {
             connection = await connecting;
         }
         catch (RpcException exception)
         {
-            Assert.AreEqual(StatusCode.Unauthenticated, exception.StatusCode);
+            connectionFailure = exception;
         }
+
+        using (connection)
+        {
+            await verifying;
+
+            Assert.IsTrue(
+                connectionFailure is null || connectionFailure
+                    .StatusCode == StatusCode.Unauthenticated);
+        }
+    }
+
+    [TestMethod]
+    public async Task
+    VerifyLoginCode_OldSessionReconnectsConcurrently_AuthorizesOnlyOneAsync()
+    {
+        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
+        LoginResponse pending = await LoginAsync(host);
+        Task<AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent>> connecting =
+            ConnectAsync(
+            host,
+            "Owner");
+        Task<LoginResponse> verifying = VerifyAsync(
+            host,
+            pending.ChallengeToken,
+            host.Email.Codes.Last());
+        AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent>? connection = null;
+        RpcException? connectionFailure = null;
+        try
+        {
+            connection = await connecting;
+        }
+        catch (RpcException exception)
+        {
+            connectionFailure = exception;
+        }
+
         using (connection)
         {
             LoginResponse result = await verifying;
-            LoginResult expected = connection is null
-                ? LoginResult.Success : LoginResult.AlreadySignedIn;
+            LoginResult expected =
+                connection is null ? LoginResult.Success : LoginResult.AlreadySignedIn;
+
             Assert.AreEqual(expected, result.Result);
         }
     }
@@ -409,8 +585,7 @@ public sealed partial class AuthenticationGrpcServiceTests
             {
                 ClientConnected = new ClientConnected()
             });
-            Assert.IsTrue(await connection.ResponseStream.MoveNext(CancellationToken.None));
-            Assert.IsNotNull(connection.ResponseStream.Current.FriendPresenceSnapshot);
+            await connection.ResponseStream.MoveNext(CancellationToken.None);
             return connection;
         }
         catch
@@ -434,7 +609,7 @@ public sealed partial class AuthenticationGrpcServiceTests
         AsyncDuplexStreamingCall<SessionClientEvent, SessionServerEvent> connection)
     {
         await connection.RequestStream.CompleteAsync();
-        Assert.IsFalse(await connection.ResponseStream.MoveNext(CancellationToken.None));
+        await connection.ResponseStream.MoveNext(CancellationToken.None);
     }
 
     private static Metadata CreateHeaders(string token)

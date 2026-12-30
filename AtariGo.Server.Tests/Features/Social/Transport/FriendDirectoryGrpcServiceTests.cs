@@ -15,42 +15,170 @@ public sealed class FriendDirectoryGrpcServiceTests
     private const int TestTimeoutSeconds = 10;
 
     [TestMethod]
-    public async Task SentRequests_AuthenticatedSender_ListsAndCancelsOnlyOwnedRequestsAsync()
+    public async Task SentRequests_AuthenticatedSender_PreservesSentRequestsSequenceAsync()
     {
-        // Arrange
         await using SocialGrpcTestHost server = await SocialGrpcTestHost.StartAsync();
         using GrpcChannel channel = GrpcChannel.ForAddress(server.Address);
         var client = new FriendDirectory.FriendDirectoryClient(channel);
         CallOptions host = Options("host");
-        await client.SendFriendRequestAsync(new SendFriendRequestRequest
-        {
-            RecipientUserId = 2
-        }, host);
-        await client.SendFriendRequestAsync(new SendFriendRequestRequest
-        {
-            RecipientUserId = 3
-        }, host);
+        await client.SendFriendRequestAsync(
+            new SendFriendRequestRequest { RecipientUserId = 2 },
+            host);
+        await client.SendFriendRequestAsync(
+            new SendFriendRequestRequest { RecipientUserId = 3 },
+            host);
         ListFriendRequestsBySenderResponse sent = await client.ListFriendRequestsBySenderAsync(
-            new ListFriendRequestsBySenderRequest(), host);
+            new ListFriendRequestsBySenderRequest(),
+            host);
         long requestId = sent.Requests.Single(request => request.RecipientUserId == 2).RequestId;
-
-        // Act
         CancelFriendRequestResponse denied = await client.CancelFriendRequestAsync(
-            new CancelFriendRequestRequest { RequestId = requestId }, Options("other"));
+            new CancelFriendRequestRequest { RequestId = requestId },
+            Options("other"));
         GetIncomingFriendRequestsResponse received = await client.GetIncomingFriendRequestsAsync(
-            new GetIncomingFriendRequestsRequest(), Options("guest"));
+            new GetIncomingFriendRequestsRequest(),
+            Options("guest"));
         CancelFriendRequestResponse cancelled = await client.CancelFriendRequestAsync(
-            new CancelFriendRequestRequest { RequestId = requestId }, host);
+            new CancelFriendRequestRequest { RequestId = requestId },
+            host);
         GetIncomingFriendRequestsResponse after = await client.GetIncomingFriendRequestsAsync(
-            new GetIncomingFriendRequestsRequest(), Options("guest"));
+            new GetIncomingFriendRequestsRequest(),
+            Options("guest"));
 
-        // Assert
-        CollectionAssert.AreEqual(new[] { 3, 2 },
+        Assert.AreSequenceEqual(
+            new[] { 3, 2 },
             sent.Requests.Select(request => request.RecipientUserId).ToArray());
+    }
+
+    [TestMethod]
+    public async Task SentRequests_AuthenticatedSender_ReturnsNoLongerPendingDeniedStatusAsync()
+    {
+        await using SocialGrpcTestHost server = await SocialGrpcTestHost.StartAsync();
+        using GrpcChannel channel = GrpcChannel.ForAddress(server.Address);
+        var client = new FriendDirectory.FriendDirectoryClient(channel);
+        CallOptions host = Options("host");
+        await client.SendFriendRequestAsync(
+            new SendFriendRequestRequest { RecipientUserId = 2 },
+            host);
+        await client.SendFriendRequestAsync(
+            new SendFriendRequestRequest { RecipientUserId = 3 },
+            host);
+        ListFriendRequestsBySenderResponse sent = await client.ListFriendRequestsBySenderAsync(
+            new ListFriendRequestsBySenderRequest(),
+            host);
+        long requestId = sent.Requests.Single(request => request.RecipientUserId == 2).RequestId;
+        CancelFriendRequestResponse denied = await client.CancelFriendRequestAsync(
+            new CancelFriendRequestRequest { RequestId = requestId },
+            Options("other"));
+        GetIncomingFriendRequestsResponse received = await client.GetIncomingFriendRequestsAsync(
+            new GetIncomingFriendRequestsRequest(),
+            Options("guest"));
+        CancelFriendRequestResponse cancelled = await client.CancelFriendRequestAsync(
+            new CancelFriendRequestRequest { RequestId = requestId },
+            host);
+        GetIncomingFriendRequestsResponse after = await client.GetIncomingFriendRequestsAsync(
+            new GetIncomingFriendRequestsRequest(),
+            Options("guest"));
+
         Assert.AreEqual(CancelFriendRequestStatus.NoLongerPending, denied.Status);
+    }
+
+    [TestMethod]
+    public async Task SentRequests_AuthenticatedSender_KeepsExpectedReceivedRequestsCountAsync()
+    {
+        await using SocialGrpcTestHost server = await SocialGrpcTestHost.StartAsync();
+        using GrpcChannel channel = GrpcChannel.ForAddress(server.Address);
+        var client = new FriendDirectory.FriendDirectoryClient(channel);
+        CallOptions host = Options("host");
+        await client.SendFriendRequestAsync(
+            new SendFriendRequestRequest { RecipientUserId = 2 },
+            host);
+        await client.SendFriendRequestAsync(
+            new SendFriendRequestRequest { RecipientUserId = 3 },
+            host);
+        ListFriendRequestsBySenderResponse sent = await client.ListFriendRequestsBySenderAsync(
+            new ListFriendRequestsBySenderRequest(),
+            host);
+        long requestId = sent.Requests.Single(request => request.RecipientUserId == 2).RequestId;
+        CancelFriendRequestResponse denied = await client.CancelFriendRequestAsync(
+            new CancelFriendRequestRequest { RequestId = requestId },
+            Options("other"));
+        GetIncomingFriendRequestsResponse received = await client.GetIncomingFriendRequestsAsync(
+            new GetIncomingFriendRequestsRequest(),
+            Options("guest"));
+        CancelFriendRequestResponse cancelled = await client.CancelFriendRequestAsync(
+            new CancelFriendRequestRequest { RequestId = requestId },
+            host);
+        GetIncomingFriendRequestsResponse after = await client.GetIncomingFriendRequestsAsync(
+            new GetIncomingFriendRequestsRequest(),
+            Options("guest"));
+
         Assert.HasCount(1, received.Requests);
+    }
+
+    [TestMethod]
+    public async Task SentRequests_AuthenticatedSender_ReturnsCancelledCancelledStatusAsync()
+    {
+        await using SocialGrpcTestHost server = await SocialGrpcTestHost.StartAsync();
+        using GrpcChannel channel = GrpcChannel.ForAddress(server.Address);
+        var client = new FriendDirectory.FriendDirectoryClient(channel);
+        CallOptions host = Options("host");
+        await client.SendFriendRequestAsync(
+            new SendFriendRequestRequest { RecipientUserId = 2 },
+            host);
+        await client.SendFriendRequestAsync(
+            new SendFriendRequestRequest { RecipientUserId = 3 },
+            host);
+        ListFriendRequestsBySenderResponse sent = await client.ListFriendRequestsBySenderAsync(
+            new ListFriendRequestsBySenderRequest(),
+            host);
+        long requestId = sent.Requests.Single(request => request.RecipientUserId == 2).RequestId;
+        CancelFriendRequestResponse denied = await client.CancelFriendRequestAsync(
+            new CancelFriendRequestRequest { RequestId = requestId },
+            Options("other"));
+        GetIncomingFriendRequestsResponse received = await client.GetIncomingFriendRequestsAsync(
+            new GetIncomingFriendRequestsRequest(),
+            Options("guest"));
+        CancelFriendRequestResponse cancelled = await client.CancelFriendRequestAsync(
+            new CancelFriendRequestRequest { RequestId = requestId },
+            host);
+        GetIncomingFriendRequestsResponse after = await client.GetIncomingFriendRequestsAsync(
+            new GetIncomingFriendRequestsRequest(),
+            Options("guest"));
+
         Assert.AreEqual(CancelFriendRequestStatus.Cancelled, cancelled.Status);
-        Assert.HasCount(0, after.Requests);
+    }
+
+    [TestMethod]
+    public async Task SentRequests_AuthenticatedSender_LeavesAfterRequestsEmptyAsync()
+    {
+        await using SocialGrpcTestHost server = await SocialGrpcTestHost.StartAsync();
+        using GrpcChannel channel = GrpcChannel.ForAddress(server.Address);
+        var client = new FriendDirectory.FriendDirectoryClient(channel);
+        CallOptions host = Options("host");
+        await client.SendFriendRequestAsync(
+            new SendFriendRequestRequest { RecipientUserId = 2 },
+            host);
+        await client.SendFriendRequestAsync(
+            new SendFriendRequestRequest { RecipientUserId = 3 },
+            host);
+        ListFriendRequestsBySenderResponse sent = await client.ListFriendRequestsBySenderAsync(
+            new ListFriendRequestsBySenderRequest(),
+            host);
+        long requestId = sent.Requests.Single(request => request.RecipientUserId == 2).RequestId;
+        CancelFriendRequestResponse denied = await client.CancelFriendRequestAsync(
+            new CancelFriendRequestRequest { RequestId = requestId },
+            Options("other"));
+        GetIncomingFriendRequestsResponse received = await client.GetIncomingFriendRequestsAsync(
+            new GetIncomingFriendRequestsRequest(),
+            Options("guest"));
+        CancelFriendRequestResponse cancelled = await client.CancelFriendRequestAsync(
+            new CancelFriendRequestRequest { RequestId = requestId },
+            host);
+        GetIncomingFriendRequestsResponse after = await client.GetIncomingFriendRequestsAsync(
+            new GetIncomingFriendRequestsRequest(),
+            Options("guest"));
+
+        Assert.IsEmpty(after.Requests);
     }
 
     [TestMethod]
