@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.IO;
-using System.Reflection;
 
 using Grpc.Core;
 
@@ -18,24 +17,35 @@ namespace AtariGo.Client.Tests.Features.Games.ViewModels;
 
 public sealed partial class GameBoardViewModelTests
 {
+    private const string GuestIdentityRejectedText = "Guest identity rejected.";
+    private const string ConnectionLostMessage = "Connection lost.";
+    private const string CancelledStatus = "Cancelled";
+    private const string ServerRestartReason = "ServerRestart";
+    private const int RecoveryDeadlineSeconds = 30;
+    private const int SessionTimeoutSeconds = 5;
+    private const int SingleCount = 1;
+    private const long InitialVersion = 1;
+    private const long NextVersion = 2;
+    private const long DefaultGameId = 1;
+    private const int CaptureGoalOne = 1;
+    private const string BlackPlayerName = "Black";
+    private const string WhitePlayerName = "White";
+
     [TestMethod]
     public async Task InvalidGuestIdentity_ActiveGame_ClosesWithoutSurrenderAsync()
     {
-        // Arrange
         StubGameSessionStream stream = new StubGameSessionStream();
-        INavigationService navigation = DispatchProxy.Create<INavigationService,
-            RecordingNavigationProxy>();
+        INavigationService navigation = CreateNavigation();
         RecordingNavigationProxy recorder = (RecordingNavigationProxy)navigation;
         using GameBoardViewModel model = CreateModel(stream, navigation: navigation);
         await WaitUntilAsync(() => model.IsMyTurn);
 
-        // Act
-        stream.Fail(new RpcException(new Status(StatusCode.Unauthenticated,
-            "Guest identity rejected.")));
+        stream.Fail(new RpcException(new Status(
+            StatusCode.Unauthenticated,
+            GuestIdentityRejectedText)));
         await WaitUntilAsync(() => stream.IsDisposed && recorder.Calls.Contains(
             nameof(INavigationService.SignOutAfterSessionExpired)));
 
-        // Assert
         Assert.IsFalse(stream.Sent.Any(action => action.Surrender is not null));
     }
 
@@ -45,44 +55,32 @@ public sealed partial class GameBoardViewModelTests
     [DataRow(ClientFailureReason.SessionExpired, false, 0)]
     [DataRow(ClientFailureReason.CredentialRevoked, false, 0)]
     public void ApplyClosedSession_InvalidIdentity_EndsOnlyGuestSession(
-        ClientFailureReason failure, bool isGuest, int expectedSignOuts)
+        ClientFailureReason failure,
+        bool isGuest,
+        int expectedSignOuts)
     {
-        // Arrange
-        INavigationService navigation = DispatchProxy.Create<INavigationService,
-            RecordingNavigationProxy>();
+        INavigationService navigation = CreateNavigation();
         StubChatSession session = new StubChatSession();
-        using GameBoardViewModel model = new GameBoardViewModel(navigation,
-            new GameBoardViewModelContext(session, isGuest, "Black"));
-        session.PublishSnapshot();
+        using GameBoardViewModel model = CreateBoardModel(navigation, session, isGuest);
 
-        // Act
-        session.PublishUpdate(new GameplaySessionUpdate(GameplayConnectionState.Closed,
-            failure, false));
-        session.PublishUpdate(new GameplaySessionUpdate(GameplayConnectionState.Closed,
-            failure, false));
+        PublishClosedSession(session, failure);
+        PublishClosedSession(session, failure);
 
-        // Assert
-        Assert.AreEqual(expectedSignOuts, ((RecordingNavigationProxy)navigation).Calls.Count(
-            call => call == nameof(INavigationService.SignOutAfterSessionExpired)));
+        int actualSignOuts = ((RecordingNavigationProxy)navigation).Calls.Count(
+            call => call == nameof(INavigationService.SignOutAfterSessionExpired));
+        Assert.AreEqual(expectedSignOuts, actualSignOuts);
     }
 
     [TestMethod]
     public void ApplyClosedSession_InvalidGuestIdentity_DisposesGameConnection()
     {
-        // Arrange
-        INavigationService navigation = DispatchProxy.Create<INavigationService,
-            RecordingNavigationProxy>();
+        INavigationService navigation = CreateNavigation();
         StubChatSession session = new StubChatSession();
-        using GameBoardViewModel model = new GameBoardViewModel(navigation,
-            new GameBoardViewModelContext(session, true, "Black"));
-        session.PublishSnapshot();
+        using GameBoardViewModel model = CreateBoardModel(navigation, session, true);
 
-        // Act
-        session.PublishUpdate(new GameplaySessionUpdate(GameplayConnectionState.Closed,
-            ClientFailureReason.SessionExpired, false));
+        PublishClosedSession(session, ClientFailureReason.SessionExpired);
 
-        // Assert
-        Assert.AreEqual(1, session.DisposeCalls);
+        Assert.AreEqual(SingleCount, session.DisposeCalls);
     }
 
     [TestMethod]
@@ -92,30 +90,26 @@ public sealed partial class GameBoardViewModelTests
         + "Es gab keinen Gewinner.")]
     public void ApplySnapshot_ServerRestart_ShowsLocalizedNotice(string culture, string expected)
     {
-        // Arrange
         CultureInfo previous = CultureInfo.CurrentUICulture;
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
         try
         {
-            INavigationService navigation = DispatchProxy.Create<INavigationService,
-                RecordingNavigationProxy>();
+            INavigationService navigation = CreateNavigation();
             StubChatSession session = new StubChatSession();
-            using GameBoardViewModel model = new GameBoardViewModel(navigation,
-                new GameBoardViewModelContext(session, true, "Black"));
-            session.PublishSnapshot();
-            GameSessionSnapshot cancelled = Snapshot(2);
-            cancelled.Status = "Cancelled";
-            cancelled.EndReason = "ServerRestart";
+            using GameBoardViewModel model = CreateBoardModel(navigation, session, true);
+            GameSessionSnapshot cancelled = Snapshot(NextVersion);
+            cancelled.Status = CancelledStatus;
+            cancelled.EndReason = ServerRestartReason;
             cancelled.Winner = GameStoneState.Empty;
 
-            // Act
-            session.PublishUpdate(new GameplaySessionUpdate(GameplayConnectionState.Connected,
-                ClientFailureReason.None, false)
+            session.PublishUpdate(new GameplaySessionUpdate(
+                GameplayConnectionState.Connected,
+                ClientFailureReason.None,
+                false)
             {
                 ServerEvent = new GameSessionServerEvent { Snapshot = cancelled }
             });
 
-            // Assert
             GameOverDialogViewModel notice =
                 (GameOverDialogViewModel)((RecordingNavigationProxy)navigation).OpenedDialog!;
             Assert.AreEqual(expected, notice.Message);
@@ -129,54 +123,72 @@ public sealed partial class GameBoardViewModelTests
     [TestMethod]
     public void ApplyClosedSession_RecoveryTimeout_ReturnsToLobbyOnce()
     {
-        // Arrange
-        INavigationService navigation = DispatchProxy.Create<INavigationService,
-            RecordingNavigationProxy>();
+        INavigationService navigation = CreateNavigation();
         StubChatSession session = new StubChatSession();
-        using GameBoardViewModel model = new GameBoardViewModel(navigation,
-            new GameBoardViewModelContext(session, true, "Black"));
-        session.PublishSnapshot();
+        using GameBoardViewModel model = CreateBoardModel(navigation, session, true);
 
-        // Act
-        session.PublishUpdate(new GameplaySessionUpdate(GameplayConnectionState.Closed,
-            ClientFailureReason.ConnectionRecoveryTimeout, false));
-        session.PublishUpdate(new GameplaySessionUpdate(GameplayConnectionState.Closed,
-            ClientFailureReason.ConnectionRecoveryTimeout, false));
+        PublishClosedSession(session, ClientFailureReason.ConnectionRecoveryTimeout);
+        PublishClosedSession(session, ClientFailureReason.ConnectionRecoveryTimeout);
 
-        // Assert
-        Assert.AreEqual(1, ((RecordingNavigationProxy)navigation).Calls.Count(IsMenuNavigation));
+        int menuNavigations = ((RecordingNavigationProxy)navigation).Calls.Count(IsMenuNavigation);
+        Assert.AreEqual(SingleCount, menuNavigations);
     }
 
     [TestMethod]
     public async Task RecoveryDeadline_ActiveGame_ReturnsWithoutSurrenderAsync()
     {
-        // Arrange
         StubGameSessionStream first = new StubGameSessionStream();
         StubGameSessionStream retry = new StubGameSessionStream();
         StubGameSessionClient client = new StubGameSessionClient();
         client.Streams.Enqueue(first);
         client.Streams.Enqueue(retry);
-        first.Publish(new GameSessionServerEvent { Snapshot = Snapshot(1) });
+        first.Publish(new GameSessionServerEvent { Snapshot = Snapshot(InitialVersion) });
         RecoveryTimeProvider clock = new RecoveryTimeProvider();
         using GameplaySession session = new GameplaySession(client, timeProvider: clock);
-        INavigationService navigation = DispatchProxy.Create<INavigationService,
-            RecordingNavigationProxy>();
-        using GameBoardViewModel model = new GameBoardViewModel(navigation,
-            new GameBoardViewModelContext(session, true, "Black"));
-        model.OpenPublicGame(new PublicMatchNavigationContext(new PublicGameStarted
-        {
-            GameId = 1, StoneColor = "Black", CaptureGoal = 1, OpponentName = "White"
-        }, true, "Black"));
-        Task running = session.RunAsync(1, CancellationToken.None);
+        INavigationService navigation = CreateNavigation();
+        using GameBoardViewModel model = new GameBoardViewModel(
+            navigation,
+            new GameBoardViewModelContext(session, true, BlackPlayerName));
+        model.OpenPublicGame(new PublicMatchNavigationContext(
+            new PublicGameStarted
+            {
+                GameId = DefaultGameId,
+                StoneColor = BlackPlayerName,
+                CaptureGoal = CaptureGoalOne,
+                OpponentName = WhitePlayerName
+            },
+            true,
+            BlackPlayerName));
+        Task running = session.RunAsync(DefaultGameId, CancellationToken.None);
         await WaitUntilAsync(() => model.IsMyTurn);
-        first.Fail(new IOException("Connection lost."));
-        await clock.RecoveryStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        first.Fail(new IOException(ConnectionLostMessage));
+        await clock.RecoveryStarted.Task.WaitAsync(TimeSpan.FromSeconds(SessionTimeoutSeconds));
 
-        // Act
-        clock.Advance(TimeSpan.FromSeconds(30));
-        await running.WaitAsync(TimeSpan.FromSeconds(5));
+        clock.Advance(TimeSpan.FromSeconds(RecoveryDeadlineSeconds));
+        await running.WaitAsync(TimeSpan.FromSeconds(SessionTimeoutSeconds));
 
-        // Assert
         Assert.IsFalse(first.Sent.Concat(retry.Sent).Any(action => action.Surrender is not null));
+    }
+
+    private static GameBoardViewModel CreateBoardModel(
+        INavigationService navigation,
+        StubChatSession session,
+        bool isGuest)
+    {
+        GameBoardViewModel model = new GameBoardViewModel(
+            navigation,
+            new GameBoardViewModelContext(session, isGuest, BlackPlayerName));
+        session.PublishSnapshot();
+        return model;
+    }
+
+    private static void PublishClosedSession(
+        StubChatSession session,
+        ClientFailureReason failure)
+    {
+        session.PublishUpdate(new GameplaySessionUpdate(
+            GameplayConnectionState.Closed,
+            failure,
+            false));
     }
 }

@@ -3,8 +3,8 @@ using System.IO;
 using Grpc.Core;
 
 using AtariGo.Client.Features.Games.Models;
-using AtariGo.Client.Shared.Models;
 using AtariGo.Client.Features.Games.Services;
+using AtariGo.Client.Shared.Models;
 using AtariGo.Contracts;
 
 namespace AtariGo.Client.Tests.Features.Games.Services;
@@ -13,28 +13,541 @@ namespace AtariGo.Client.Tests.Features.Games.Services;
 [TestCategory("Unit")]
 public sealed partial class GameplaySessionTests
 {
+    private const long DefaultGameId = 1;
+    private const long VersionOne = 1;
+    private const long VersionTwo = 2;
+    private const long VersionThree = 3;
+    private const long VersionFour = 4;
+    private const long LateSnapshotVersion = 9;
+    private const int ZeroCount = 0;
+    private const int SingleCount = 1;
+    private const int TwoCount = 2;
+    private const int OriginRow = 0;
+    private const int OriginColumn = 0;
+    private const int NextColumn = 1;
+    private const int BeforeSnapshotRow = 4;
+    private const int BeforeSnapshotColumn = 4;
+    private const int BeforeSnapshotAttempts = 100;
+    private const int TimeoutSeconds = 5;
+    private const string PrivateSqlDetail = "PRIVATE_SQL_DETAIL";
+    private const string NetworkStoppedDetail = "The network stopped.";
+    private const string RejectedDetail = "Rejected.";
+    private const string ChatMessage = "Hello";
+    private const string AnotherActionId = "another-action";
+    private const string WaitingStatus = "Waiting";
+
     [TestMethod]
-    public async Task SubmitMoveAsync_DatabaseFailure_DoesNotReconnectOrReplayPendingMoveAsync()
+    public async Task SubmitMoveAsync_DatabaseFailure_DoesNotReconnectAsync()
     {
-        var first = new StubGameSessionStream();
-        var second = new StubGameSessionStream();
-        await using var context = new GameplaySessionTestContext(first, second);
-        await context.StartAsync();
-        await context.Session.SubmitMoveAsync(0, 1, CancellationToken.None);
-        first.Fail(new RpcException(new Status(StatusCode.Unavailable, "PRIVATE_SQL_DETAIL"),
-            new Metadata { { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.ServerUnavailable } }));
-        await GameplaySessionTestContext.WaitUntilAsync(() => context.Updates.Any(update =>
-            update.State == GameplayConnectionState.Closed));
-        Assert.AreEqual(1, context.Client.ConnectCount);
-        Assert.AreEqual(1, first.Sent.Count);
+        StubGameSessionStream first = new StubGameSessionStream();
+        StubGameSessionStream second = new StubGameSessionStream();
+        await using GameplaySessionTestContext context =
+            new GameplaySessionTestContext(first, second);
+        await RunDatabaseFailureAsync(context, first);
+
+        Assert.AreEqual(SingleCount, context.Client.ConnectCount);
+    }
+
+    [TestMethod]
+    public async Task SubmitMoveAsync_DatabaseFailure_KeepsSingleSentEventAsync()
+    {
+        StubGameSessionStream first = new StubGameSessionStream();
+        StubGameSessionStream second = new StubGameSessionStream();
+        await using GameplaySessionTestContext context =
+            new GameplaySessionTestContext(first, second);
+        await RunDatabaseFailureAsync(context, first);
+
+        Assert.AreEqual(SingleCount, first.Sent.Count);
+    }
+
+    [TestMethod]
+    public async Task SubmitMoveAsync_DatabaseFailure_DoesNotReplayOnSecondStreamAsync()
+    {
+        StubGameSessionStream first = new StubGameSessionStream();
+        StubGameSessionStream second = new StubGameSessionStream();
+        await using GameplaySessionTestContext context =
+            new GameplaySessionTestContext(first, second);
+        await RunDatabaseFailureAsync(context, first);
+
         Assert.IsTrue(second.Sent.IsEmpty);
+    }
+
+    [TestMethod]
+    public async Task SubmitMoveAsync_DatabaseFailure_ReportsServerUnavailableAsync()
+    {
+        StubGameSessionStream first = new StubGameSessionStream();
+        StubGameSessionStream second = new StubGameSessionStream();
+        await using GameplaySessionTestContext context =
+            new GameplaySessionTestContext(first, second);
+        await RunDatabaseFailureAsync(context, first);
+
         Assert.AreEqual(ClientFailureReason.ServerUnavailable, context.Updates.Last().Failure);
     }
 
     [TestMethod]
-    public async Task SubmitMoveAsync_BeforeInitialSnapshot_DoesNotQueueOrReplayAttemptsAsync()
+    public async Task SubmitMoveAsync_BeforeInitialSnapshot_SendsNothingBeforeSnapshotAsync()
     {
-        // Arrange
+        (int sentBeforeSnapshot, _, _, _) = await RunBeforeInitialSnapshotAsync();
+
+        Assert.AreEqual(ZeroCount, sentBeforeSnapshot);
+    }
+
+    [TestMethod]
+    public async Task SubmitMoveAsync_BeforeInitialSnapshot_DoesNotReplayAfterSnapshotAsync()
+    {
+        (_, int sentAfterSnapshot, _, _) = await RunBeforeInitialSnapshotAsync();
+
+        Assert.AreEqual(ZeroCount, sentAfterSnapshot);
+    }
+
+    [TestMethod]
+    public async Task SubmitMoveAsync_BeforeInitialSnapshot_ReachesConnectedStateAsync()
+    {
+        (_, _, GameplaySessionUpdate connected, _) = await RunBeforeInitialSnapshotAsync();
+
+        Assert.AreEqual(GameplayConnectionState.Connected, connected.State);
+    }
+
+    [TestMethod]
+    public async Task SubmitMoveAsync_BeforeInitialSnapshot_HasNoPendingActionOnConnectAsync()
+    {
+        (_, _, GameplaySessionUpdate connected, _) = await RunBeforeInitialSnapshotAsync();
+
+        Assert.IsFalse(connected.HasPendingAction);
+    }
+
+    [TestMethod]
+    public async Task SubmitMoveAsync_BeforeInitialSnapshot_SendsNextMoveRowAsync()
+    {
+        (_, _, _, GameSessionClientEvent sent) = await RunBeforeInitialSnapshotAsync();
+
+        Assert.AreEqual(OriginRow, sent.SubmitMove.Row);
+    }
+
+    [TestMethod]
+    public async Task SubmitMoveAsync_BeforeInitialSnapshot_SendsNextMoveColumnAsync()
+    {
+        (_, _, _, GameSessionClientEvent sent) = await RunBeforeInitialSnapshotAsync();
+
+        Assert.AreEqual(OriginColumn, sent.SubmitMove.Column);
+    }
+
+    [TestMethod]
+    public async Task RunAsync_PendingOwnTurn_SendsAcknowledgementAsync()
+    {
+        StubGameSessionStream stream = new StubGameSessionStream();
+        await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
+        await context.StartAsync();
+        GameSessionSnapshot pending = GameSessionTestData.Snapshot(VersionTwo);
+        pending.TurnConfirmationPending = true;
+        pending.TurnConfirmationVersion = VersionTwo;
+
+        stream.Publish(new GameSessionServerEvent { Snapshot = pending });
+        await GameplaySessionTestContext.WaitUntilAsync(() => stream.Sent.Count == SingleCount);
+
+        Assert.AreEqual(VersionTwo, stream.Sent.Single().AcknowledgeTurn.Version);
+    }
+
+    [TestMethod]
+    public async Task RunAsync_EntryConfirmationRequested_ConnectsOnceAsync()
+    {
+        StubGameSessionStream stream = new StubGameSessionStream();
+        await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
+        await RunEntryConfirmationAsync(context, stream);
+
+        Assert.AreEqual(SingleCount, context.Client.ConnectCount);
+    }
+
+    [TestMethod]
+    public async Task RunAsync_EntryConfirmationRequested_ConfirmsOnceOnPreparedStreamAsync()
+    {
+        StubGameSessionStream stream = new StubGameSessionStream();
+        await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
+        await RunEntryConfirmationAsync(context, stream);
+
+        Assert.IsNotNull(stream.Sent.Single().ConfirmGameEntry);
+    }
+
+    [TestMethod]
+    public async Task RunAsync_PendingOpponentTurn_DoesNotSendAcknowledgementAsync()
+    {
+        StubGameSessionStream stream = new StubGameSessionStream();
+        await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
+        await context.StartAsync();
+        GameSessionSnapshot pending = GameSessionTestData.Snapshot(VersionTwo);
+        pending.CurrentTurn = GameStoneState.White;
+        pending.TurnConfirmationPending = true;
+        pending.TurnConfirmationVersion = VersionTwo;
+
+        stream.Publish(new GameSessionServerEvent { Snapshot = pending });
+        await GameplaySessionTestContext.WaitUntilAsync(() => context.Updates.Any(update =>
+            update.ServerEvent?.Snapshot?.Version == VersionTwo));
+
+        Assert.IsTrue(stream.Sent.IsEmpty);
+    }
+
+    [TestMethod]
+    public async Task SubmitMoveAsync_ConcurrentActions_QueuesOnlyOneActionAsync()
+    {
+        StubGameSessionStream stream = new StubGameSessionStream();
+        await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
+        await context.StartAsync();
+
+        await SubmitConcurrentMovesAsync(context);
+
+        Assert.AreEqual(SingleCount, stream.Sent.Count);
+    }
+
+    [TestMethod]
+    public async Task SubmitMoveAsync_ConcurrentActions_MarksPendingActionAsync()
+    {
+        StubGameSessionStream stream = new StubGameSessionStream();
+        await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
+        await context.StartAsync();
+
+        await SubmitConcurrentMovesAsync(context);
+
+        Assert.IsTrue(context.Updates.Last().HasPendingAction);
+    }
+
+    [TestMethod]
+    public async Task SubmitMoveAsync_Reconnect_WaitsForValidSnapshotAsync()
+    {
+        StubGameSessionStream first = new StubGameSessionStream { FailSend = true };
+        StubGameSessionStream second = new StubGameSessionStream();
+        await using GameplaySessionTestContext context =
+            new GameplaySessionTestContext(first, second);
+        bool waited = await RunReconnectValidationAsync(context, second);
+
+        Assert.IsTrue(waited);
+    }
+
+    [TestMethod]
+    public async Task SubmitMoveAsync_Reconnect_PreservesOriginalActionAsync()
+    {
+        StubGameSessionStream first = new StubGameSessionStream { FailSend = true };
+        StubGameSessionStream second = new StubGameSessionStream();
+        await using GameplaySessionTestContext context =
+            new GameplaySessionTestContext(first, second);
+        await RunReconnectValidationAsync(context, second);
+
+        Assert.AreEqual(first.Sent.Single(), second.Sent.Single());
+    }
+
+    [TestMethod]
+    public async Task SubmitMoveAsync_Reconnect_PreservesExpectedVersionAsync()
+    {
+        StubGameSessionStream first = new StubGameSessionStream { FailSend = true };
+        StubGameSessionStream second = new StubGameSessionStream();
+        await using GameplaySessionTestContext context =
+            new GameplaySessionTestContext(first, second);
+        await RunReconnectValidationAsync(context, second);
+
+        Assert.AreEqual(VersionThree, second.Sent.Single().SubmitMove.ExpectedVersion);
+    }
+
+    [TestMethod]
+    public async Task SubmitMoveAsync_ConnectionFailsDuringWrite_ReplaysSameActionIdAsync()
+    {
+        StubGameSessionStream first = new StubGameSessionStream
+        {
+            SendCompletion = new TaskCompletionSource(
+                TaskCreationOptions.RunContinuationsAsynchronously)
+        };
+        StubGameSessionStream second = new StubGameSessionStream();
+        await using GameplaySessionTestContext context =
+            new GameplaySessionTestContext(first, second);
+        await RunWriteFailureReplayAsync(context, first, second);
+
+        Assert.AreEqual(
+            first.Sent.Single().SubmitMove.ActionId,
+            second.Sent.Single().SubmitMove.ActionId);
+    }
+
+    [TestMethod]
+    public async Task SubmitMoveAsync_ConnectionFailsDuringWrite_EntersRecoveringStateAsync()
+    {
+        StubGameSessionStream first = new StubGameSessionStream
+        {
+            SendCompletion = new TaskCompletionSource(
+                TaskCreationOptions.RunContinuationsAsynchronously)
+        };
+        StubGameSessionStream second = new StubGameSessionStream();
+        await using GameplaySessionTestContext context =
+            new GameplaySessionTestContext(first, second);
+        await RunWriteFailureReplayAsync(context, first, second);
+
+        Assert.IsTrue(context.Updates.Any(update =>
+            update.State == GameplayConnectionState.Recovering));
+    }
+
+    [TestMethod]
+    public async Task SubmitMoveAsync_UnrelatedReceipt_BlocksSecondActionAsync()
+    {
+        StubGameSessionStream stream = new StubGameSessionStream();
+        await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
+        (bool blocked, _) = await RunUnrelatedReceiptFlowAsync(context, stream);
+
+        Assert.IsTrue(blocked);
+    }
+
+    [TestMethod]
+    public async Task SubmitMoveAsync_UnrelatedReceipt_SendsSecondActionAfterMatchAsync()
+    {
+        StubGameSessionStream stream = new StubGameSessionStream();
+        await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
+        await RunUnrelatedReceiptFlowAsync(context, stream);
+
+        Assert.AreEqual(TwoCount, stream.Sent.Count);
+    }
+
+    [TestMethod]
+    public async Task SubmitMoveAsync_UnrelatedReceipt_AssignsNewActionIdAsync()
+    {
+        StubGameSessionStream stream = new StubGameSessionStream();
+        await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
+        (_, GameSessionClientEvent firstSent) =
+            await RunUnrelatedReceiptFlowAsync(context, stream);
+
+        Assert.AreNotEqual(
+            firstSent.SubmitMove.ActionId,
+            stream.Sent.Last().SubmitMove.ActionId);
+    }
+
+    [TestMethod]
+    public async Task SubmitMoveAsync_DuplicateSnapshots_DoesNotResendAsync()
+    {
+        StubGameSessionStream stream = new StubGameSessionStream();
+        await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
+        await RunDuplicateSnapshotsAsync(context, stream);
+
+        Assert.AreEqual(SingleCount, stream.Sent.Count);
+    }
+
+    [TestMethod]
+    public async Task SubmitMoveAsync_DuplicateSnapshots_KeepsPendingActionAsync()
+    {
+        StubGameSessionStream stream = new StubGameSessionStream();
+        await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
+        await RunDuplicateSnapshotsAsync(context, stream);
+
+        Assert.IsTrue(context.Updates.Last().HasPendingAction);
+    }
+
+    [TestMethod]
+    public async Task SendChatAsync_SendFails_ReturnsFalseAsync()
+    {
+        StubGameSessionStream first = new StubGameSessionStream { FailSend = true };
+        StubGameSessionStream second = new StubGameSessionStream();
+        await using GameplaySessionTestContext context =
+            new GameplaySessionTestContext(first, second);
+        bool sent = await RunFailedChatAsync(context, second);
+
+        Assert.IsFalse(sent);
+    }
+
+    [TestMethod]
+    public async Task SendChatAsync_SendFails_AttemptsChatOnFirstStreamAsync()
+    {
+        StubGameSessionStream first = new StubGameSessionStream { FailSend = true };
+        StubGameSessionStream second = new StubGameSessionStream();
+        await using GameplaySessionTestContext context =
+            new GameplaySessionTestContext(first, second);
+        await RunFailedChatAsync(context, second);
+
+        Assert.IsNotNull(first.Sent.Single().SendChatMessage);
+    }
+
+    [TestMethod]
+    public async Task SendChatAsync_SendFails_DoesNotReplayChatAfterReconnectAsync()
+    {
+        StubGameSessionStream first = new StubGameSessionStream { FailSend = true };
+        StubGameSessionStream second = new StubGameSessionStream();
+        await using GameplaySessionTestContext context =
+            new GameplaySessionTestContext(first, second);
+        await RunFailedChatAsync(context, second);
+
+        Assert.IsTrue(second.Sent.IsEmpty);
+    }
+
+    [TestMethod]
+    public async Task SendChatAsync_SendFails_ReportsChatSendFailureAsync()
+    {
+        StubGameSessionStream first = new StubGameSessionStream { FailSend = true };
+        StubGameSessionStream second = new StubGameSessionStream();
+        await using GameplaySessionTestContext context =
+            new GameplaySessionTestContext(first, second);
+        await RunFailedChatAsync(context, second);
+
+        Assert.IsTrue(context.Updates.Any(update => update.ChatSendFailed));
+    }
+
+    [TestMethod]
+    [DataRow(StatusCode.Unauthenticated, ClientFailureReason.SessionExpired, false)]
+    [DataRow(StatusCode.PermissionDenied, ClientFailureReason.PermissionDenied, false)]
+    [DataRow(StatusCode.InvalidArgument, ClientFailureReason.InvalidRequest, false)]
+    [DataRow(StatusCode.AlreadyExists, ClientFailureReason.ConnectionReplaced, false)]
+    [DataRow(StatusCode.Unauthenticated, ClientFailureReason.CredentialRevoked, true)]
+    [DataRow(StatusCode.Unavailable, ClientFailureReason.ServerUnavailable, true)]
+    [DataRow(StatusCode.FailedPrecondition, ClientFailureReason.ServerUnavailable, true)]
+    [DataRow(StatusCode.FailedPrecondition, ClientFailureReason.ReconnectionExpired, false)]
+    public async Task RunAsync_PermanentFailure_StopsRetryingAsync(
+        StatusCode statusCode,
+        ClientFailureReason expected,
+        bool codedFailure)
+    {
+        (int connectCount, _) = await RunPermanentFailureAsync(statusCode, expected, codedFailure);
+
+        Assert.AreEqual(SingleCount, connectCount);
+    }
+
+    [TestMethod]
+    [DataRow(StatusCode.Unauthenticated, ClientFailureReason.SessionExpired, false)]
+    [DataRow(StatusCode.PermissionDenied, ClientFailureReason.PermissionDenied, false)]
+    [DataRow(StatusCode.InvalidArgument, ClientFailureReason.InvalidRequest, false)]
+    [DataRow(StatusCode.AlreadyExists, ClientFailureReason.ConnectionReplaced, false)]
+    [DataRow(StatusCode.Unauthenticated, ClientFailureReason.CredentialRevoked, true)]
+    [DataRow(StatusCode.Unavailable, ClientFailureReason.ServerUnavailable, true)]
+    [DataRow(StatusCode.FailedPrecondition, ClientFailureReason.ServerUnavailable, true)]
+    [DataRow(StatusCode.FailedPrecondition, ClientFailureReason.ReconnectionExpired, false)]
+    public async Task RunAsync_PermanentFailure_ClosesSessionAsync(
+        StatusCode statusCode,
+        ClientFailureReason expected,
+        bool codedFailure)
+    {
+        (_, GameplaySessionUpdate last) =
+            await RunPermanentFailureAsync(statusCode, expected, codedFailure);
+
+        Assert.AreEqual(GameplayConnectionState.Closed, last.State);
+    }
+
+    [TestMethod]
+    [DataRow(StatusCode.Unauthenticated, ClientFailureReason.SessionExpired, false)]
+    [DataRow(StatusCode.PermissionDenied, ClientFailureReason.PermissionDenied, false)]
+    [DataRow(StatusCode.InvalidArgument, ClientFailureReason.InvalidRequest, false)]
+    [DataRow(StatusCode.AlreadyExists, ClientFailureReason.ConnectionReplaced, false)]
+    [DataRow(StatusCode.Unauthenticated, ClientFailureReason.CredentialRevoked, true)]
+    [DataRow(StatusCode.Unavailable, ClientFailureReason.ServerUnavailable, true)]
+    [DataRow(StatusCode.FailedPrecondition, ClientFailureReason.ServerUnavailable, true)]
+    [DataRow(StatusCode.FailedPrecondition, ClientFailureReason.ReconnectionExpired, false)]
+    public async Task RunAsync_PermanentFailure_ReportsApplicationReasonAsync(
+        StatusCode statusCode,
+        ClientFailureReason expected,
+        bool codedFailure)
+    {
+        (_, GameplaySessionUpdate last) =
+            await RunPermanentFailureAsync(statusCode, expected, codedFailure);
+
+        Assert.AreEqual(expected, last.Failure);
+    }
+
+    [TestMethod]
+    public async Task Dispose_ActiveConnection_RejectsLateUpdatesAsync()
+    {
+        StubGameSessionStream stream = new StubGameSessionStream();
+        await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
+        int before = await RunDisposeActiveConnectionAsync(context, stream);
+
+        Assert.AreEqual(before, context.Updates.Count);
+    }
+
+    [TestMethod]
+    public async Task Dispose_ActiveConnection_CancelsReadStreamAsync()
+    {
+        StubGameSessionStream stream = new StubGameSessionStream();
+        await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
+        await RunDisposeActiveConnectionAsync(context, stream);
+
+        Assert.IsTrue(stream.ReadCancellation.IsCancellationRequested);
+    }
+
+    [TestMethod]
+    public async Task Dispose_ActiveConnection_DoesNotReconnectAsync()
+    {
+        StubGameSessionStream stream = new StubGameSessionStream();
+        await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
+        await RunDisposeActiveConnectionAsync(context, stream);
+
+        Assert.AreEqual(SingleCount, context.Client.ConnectCount);
+    }
+
+    [TestMethod]
+    public async Task SubmitMoveAsync_AlreadyCancelled_ThrowsOperationCanceledAsync()
+    {
+        StubGameSessionStream stream = new StubGameSessionStream();
+        await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
+        await context.StartAsync();
+        using CancellationTokenSource cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() =>
+            context.Session.SubmitMoveAsync(OriginRow, OriginColumn, cancellation.Token));
+    }
+
+    [TestMethod]
+    public async Task SubmitMoveAsync_AlreadyCancelled_LeavesStreamEmptyAsync()
+    {
+        StubGameSessionStream stream = new StubGameSessionStream();
+        await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
+        await context.StartAsync();
+        using CancellationTokenSource cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        try
+        {
+            await context.Session.SubmitMoveAsync(OriginRow, OriginColumn, cancellation.Token);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+
+        Assert.IsTrue(stream.Sent.IsEmpty);
+    }
+
+    [TestMethod]
+    public async Task SubmitMoveAsync_AlreadyCancelled_DoesNotSetPendingActionAsync()
+    {
+        StubGameSessionStream stream = new StubGameSessionStream();
+        await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
+        await context.StartAsync();
+        using CancellationTokenSource cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        try
+        {
+            await context.Session.SubmitMoveAsync(OriginRow, OriginColumn, cancellation.Token);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+
+        Assert.IsFalse(context.Updates.Last().HasPendingAction);
+    }
+
+    private static async Task RunDatabaseFailureAsync(
+        GameplaySessionTestContext context,
+        StubGameSessionStream first)
+    {
+        await context.StartAsync();
+        await context.Session.SubmitMoveAsync(OriginRow, NextColumn, CancellationToken.None);
+        first.Fail(CreateDatabaseFailure());
+        await GameplaySessionTestContext.WaitUntilAsync(() => context.Updates.Any(update =>
+            update.State == GameplayConnectionState.Closed));
+    }
+
+    private static RpcException CreateDatabaseFailure()
+    {
+        return new RpcException(
+            new Status(StatusCode.Unavailable, PrivateSqlDetail),
+            new Metadata { { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.ServerUnavailable } });
+    }
+
+    private static async Task<(
+        int SentBefore,
+        int SentAfter,
+        GameplaySessionUpdate Connected,
+        GameSessionClientEvent Sent)> RunBeforeInitialSnapshotAsync()
+    {
         StubGameSessionStream stream = new StubGameSessionStream();
         StubGameSessionClient client = new StubGameSessionClient();
         client.Streams.Enqueue(stream);
@@ -50,319 +563,220 @@ public sealed partial class GameplaySessionTests
             }
         }
         session.Updated += ObserveSnapshot;
-        Task running = session.RunAsync(1, CancellationToken.None);
+        Task running = session.RunAsync(DefaultGameId, CancellationToken.None);
         try
         {
-            // Act
-            for (int attempt = 0; attempt < 100; attempt++)
+            for (int attempt = ZeroCount; attempt < BeforeSnapshotAttempts; attempt++)
             {
-                await session.SubmitMoveAsync(4, 4, CancellationToken.None);
+                await session.SubmitMoveAsync(
+                    BeforeSnapshotRow,
+                    BeforeSnapshotColumn,
+                    CancellationToken.None);
             }
             int sentBeforeSnapshot = stream.Sent.Count;
             stream.Publish(new GameSessionServerEvent
             {
-                Snapshot = GameSessionTestData.Snapshot(1)
+                Snapshot = GameSessionTestData.Snapshot(VersionOne)
             });
-            GameplaySessionUpdate connected = await ready.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            GameplaySessionUpdate connected =
+                await ready.Task.WaitAsync(TimeSpan.FromSeconds(TimeoutSeconds));
             int sentAfterSnapshot = stream.Sent.Count;
-            await session.SubmitMoveAsync(0, 0, CancellationToken.None);
-
-            // Assert
-            Assert.AreEqual(0, sentBeforeSnapshot);
-            Assert.AreEqual(0, sentAfterSnapshot);
-            Assert.AreEqual(GameplayConnectionState.Connected, connected.State);
-            Assert.IsFalse(connected.HasPendingAction);
-            GameSessionClientEvent sent = stream.Sent.Single();
-            Assert.AreEqual(0, sent.SubmitMove.Row);
-            Assert.AreEqual(0, sent.SubmitMove.Column);
+            await session.SubmitMoveAsync(OriginRow, OriginColumn, CancellationToken.None);
+            return (sentBeforeSnapshot, sentAfterSnapshot, connected, stream.Sent.Single());
         }
         finally
         {
             session.Updated -= ObserveSnapshot;
             session.Dispose();
-            await running.WaitAsync(TimeSpan.FromSeconds(5));
+            await running.WaitAsync(TimeSpan.FromSeconds(TimeoutSeconds));
         }
     }
 
-    [TestMethod]
-    public async Task RunAsync_PendingOwnTurn_SendsAcknowledgementAsync()
+    private static async Task RunEntryConfirmationAsync(
+        GameplaySessionTestContext context,
+        StubGameSessionStream stream)
     {
-        // Arrange
-        StubGameSessionStream stream = new StubGameSessionStream();
-        await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
         await context.StartAsync();
-        GameSessionSnapshot pending = GameSessionTestData.Snapshot(2);
-        pending.TurnConfirmationPending = true;
-        pending.TurnConfirmationVersion = 2;
-        // Act
-        stream.Publish(new GameSessionServerEvent { Snapshot = pending });
-        await GameplaySessionTestContext.WaitUntilAsync(() => stream.Sent.Count == 1);
-        // Assert
-        Assert.AreEqual(2, stream.Sent.Single().AcknowledgeTurn.Version);
-    }
-
-    [TestMethod]
-    public async Task RunAsync_EntryConfirmationRequested_ConfirmsOnceOnPreparedStreamAsync()
-    {
-        // Arrange
-        StubGameSessionStream stream = new StubGameSessionStream();
-        await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
-        await context.StartAsync();
-        GameSessionSnapshot waiting = GameSessionTestData.Snapshot(2);
-        waiting.Status = "Waiting";
+        GameSessionSnapshot waiting = GameSessionTestData.Snapshot(VersionTwo);
+        waiting.Status = WaitingStatus;
         waiting.EntryConfirmationRequired = true;
 
-        // Act
         stream.Publish(new GameSessionServerEvent { Snapshot = waiting });
         stream.Publish(new GameSessionServerEvent { Snapshot = waiting.Clone() });
         stream.Publish(new GameSessionServerEvent
         {
-            Snapshot = GameSessionTestData.Snapshot(3)
+            Snapshot = GameSessionTestData.Snapshot(VersionThree)
         });
         await GameplaySessionTestContext.WaitUntilAsync(() =>
-            context.Session.GetCurrentSnapshot()?.ServerEvent?.Snapshot.Version == 3);
-        _ = context.Session.RunAsync(1, CancellationToken.None);
-
-        // Assert
-        Assert.AreEqual(1, context.Client.ConnectCount);
-        Assert.IsNotNull(stream.Sent.Single().ConfirmGameEntry);
+            context.Session.GetCurrentSnapshot()?.ServerEvent?.Snapshot.Version == VersionThree);
+        _ = context.Session.RunAsync(DefaultGameId, CancellationToken.None);
     }
 
-    [TestMethod]
-    public async Task RunAsync_PendingOpponentTurn_DoesNotSendAcknowledgementAsync()
+    private static Task SubmitConcurrentMovesAsync(GameplaySessionTestContext context)
     {
-        // Arrange
-        StubGameSessionStream stream = new StubGameSessionStream();
-        await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
-        await context.StartAsync();
-        GameSessionSnapshot pending = GameSessionTestData.Snapshot(2);
-        pending.CurrentTurn = GameStoneState.White;
-        pending.TurnConfirmationPending = true;
-        pending.TurnConfirmationVersion = 2;
-        // Act
-        stream.Publish(new GameSessionServerEvent { Snapshot = pending });
-        await GameplaySessionTestContext.WaitUntilAsync(() => context.Updates.Any(update =>
-            update.ServerEvent?.Snapshot?.Version == 2));
-        // Assert
-        Assert.IsTrue(stream.Sent.IsEmpty);
+        return Task.WhenAll(
+            Task.Run(() => context.Session.SubmitMoveAsync(
+                OriginRow,
+                OriginColumn,
+                CancellationToken.None)),
+            Task.Run(() => context.Session.SubmitMoveAsync(
+                OriginRow,
+                NextColumn,
+                CancellationToken.None)));
     }
 
-    [TestMethod]
-    public async Task SubmitMoveAsync_ConcurrentActions_QueuesOnlyOneActionAsync()
+    private static async Task<bool> RunReconnectValidationAsync(
+        GameplaySessionTestContext context,
+        StubGameSessionStream second)
     {
-        // Arrange
-        StubGameSessionStream stream = new StubGameSessionStream();
-        await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
-        await context.StartAsync();
-        // Act
-        await Task.WhenAll(
-            Task.Run(() => context.Session.SubmitMoveAsync(0, 0, CancellationToken.None)),
-            Task.Run(() => context.Session.SubmitMoveAsync(0, 1, CancellationToken.None)));
-        // Assert
-        Assert.AreEqual(1, stream.Sent.Count);
-        Assert.IsTrue(context.Updates.Last().HasPendingAction);
-    }
-
-    [TestMethod]
-    public async Task
-        SubmitMoveAsync_Reconnect_WaitsForValidSnapshotAndPreservesOriginalActionAsync()
-    {
-        // Arrange
-        StubGameSessionStream first = new StubGameSessionStream { FailSend = true };
-        StubGameSessionStream second = new StubGameSessionStream();
-        await using GameplaySessionTestContext context = new GameplaySessionTestContext(
-            first, second);
-        await context.StartAsync(3);
-        // Act
-        await context.Session.SubmitMoveAsync(0, 1, CancellationToken.None);
-        await GameplaySessionTestContext.WaitUntilAsync(() => context.Client.ConnectCount == 2);
-        GameSessionSnapshot invalid = GameSessionTestData.Snapshot(4);
-        invalid.Cells.RemoveAt(0);
-        second.Publish(new GameSessionServerEvent { Snapshot = GameSessionTestData.Snapshot(2) });
+        await context.StartAsync(VersionThree);
+        await context.Session.SubmitMoveAsync(OriginRow, NextColumn, CancellationToken.None);
+        await GameplaySessionTestContext.WaitUntilAsync(
+            () => context.Client.ConnectCount == TwoCount);
+        GameSessionSnapshot invalid = GameSessionTestData.Snapshot(VersionFour);
+        invalid.Cells.RemoveAt(ZeroCount);
+        second.Publish(new GameSessionServerEvent
+        {
+            Snapshot = GameSessionTestData.Snapshot(VersionTwo)
+        });
         second.Publish(new GameSessionServerEvent { Snapshot = invalid });
         await GameplaySessionTestContext.WaitUntilAsync(() =>
             context.Updates.Any(update => update.InvalidSnapshot));
         bool waitedForValidSnapshot = second.Sent.IsEmpty;
-        second.Publish(new GameSessionServerEvent { Snapshot = GameSessionTestData.Snapshot(4) });
-        await GameplaySessionTestContext.WaitUntilAsync(() => second.Sent.Count == 1);
-        // Assert
-        Assert.IsTrue(waitedForValidSnapshot);
-        Assert.AreEqual(first.Sent.Single(), second.Sent.Single());
-        Assert.AreEqual(3, second.Sent.Single().SubmitMove.ExpectedVersion);
-    }
-
-    [TestMethod]
-    public async Task SubmitMoveAsync_ConnectionFailsDuringWrite_UnblocksAndReplaysAsync()
-    {
-        // Arrange
-        StubGameSessionStream first = new StubGameSessionStream
-        {
-            SendCompletion = new TaskCompletionSource(
-                TaskCreationOptions.RunContinuationsAsynchronously)
-        };
-        StubGameSessionStream second = new StubGameSessionStream();
-        await using GameplaySessionTestContext context = new GameplaySessionTestContext(
-            first, second);
-        await context.StartAsync();
-
-        // Act
-        Task pendingWrite = context.Session.SubmitMoveAsync(0, 1, CancellationToken.None);
-        await GameplaySessionTestContext.WaitUntilAsync(() => first.Sent.Count == 1);
-        first.Fail(new IOException("The network stopped."));
-        await pendingWrite.WaitAsync(TimeSpan.FromSeconds(5));
-        await GameplaySessionTestContext.WaitUntilAsync(() => context.Client.ConnectCount == 2);
         second.Publish(new GameSessionServerEvent
         {
-            Snapshot = GameSessionTestData.Snapshot(2)
+            Snapshot = GameSessionTestData.Snapshot(VersionFour)
         });
-        await GameplaySessionTestContext.WaitUntilAsync(() => second.Sent.Count == 1);
-
-        // Assert
-        Assert.AreEqual(first.Sent.Single().SubmitMove.ActionId,
-            second.Sent.Single().SubmitMove.ActionId);
-        Assert.IsTrue(context.Updates.Any(update =>
-            update.State == GameplayConnectionState.Recovering));
+        await GameplaySessionTestContext.WaitUntilAsync(() => second.Sent.Count == SingleCount);
+        return waitedForValidSnapshot;
     }
 
-    [TestMethod]
-    public async Task SubmitMoveAsync_UnrelatedReceipt_KeepsPendingActionUntilMatchingReceiptAsync()
+    private static async Task RunWriteFailureReplayAsync(
+        GameplaySessionTestContext context,
+        StubGameSessionStream first,
+        StubGameSessionStream second)
     {
-        // Arrange
-        StubGameSessionStream stream = new StubGameSessionStream();
-        await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
         await context.StartAsync();
-        await context.Session.SubmitMoveAsync(0, 0, CancellationToken.None);
+        Task pendingWrite = context.Session.SubmitMoveAsync(
+            OriginRow,
+            NextColumn,
+            CancellationToken.None);
+        await GameplaySessionTestContext.WaitUntilAsync(() => first.Sent.Count == SingleCount);
+        first.Fail(new IOException(NetworkStoppedDetail));
+        await pendingWrite.WaitAsync(TimeSpan.FromSeconds(TimeoutSeconds));
+        await GameplaySessionTestContext.WaitUntilAsync(
+            () => context.Client.ConnectCount == TwoCount);
+        second.Publish(new GameSessionServerEvent
+        {
+            Snapshot = GameSessionTestData.Snapshot(VersionTwo)
+        });
+        await GameplaySessionTestContext.WaitUntilAsync(() => second.Sent.Count == SingleCount);
+    }
+
+    private static async Task<(bool Blocked, GameSessionClientEvent FirstSent)>
+        RunUnrelatedReceiptFlowAsync(
+            GameplaySessionTestContext context,
+            StubGameSessionStream stream)
+    {
+        await context.StartAsync();
+        await context.Session.SubmitMoveAsync(OriginRow, OriginColumn, CancellationToken.None);
         GameSessionClientEvent sent = stream.Sent.Single();
-        // Act
-        stream.Publish(ActionResult("another-action"));
+        stream.Publish(ActionResult(AnotherActionId));
         await GameplaySessionTestContext.WaitUntilAsync(() => context.Updates.Any(update =>
-            update.ServerEvent?.ActionResult?.ActionId == "another-action"));
-        await context.Session.SubmitMoveAsync(0, 1, CancellationToken.None);
-        bool blockedSecondAction = stream.Sent.Count == 1;
+            update.ServerEvent?.ActionResult?.ActionId == AnotherActionId));
+        await context.Session.SubmitMoveAsync(OriginRow, NextColumn, CancellationToken.None);
+        bool blockedSecondAction = stream.Sent.Count == SingleCount;
         stream.Publish(ActionResult(sent.SubmitMove.ActionId));
         await GameplaySessionTestContext.WaitUntilAsync(() =>
             !context.Updates.Last().HasPendingAction);
-        await context.Session.SubmitMoveAsync(0, 1, CancellationToken.None);
-        // Assert
-        Assert.IsTrue(blockedSecondAction);
-        Assert.AreEqual(2, stream.Sent.Count);
-        Assert.AreNotEqual(sent.SubmitMove.ActionId, stream.Sent.Last().SubmitMove.ActionId);
+        await context.Session.SubmitMoveAsync(OriginRow, NextColumn, CancellationToken.None);
+        return (blockedSecondAction, sent);
     }
 
-    [TestMethod]
-    public async Task SubmitMoveAsync_DuplicateSnapshots_DoesNotResendWithinSameConnectionAsync()
+    private static async Task RunDuplicateSnapshotsAsync(
+        GameplaySessionTestContext context,
+        StubGameSessionStream stream)
     {
-        // Arrange
-        StubGameSessionStream stream = new StubGameSessionStream();
-        await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
         await context.StartAsync();
-        await context.Session.SubmitMoveAsync(0, 1, CancellationToken.None);
-        // Act
-        stream.Publish(new GameSessionServerEvent { Snapshot = GameSessionTestData.Snapshot(2) });
-        stream.Publish(new GameSessionServerEvent { Snapshot = GameSessionTestData.Snapshot(3) });
+        await context.Session.SubmitMoveAsync(OriginRow, NextColumn, CancellationToken.None);
+        stream.Publish(new GameSessionServerEvent
+        {
+            Snapshot = GameSessionTestData.Snapshot(VersionTwo)
+        });
+        stream.Publish(new GameSessionServerEvent
+        {
+            Snapshot = GameSessionTestData.Snapshot(VersionThree)
+        });
         await GameplaySessionTestContext.WaitUntilAsync(() => context.Updates.Any(update =>
-            update.ServerEvent?.Snapshot?.Version == 3));
-        // Assert
-        Assert.AreEqual(1, stream.Sent.Count);
-        Assert.IsTrue(context.Updates.Last().HasPendingAction);
+            update.ServerEvent?.Snapshot?.Version == VersionThree));
     }
 
-    [TestMethod]
-    public async Task SendChatAsync_SendFails_DoesNotReplayChatAfterReconnectAsync()
+    private static async Task<bool> RunFailedChatAsync(
+        GameplaySessionTestContext context,
+        StubGameSessionStream second)
     {
-        // Arrange
-        StubGameSessionStream first = new StubGameSessionStream { FailSend = true };
-        StubGameSessionStream second = new StubGameSessionStream();
-        await using GameplaySessionTestContext context = new GameplaySessionTestContext(
-            first, second);
         await context.StartAsync();
-        second.Publish(new GameSessionServerEvent { Snapshot = GameSessionTestData.Snapshot(2) });
-        // Act
-        bool sent = await context.Session.SendChatAsync("Hello", CancellationToken.None);
+        second.Publish(new GameSessionServerEvent
+        {
+            Snapshot = GameSessionTestData.Snapshot(VersionTwo)
+        });
+        bool sent = await context.Session.SendChatAsync(ChatMessage, CancellationToken.None);
         await GameplaySessionTestContext.WaitUntilAsync(() => context.Updates.Any(update =>
-            update.ServerEvent?.Snapshot?.Version == 2));
-        // Assert
-        Assert.IsFalse(sent);
-        Assert.IsNotNull(first.Sent.Single().SendChatMessage);
-        Assert.IsTrue(second.Sent.IsEmpty);
-        Assert.IsTrue(context.Updates.Any(update => update.ChatSendFailed));
+            update.ServerEvent?.Snapshot?.Version == VersionTwo));
+        return sent;
     }
 
-    [TestMethod]
-    [DataRow(StatusCode.Unauthenticated, ClientFailureReason.SessionExpired, false)]
-    [DataRow(StatusCode.PermissionDenied, ClientFailureReason.PermissionDenied, false)]
-    [DataRow(StatusCode.InvalidArgument, ClientFailureReason.InvalidRequest, false)]
-    [DataRow(StatusCode.AlreadyExists, ClientFailureReason.ConnectionReplaced, false)]
-    [DataRow(StatusCode.Unauthenticated, ClientFailureReason.CredentialRevoked, true)]
-    [DataRow(StatusCode.Unavailable, ClientFailureReason.ServerUnavailable, true)]
-    [DataRow(StatusCode.FailedPrecondition, ClientFailureReason.ServerUnavailable, true)]
-    [DataRow(StatusCode.FailedPrecondition, ClientFailureReason.ReconnectionExpired, false)]
-    public async Task RunAsync_PermanentFailure_ReportsApplicationReasonAndStopsRetryingAsync(
-        StatusCode statusCode, ClientFailureReason expected, bool codedFailure)
+    private static async Task<(int ConnectCount, GameplaySessionUpdate Last)>
+        RunPermanentFailureAsync(
+            StatusCode statusCode,
+            ClientFailureReason expected,
+            bool codedFailure)
     {
-        // Arrange
-        var trailers = new Metadata();
+        Metadata trailers = new Metadata();
         if (codedFailure)
         {
-            trailers.Add(GrpcFailureCodes.TrailerKey,
+            trailers.Add(
+                GrpcFailureCodes.TrailerKey,
                 expected == ClientFailureReason.CredentialRevoked
-                    ? GrpcFailureCodes.CredentialRevoked : GrpcFailureCodes.ServerUnavailable);
+                    ? GrpcFailureCodes.CredentialRevoked
+                    : GrpcFailureCodes.ServerUnavailable);
         }
         StubGameSessionClient client = new StubGameSessionClient
         {
-            ConnectFailure = new RpcException(new Status(statusCode, "Rejected."), trailers)
+            ConnectFailure = new RpcException(new Status(statusCode, RejectedDetail), trailers)
         };
         using GameplaySession session = new GameplaySession(client);
         GameplaySessionUpdate? last = null;
         session.Updated += update => last = update;
-        // Act
-        await session.RunAsync(1, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5));
-        // Assert
-        Assert.AreEqual(1, client.ConnectCount);
-        Assert.AreEqual(GameplayConnectionState.Closed, last!.State);
-        Assert.AreEqual(expected, last.Failure);
+        await session.RunAsync(DefaultGameId, CancellationToken.None)
+            .WaitAsync(TimeSpan.FromSeconds(TimeoutSeconds));
+        return (client.ConnectCount, last!);
     }
 
-    [TestMethod]
-    public async Task Dispose_ActiveConnection_StopsStreamAndRejectsLateUpdatesAsync()
+    private static async Task<int> RunDisposeActiveConnectionAsync(
+        GameplaySessionTestContext context,
+        StubGameSessionStream stream)
     {
-        // Arrange
-        StubGameSessionStream stream = new StubGameSessionStream();
-        await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
         await context.StartAsync();
         int before = context.Updates.Count;
-        // Act
         context.Session.Dispose();
-        stream.Publish(new GameSessionServerEvent { Snapshot = GameSessionTestData.Snapshot(9) });
+        stream.Publish(new GameSessionServerEvent
+        {
+            Snapshot = GameSessionTestData.Snapshot(LateSnapshotVersion)
+        });
         await GameplaySessionTestContext.WaitUntilAsync(() => stream.IsDisposed);
-        // Assert
-        Assert.AreEqual(before, context.Updates.Count);
-        Assert.IsTrue(stream.ReadCancellation.IsCancellationRequested);
-        Assert.AreEqual(1, context.Client.ConnectCount);
-    }
-
-    [TestMethod]
-    public async Task SubmitMoveAsync_AlreadyCancelled_DoesNotQueueAnActionAsync()
-    {
-        // Arrange
-        StubGameSessionStream stream = new StubGameSessionStream();
-        await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
-        await context.StartAsync();
-        using CancellationTokenSource cancellation = new CancellationTokenSource();
-        cancellation.Cancel();
-        // Act
-        await Assert.ThrowsAsync<OperationCanceledException>(() =>
-            context.Session.SubmitMoveAsync(0, 0, cancellation.Token));
-        // Assert
-        Assert.IsTrue(stream.Sent.IsEmpty);
-        Assert.IsFalse(context.Updates.Last().HasPendingAction);
+        return before;
     }
 
     private static GameSessionServerEvent ActionResult(string actionId)
     {
         return new GameSessionServerEvent
         {
-            ActionResult = new GameActionResponse { ActionId = actionId, IsAccepted = true }
+            ActionResult = new GameActionResponse
+            {
+                ActionId = actionId,
+                IsAccepted = true
+            }
         };
     }
 }

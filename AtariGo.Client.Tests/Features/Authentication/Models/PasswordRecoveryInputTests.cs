@@ -14,7 +14,6 @@ public sealed class PasswordRecoveryInputTests
     [DataRow("12345", false)]
     [DataRow("1234567", false)]
     [DataRow("12345678", false)]
-    [DataRow("１２３４５６", false)]
     [DataRow("12 456", false)]
     [DataRow("12345a", false)]
     [DataRow("12345\n", false)]

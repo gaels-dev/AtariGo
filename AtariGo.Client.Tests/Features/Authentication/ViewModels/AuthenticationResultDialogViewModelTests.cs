@@ -6,13 +6,18 @@ namespace AtariGo.Client.Tests.Features.Authentication.ViewModels;
 [TestCategory("Unit")]
 public sealed class AuthenticationResultDialogViewModelTests
 {
+    private const string DefaultTitle = "Result";
+    private const string DefaultMessage = "Completed";
+
     [TestMethod]
     [DataRow(false, 1)]
     [DataRow(true, 0)]
     public void CloseCommand_ResultDialog_AcceptsOnceUnlessDisposed(bool disposed, int expected)
     {
         int accepted = 0;
-        using var model = new AuthenticationResultDialogViewModel("Result", "Completed",
+        using AuthenticationResultDialogViewModel model = new AuthenticationResultDialogViewModel(
+            DefaultTitle,
+            DefaultMessage,
             () => accepted++);
         if (disposed)
         {

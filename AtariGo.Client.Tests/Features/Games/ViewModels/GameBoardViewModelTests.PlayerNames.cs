@@ -8,76 +8,108 @@ namespace AtariGo.Client.Tests.Features.Games.ViewModels;
 
 public sealed partial class GameBoardViewModelTests
 {
+    private const long GuestGameId = 1;
+    private const int GuestCaptureGoal = 1;
+    private const long GuestSnapshotVersion = 2;
+    private const string GuestStoneColor = "White";
+    private const string GuestPlayerName = "Guest-Alex";
+    private const string GuestMixedCaseOpponent = "Guest-aLEX";
+    private const string OwnChatText = "A";
+    private const string OpponentChatText = "B";
+    private const string OtherPlayerChatText = "Hello";
+
     [TestMethod]
-    [DataRow("es", "Guest-Alex (tú)", "Guest-aLEX (rival)")]
-    [DataRow("en", "Guest-Alex (you)", "Guest-aLEX (opponent)")]
-    [DataRow("de", "Guest-Alex (du)", "Guest-aLEX (Gegner)")]
-    public void OpenPublicGame_MatchingGuestNames_LabelsBothPlayersInCurrentLanguage(
-        string culture, string expectedPlayer, string expectedOpponent)
+    [DataRow("es")]
+    [DataRow("en")]
+    [DataRow("de")]
+    public void OpenPublicGame_MatchingGuestNames_SetsMatchingFlag(string culture)
     {
-        // Arrange
-        CultureInfo previous = CultureInfo.CurrentUICulture;
-        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
-        try
-        {
-            var session = new StubChatSession();
-            using GameBoardViewModel model = CreateChatModel(session, true);
-            var game = new PublicGameStarted
-            {
-                GameId = 1, StoneColor = "White", CaptureGoal = 1, OpponentName = "Guest-aLEX"
-            };
+        (bool hasMatchingNames, _, _) = RunOpenMatchingGuestGame(culture);
 
-            // Act
-            model.OpenPublicGame(new PublicMatchNavigationContext(game, true, "Guest-Alex"));
+        Assert.IsTrue(hasMatchingNames);
+    }
 
-            // Assert
-            Assert.IsTrue(model.HasMatchingGuestNames);
-            Assert.AreEqual(expectedPlayer, model.MyPlayerName);
-            Assert.AreEqual(expectedOpponent, model.OpponentName);
-        }
-        finally
-        {
-            CultureInfo.CurrentUICulture = previous;
-        }
+    [TestMethod]
+    [DataRow("es", "Guest-Alex (tú)")]
+    [DataRow("en", "Guest-Alex (you)")]
+    [DataRow("de", "Guest-Alex (du)")]
+    public void OpenPublicGame_MatchingGuestNames_LabelsPlayerInCurrentLanguage(
+        string culture,
+        string expectedPlayer)
+    {
+        (_, string actualPlayer, _) = RunOpenMatchingGuestGame(culture);
+
+        Assert.AreEqual(expectedPlayer, actualPlayer);
+    }
+
+    [TestMethod]
+    [DataRow("es", "Guest-aLEX (rival)")]
+    [DataRow("en", "Guest-aLEX (opponent)")]
+    [DataRow("de", "Guest-aLEX (Gegner)")]
+    public void OpenPublicGame_MatchingGuestNames_LabelsOpponentInCurrentLanguage(
+        string culture,
+        string expectedOpponent)
+    {
+        (_, _, string actualOpponent) = RunOpenMatchingGuestGame(culture);
+
+        Assert.AreEqual(expectedOpponent, actualOpponent);
     }
 
     [TestMethod]
     [DataRow("Guest-Alex")]
     [DataRow("Guest-ALEX")]
-    public void ApplySnapshot_MatchingGuests_AddsLabelsOnlyOnBoard(
-        string opponentName)
+    public void ApplySnapshot_MatchingGuests_ChangesPlayerLabelOnBoard(string opponentName)
     {
-        // Arrange
-        var session = new StubChatSession();
-        using GameBoardViewModel model = CreateChatModel(session, true);
-        GameSessionSnapshot snapshot = Snapshot(2);
-        snapshot.PlayerName = "Guest-Alex";
-        snapshot.OpponentName = opponentName;
-        var own = new GameChatMessage
-        {
-            SenderName = snapshot.PlayerName, IsSender = true, Text = "A"
-        };
-        var other = new GameChatMessage
-        {
-            SenderName = opponentName, IsSender = false, Text = "B"
-        };
-        snapshot.ChatHistory.Add(other);
-        snapshot.ChatHistory.Add(own);
+        MatchingGuestSnapshotResult result = RunMatchingGuestSnapshot(opponentName);
 
-        // Act
-        PublishChatEvent(session, new GameSessionServerEvent { Snapshot = snapshot });
-        PublishChatEvent(session, new GameSessionServerEvent { ChatMessage = own });
-        PublishChatEvent(session, new GameSessionServerEvent { ChatMessage = other });
+        Assert.AreNotEqual(GuestPlayerName, result.PlayerName);
+    }
 
-        // Assert
-        Assert.AreNotEqual(snapshot.PlayerName, model.MyPlayerName);
-        Assert.AreNotEqual(opponentName, model.OpponentName);
-        Assert.AreNotEqual(model.MyPlayerName, model.OpponentName);
-        CollectionAssert.AreEqual(new[]
+    [TestMethod]
+    [DataRow("Guest-Alex")]
+    [DataRow("Guest-ALEX")]
+    public void ApplySnapshot_MatchingGuests_ChangesOpponentLabelOnBoard(string opponentName)
+    {
+        MatchingGuestSnapshotResult result = RunMatchingGuestSnapshot(opponentName);
+
+        Assert.AreNotEqual(opponentName, result.OpponentName);
+    }
+
+    [TestMethod]
+    [DataRow("Guest-Alex")]
+    [DataRow("Guest-ALEX")]
+    public void ApplySnapshot_MatchingGuests_DifferentiatesBoardNames(string opponentName)
+    {
+        MatchingGuestSnapshotResult result = RunMatchingGuestSnapshot(opponentName);
+
+        Assert.AreNotEqual(result.PlayerName, result.OpponentName);
+    }
+
+    [TestMethod]
+    [DataRow("Guest-Alex")]
+    [DataRow("Guest-ALEX")]
+    public void ApplySnapshot_MatchingGuests_PreservesOriginalNamesInChat(string opponentName)
+    {
+        MatchingGuestSnapshotResult result = RunMatchingGuestSnapshot(opponentName);
+        string[] expectedSenders =
         {
-            opponentName, snapshot.PlayerName, snapshot.PlayerName, opponentName
-        }, model.ChatMessages.Select(message => message.Sender).ToArray());
-        Assert.IsFalse(model.IsChatEnabled);
+            opponentName,
+            GuestPlayerName,
+            GuestPlayerName,
+            opponentName
+        };
+
+        CollectionAssert.AreEqual(expectedSenders, result.ChatSenders);
+    }
+
+    [TestMethod]
+    [DataRow("Guest-Alex")]
+    [DataRow("Guest-ALEX")]
+    public void ApplySnapshot_MatchingGuests_KeepsChatDisabled(string opponentName)
+    {
+        MatchingGuestSnapshotResult result = RunMatchingGuestSnapshot(opponentName);
+
+        Assert.IsFalse(result.IsChatEnabled);
     }
 
     [TestMethod]
@@ -85,28 +117,188 @@ public sealed partial class GameBoardViewModelTests
     [DataRow(true, "Guest-Alex", "Alex")]
     [DataRow(false, "Alex", "alex")]
     [DataRow(false, "Guest-Alex", "Guest-Alex")]
-    public void ApplySnapshot_OtherPlayers_PreservesBoardAndChatNames(
-        bool isGuest, string playerName, string opponentName)
+    public void ApplySnapshot_OtherPlayers_ClearsMatchingGuestFlag(
+        bool isGuest,
+        string playerName,
+        string opponentName)
     {
-        // Arrange
-        var session = new StubChatSession();
+        OtherPlayersSnapshotResult result = RunOtherPlayersSnapshot(
+            isGuest,
+            playerName,
+            opponentName);
+
+        Assert.IsFalse(result.HasMatchingGuestNames);
+    }
+
+    [TestMethod]
+    [DataRow(true, "Guest-Alex", "Guest-Alex2")]
+    [DataRow(true, "Guest-Alex", "Alex")]
+    [DataRow(false, "Alex", "alex")]
+    [DataRow(false, "Guest-Alex", "Guest-Alex")]
+    public void ApplySnapshot_OtherPlayers_PreservesPlayerName(
+        bool isGuest,
+        string playerName,
+        string opponentName)
+    {
+        OtherPlayersSnapshotResult result = RunOtherPlayersSnapshot(
+            isGuest,
+            playerName,
+            opponentName);
+
+        Assert.AreEqual(playerName, result.PlayerName);
+    }
+
+    [TestMethod]
+    [DataRow(true, "Guest-Alex", "Guest-Alex2")]
+    [DataRow(true, "Guest-Alex", "Alex")]
+    [DataRow(false, "Alex", "alex")]
+    [DataRow(false, "Guest-Alex", "Guest-Alex")]
+    public void ApplySnapshot_OtherPlayers_PreservesOpponentName(
+        bool isGuest,
+        string playerName,
+        string opponentName)
+    {
+        OtherPlayersSnapshotResult result = RunOtherPlayersSnapshot(
+            isGuest,
+            playerName,
+            opponentName);
+
+        Assert.AreEqual(opponentName, result.OpponentName);
+    }
+
+    [TestMethod]
+    [DataRow(true, "Guest-Alex", "Guest-Alex2")]
+    [DataRow(true, "Guest-Alex", "Alex")]
+    [DataRow(false, "Alex", "alex")]
+    [DataRow(false, "Guest-Alex", "Guest-Alex")]
+    public void ApplySnapshot_OtherPlayers_PreservesChatSenderName(
+        bool isGuest,
+        string playerName,
+        string opponentName)
+    {
+        OtherPlayersSnapshotResult result = RunOtherPlayersSnapshot(
+            isGuest,
+            playerName,
+            opponentName);
+
+        Assert.AreEqual(opponentName, result.ChatSender);
+    }
+
+    [TestMethod]
+    [DataRow(true, "Guest-Alex", "Guest-Alex2")]
+    [DataRow(true, "Guest-Alex", "Alex")]
+    [DataRow(false, "Alex", "alex")]
+    [DataRow(false, "Guest-Alex", "Guest-Alex")]
+    public void ApplySnapshot_OtherPlayers_SetsChatAvailabilityFromGuestStatus(
+        bool isGuest,
+        string playerName,
+        string opponentName)
+    {
+        OtherPlayersSnapshotResult result = RunOtherPlayersSnapshot(
+            isGuest,
+            playerName,
+            opponentName);
+
+        Assert.AreEqual(!isGuest, result.IsChatEnabled);
+    }
+
+    private static (bool HasMatchingNames, string PlayerName, string OpponentName)
+        RunOpenMatchingGuestGame(string culture)
+    {
+        CultureInfo previous = CultureInfo.CurrentUICulture;
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
+        try
+        {
+            StubChatSession session = new StubChatSession();
+            using GameBoardViewModel model = CreateChatModel(session, true);
+            PublicGameStarted game = new PublicGameStarted
+            {
+                GameId = GuestGameId,
+                StoneColor = GuestStoneColor,
+                CaptureGoal = GuestCaptureGoal,
+                OpponentName = GuestMixedCaseOpponent
+            };
+
+            model.OpenPublicGame(new PublicMatchNavigationContext(game, true, GuestPlayerName));
+
+            return (model.HasMatchingGuestNames, model.MyPlayerName, model.OpponentName);
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previous;
+        }
+    }
+
+    private static MatchingGuestSnapshotResult RunMatchingGuestSnapshot(string opponentName)
+    {
+        StubChatSession session = new StubChatSession();
+        using GameBoardViewModel model = CreateChatModel(session, true);
+        GameSessionSnapshot snapshot = Snapshot(GuestSnapshotVersion);
+        snapshot.PlayerName = GuestPlayerName;
+        snapshot.OpponentName = opponentName;
+        GameChatMessage own = new GameChatMessage
+        {
+            SenderName = snapshot.PlayerName,
+            IsSender = true,
+            Text = OwnChatText
+        };
+        GameChatMessage other = new GameChatMessage
+        {
+            SenderName = opponentName,
+            IsSender = false,
+            Text = OpponentChatText
+        };
+        snapshot.ChatHistory.Add(other);
+        snapshot.ChatHistory.Add(own);
+
+        PublishChatEvent(session, new GameSessionServerEvent { Snapshot = snapshot });
+        PublishChatEvent(session, new GameSessionServerEvent { ChatMessage = own });
+        PublishChatEvent(session, new GameSessionServerEvent { ChatMessage = other });
+
+        string[] senders = model.ChatMessages.Select(message => message.Sender).ToArray();
+        return new MatchingGuestSnapshotResult(
+            model.MyPlayerName,
+            model.OpponentName,
+            senders,
+            model.IsChatEnabled);
+    }
+
+    private static OtherPlayersSnapshotResult RunOtherPlayersSnapshot(
+        bool isGuest,
+        string playerName,
+        string opponentName)
+    {
+        StubChatSession session = new StubChatSession();
         using GameBoardViewModel model = CreateChatModel(session, isGuest);
-        GameSessionSnapshot snapshot = Snapshot(2);
+        GameSessionSnapshot snapshot = Snapshot(GuestSnapshotVersion);
         snapshot.PlayerName = playerName;
         snapshot.OpponentName = opponentName;
         snapshot.ChatHistory.Add(new GameChatMessage
         {
-            SenderName = opponentName, Text = "Hello"
+            SenderName = opponentName,
+            Text = OtherPlayerChatText
         });
 
-        // Act
         PublishChatEvent(session, new GameSessionServerEvent { Snapshot = snapshot });
 
-        // Assert
-        Assert.IsFalse(model.HasMatchingGuestNames);
-        Assert.AreEqual(playerName, model.MyPlayerName);
-        Assert.AreEqual(opponentName, model.OpponentName);
-        Assert.AreEqual(opponentName, model.ChatMessages.Single().Sender);
-        Assert.AreEqual(!isGuest, model.IsChatEnabled);
+        return new OtherPlayersSnapshotResult(
+            model.HasMatchingGuestNames,
+            model.MyPlayerName,
+            model.OpponentName,
+            model.ChatMessages.Single().Sender,
+            model.IsChatEnabled);
     }
+
+    private sealed record MatchingGuestSnapshotResult(
+        string PlayerName,
+        string OpponentName,
+        string[] ChatSenders,
+        bool IsChatEnabled);
+
+    private sealed record OtherPlayersSnapshotResult(
+        bool HasMatchingGuestNames,
+        string PlayerName,
+        string OpponentName,
+        string ChatSender,
+        bool IsChatEnabled);
 }

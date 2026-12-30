@@ -5,18 +5,18 @@ using System.Threading.Channels;
 
 using Grpc.Core;
 
-using AtariGo.Client.Tests.Shared.Services.Navigation;
-using AtariGo.Client.Tests.Features.Games.Services;
-using AtariGo.Client.Features.Games.ViewModels;
 using AtariGo.Client.Features.Games.Models;
+using AtariGo.Client.Features.Games.Services;
+using AtariGo.Client.Features.Games.ViewModels;
 using AtariGo.Client.Features.Matchmaking.Models;
 using AtariGo.Client.Features.Matchmaking.Services;
 using AtariGo.Client.Features.Matchmaking.ViewModels;
-using AtariGo.Client.Shared.Models;
 using AtariGo.Client.Properties;
-using AtariGo.Client.Features.Games.Services;
+using AtariGo.Client.Shared.Models;
 using AtariGo.Client.Shared.Services.Navigation;
 using AtariGo.Client.Shared.ViewModels.Dialogs;
+using AtariGo.Client.Tests.Features.Games.Services;
+using AtariGo.Client.Tests.Shared.Services.Navigation;
 using AtariGo.Contracts;
 
 namespace AtariGo.Client.Tests.Features.Matchmaking.ViewModels;
@@ -28,7 +28,6 @@ public sealed class SearchingOpponentViewModelTests
     [TestMethod]
     public async Task SearchTask_RequeuedAfterSuspension_PreservesReasonAsync()
     {
-        // Arrange
         await using SearchScenario scenario = new SearchScenario();
         await scenario.Matchmaking.PublishAsync(CreateCountdown());
         await scenario.Matchmaking.PublishAsync(new MatchmakingEvent
@@ -36,13 +35,11 @@ public sealed class SearchingOpponentViewModelTests
             MatchCountdownCancelled = new MatchCountdownCancelled { ParticipantSuspended = true }
         });
 
-        // Act
         await scenario.Matchmaking.PublishAsync(new MatchmakingEvent
         {
             SearchQueued = new SearchQueued()
         });
 
-        // Assert
         Assert.AreEqual(GetLocalizedMessage("SearchingOpponent_Msg_ParticipantSuspended"),
             scenario.ViewModel.StatusMessage);
     }
@@ -50,17 +47,15 @@ public sealed class SearchingOpponentViewModelTests
     [TestMethod]
     public async Task SearchTask_SuspendedAccount_ShowsNoticeWithAcceptButtonAsync()
     {
-        // Arrange
         await using SearchScenario scenario = new SearchScenario();
         var failure = new RpcException(new Status(StatusCode.PermissionDenied, "Suspended"),
             new Metadata { { GrpcFailureCodes.TrailerKey, GrpcFailureCodes.AccountSuspended } });
 
-        // Act
         scenario.Matchmaking.Fail(failure);
         await scenario.ViewModel.SearchTask.WaitAsync(completionTimeout);
-        var dialog = scenario.Navigation.OpenedDialog as GameOverDialogViewModel;
+        GameOverDialogViewModel? dialog =
+            scenario.Navigation.OpenedDialog as GameOverDialogViewModel;
 
-        // Assert
         Assert.AreEqual(Resources.Lang_Btn_Accept, dialog?.ActionButtonText);
     }
 
@@ -70,10 +65,9 @@ public sealed class SearchingOpponentViewModelTests
     [TestMethod]
     [DataRow(false, 7)]
     [DataRow(true, 0)]
-    public async Task SearchTask_CountdownStarts_SwitchesFromSearchToOpponentAsync(
+    public async Task SearchTask_CountdownStarts_StartsSearchingAsync(
         bool isGuest, int opponentAvatarId)
     {
-        // Arrange
         using GameplaySession prepared = CreateGameplaySession();
         var player = new ClientSessionContext
         {
@@ -84,42 +78,133 @@ public sealed class SearchingOpponentViewModelTests
             new PublicMatchSearchContext(player, () => prepared));
         bool wasSearching = scenario.ViewModel.IsSearching;
 
-        // Act
         await scenario.Matchmaking.PublishAsync(CreateCountdown(opponentAvatarId));
 
-        // Assert
         Assert.IsTrue(wasSearching);
+    }
+
+    [TestMethod]
+    [DataRow(false, 7)]
+    [DataRow(true, 0)]
+    public async Task SearchTask_CountdownStarts_StopsSearchingAsync(
+        bool isGuest, int opponentAvatarId)
+    {
+        using GameplaySession prepared = CreateGameplaySession();
+        var player = new ClientSessionContext
+        {
+            PlayerAvatarId = 3,
+            IsGuest = isGuest
+        };
+        await using SearchScenario scenario = new SearchScenario(
+            new PublicMatchSearchContext(player, () => prepared));
+
+        await scenario.Matchmaking.PublishAsync(CreateCountdown(opponentAvatarId));
+
         Assert.IsFalse(scenario.ViewModel.IsSearching);
+    }
+
+    [TestMethod]
+    [DataRow(false, 7)]
+    [DataRow(true, 0)]
+    public async Task SearchTask_CountdownStarts_PreservesPlayerAvatarAsync(
+        bool isGuest, int opponentAvatarId)
+    {
+        using GameplaySession prepared = CreateGameplaySession();
+        var player = new ClientSessionContext
+        {
+            PlayerAvatarId = 3,
+            IsGuest = isGuest
+        };
+        await using SearchScenario scenario = new SearchScenario(
+            new PublicMatchSearchContext(player, () => prepared));
+
+        await scenario.Matchmaking.PublishAsync(CreateCountdown(opponentAvatarId));
+
         Assert.AreEqual(isGuest ? null : player.PlayerAvatarId, scenario.ViewModel.PlayerAvatarId);
+    }
+
+    [TestMethod]
+    [DataRow(false, 7)]
+    [DataRow(true, 0)]
+    public async Task SearchTask_CountdownStarts_ShowsOpponentAvatarAsync(
+        bool isGuest, int opponentAvatarId)
+    {
+        using GameplaySession prepared = CreateGameplaySession();
+        var player = new ClientSessionContext
+        {
+            PlayerAvatarId = 3,
+            IsGuest = isGuest
+        };
+        await using SearchScenario scenario = new SearchScenario(
+            new PublicMatchSearchContext(player, () => prepared));
+
+        await scenario.Matchmaking.PublishAsync(CreateCountdown(opponentAvatarId));
+
         int? expectedOpponentAvatarId = opponentAvatarId == 0 ? null : opponentAvatarId;
         Assert.AreEqual(expectedOpponentAvatarId, scenario.ViewModel.OpponentAvatarId);
     }
 
     [TestMethod]
-    public async Task SearchTask_MatchCancelled_ResetsActiveCountdownAsync()
+    public async Task SearchTask_MatchCancelled_StartsWithActiveCountdownAsync()
     {
-        // Arrange
         await using SearchScenario scenario = new SearchScenario();
         await scenario.Matchmaking.PublishAsync(CreateCountdown(7));
         int previousSeconds = scenario.ViewModel.CountdownSeconds;
 
-        // Act
         await scenario.Matchmaking.PublishAsync(new MatchmakingEvent
         {
             MatchCountdownCancelled = new MatchCountdownCancelled()
         });
 
-        // Assert
         Assert.IsTrue(previousSeconds > 0);
+    }
+
+    [TestMethod]
+    public async Task SearchTask_MatchCancelled_ClearsCountdownAsync()
+    {
+        await using SearchScenario scenario = new SearchScenario();
+        await scenario.Matchmaking.PublishAsync(CreateCountdown(7));
+
+        await scenario.Matchmaking.PublishAsync(new MatchmakingEvent
+        {
+            MatchCountdownCancelled = new MatchCountdownCancelled()
+        });
+
         Assert.AreEqual(0, scenario.ViewModel.CountdownSeconds);
+    }
+
+    [TestMethod]
+    public async Task SearchTask_MatchCancelled_ResumesSearchAsync()
+    {
+        await using SearchScenario scenario = new SearchScenario();
+        await scenario.Matchmaking.PublishAsync(CreateCountdown(7));
+
+        await scenario.Matchmaking.PublishAsync(new MatchmakingEvent
+        {
+            MatchCountdownCancelled = new MatchCountdownCancelled()
+        });
+
         Assert.IsTrue(scenario.ViewModel.IsSearching);
+    }
+
+    [TestMethod]
+    public async Task SearchTask_MatchCancelled_ClearsOpponentAvatarAsync()
+    {
+        await using SearchScenario scenario = new SearchScenario();
+        await scenario.Matchmaking.PublishAsync(CreateCountdown(7));
+
+        await scenario.Matchmaking.PublishAsync(new MatchmakingEvent
+        {
+            MatchCountdownCancelled = new MatchCountdownCancelled()
+        });
+
         Assert.IsNull(scenario.ViewModel.OpponentAvatarId);
     }
 
     [TestMethod]
-    public async Task SearchTask_RequeuedAfterCancellation_PreservesOpponentDisconnectedNoticeAsync()
+    public async Task
+        SearchTask_RequeuedAfterCancellation_PreservesOpponentDisconnectedNoticeAsync()
     {
-        // Arrange
         await using SearchScenario scenario = new SearchScenario();
         await scenario.Matchmaking.PublishAsync(CreateCountdown());
         await scenario.Matchmaking.PublishAsync(new MatchmakingEvent
@@ -127,33 +212,42 @@ public sealed class SearchingOpponentViewModelTests
             MatchCountdownCancelled = new MatchCountdownCancelled()
         });
 
-        // Act
         await scenario.Matchmaking.PublishAsync(new MatchmakingEvent
         {
             SearchQueued = new SearchQueued()
         });
 
-        // Assert
         Assert.AreEqual(GetLocalizedMessage("SearchingOpponent_Msg_OpponentDisconnected"),
             scenario.ViewModel.StatusMessage);
     }
 
     [TestMethod]
-    public async Task CancelCommand_WaitingForMatch_CancelsSearchAndReturnsToMenuAsync()
+    public async Task CancelCommand_WaitingForMatch_CancelsSearchAsync()
     {
-        // Arrange
         await using SearchScenario scenario = new SearchScenario();
         await scenario.Matchmaking.PublishAsync(new MatchmakingEvent
         {
             SearchQueued = new SearchQueued()
         });
 
-        // Act
         scenario.ViewModel.CancelCommand.Execute(null);
         await scenario.ViewModel.SearchTask.WaitAsync(completionTimeout);
 
-        // Assert
         Assert.IsTrue(scenario.Matchmaking.ReadCancellation.IsCancellationRequested);
+    }
+
+    [TestMethod]
+    public async Task CancelCommand_WaitingForMatch_ReturnsToMenuAsync()
+    {
+        await using SearchScenario scenario = new SearchScenario();
+        await scenario.Matchmaking.PublishAsync(new MatchmakingEvent
+        {
+            SearchQueued = new SearchQueued()
+        });
+
+        scenario.ViewModel.CancelCommand.Execute(null);
+        await scenario.ViewModel.SearchTask.WaitAsync(completionTimeout);
+
         CollectionAssert.AreEqual(new[] { nameof(INavigationService.NavigateToMainMenu) },
             scenario.Navigation.Calls.ToArray());
     }
@@ -161,25 +255,21 @@ public sealed class SearchingOpponentViewModelTests
     [TestMethod]
     public async Task SearchTask_GamePrepared_WaitsForStartBeforeNavigatingAsync()
     {
-        // Arrange
         using GameplaySession prepared = CreateGameplaySession();
         PublicMatchSearchContext searchContext = CreateGuestSearchContext(prepared);
         await using SearchScenario scenario = new SearchScenario(searchContext);
 
-        // Act
         await scenario.Matchmaking.PublishAsync(new MatchmakingEvent
         {
             PublicGamePrepared = new PublicGamePrepared { GameId = 42 }
         });
 
-        // Assert
         Assert.HasCount(0, scenario.Navigation.Calls);
     }
 
     [TestMethod]
-    public async Task SearchTask_PublicGameStarted_NavigatesWithIdentityAndPreparedSessionAsync()
+    public async Task SearchTask_PublicGameStarted_NavigatesOnceAsync()
     {
-        // Arrange
         PublicGameStarted game = new PublicGameStarted
         {
             GameId = 42,
@@ -187,21 +277,50 @@ public sealed class SearchingOpponentViewModelTests
             StoneColor = "Black"
         };
         using GameplaySession prepared = CreateGameplaySession();
-        await using SearchScenario scenario = new SearchScenario(CreateGuestSearchContext(prepared));
+        await using SearchScenario scenario =
+            new SearchScenario(CreateGuestSearchContext(prepared));
         await scenario.Matchmaking.PublishAsync(new MatchmakingEvent
         {
             PublicGamePrepared = new PublicGamePrepared { GameId = game.GameId }
         });
         PublicMatchNavigationContext expected = new PublicMatchNavigationContext(
-            game, true, "Guest-Player") { PreparedSession = prepared };
+            game, true, "Guest-Player")
+        {
+            PreparedSession = prepared
+        };
 
-        // Act
         await scenario.Matchmaking.PublishAsync(new MatchmakingEvent { PublicGameStarted = game });
         await scenario.ViewModel.SearchTask.WaitAsync(completionTimeout);
 
-        // Assert
         CollectionAssert.AreEqual(new[] { nameof(INavigationService.NavigateToPublicGame) },
             scenario.Navigation.Calls.ToArray());
+    }
+
+    [TestMethod]
+    public async Task SearchTask_PublicGameStarted_PreservesIdentityAndPreparedSessionAsync()
+    {
+        PublicGameStarted game = new PublicGameStarted
+        {
+            GameId = 42,
+            OpponentName = "Opponent",
+            StoneColor = "Black"
+        };
+        using GameplaySession prepared = CreateGameplaySession();
+        await using SearchScenario scenario =
+            new SearchScenario(CreateGuestSearchContext(prepared));
+        await scenario.Matchmaking.PublishAsync(new MatchmakingEvent
+        {
+            PublicGamePrepared = new PublicGamePrepared { GameId = game.GameId }
+        });
+        PublicMatchNavigationContext expected = new PublicMatchNavigationContext(
+            game, true, "Guest-Player")
+        {
+            PreparedSession = prepared
+        };
+
+        await scenario.Matchmaking.PublishAsync(new MatchmakingEvent { PublicGameStarted = game });
+        await scenario.ViewModel.SearchTask.WaitAsync(completionTimeout);
+
         Assert.AreEqual(expected, scenario.Navigation.LastNavigationArgument);
     }
 
@@ -213,31 +332,26 @@ public sealed class SearchingOpponentViewModelTests
     public async Task SearchTask_StreamFails_ShowsLocalizedFailureMessageAsync(
         StatusCode status, string messageKey)
     {
-        // Arrange
         await using SearchScenario scenario = new SearchScenario();
         await scenario.Matchmaking.PublishAsync(CreateCountdown());
 
-        // Act
         scenario.Matchmaking.Fail(status);
         await scenario.ViewModel.SearchTask.WaitAsync(completionTimeout);
-        GameOverDialogViewModel? dialog = scenario.Navigation.OpenedDialog as GameOverDialogViewModel;
+        GameOverDialogViewModel? dialog =
+            scenario.Navigation.OpenedDialog as GameOverDialogViewModel;
 
-        // Assert
         Assert.AreEqual(GetLocalizedMessage(messageKey), dialog?.Message);
     }
 
     [TestMethod]
     public async Task SearchTask_StreamFails_ReturnsToLobbyBeforeShowingAlertAsync()
     {
-        // Arrange
         await using SearchScenario scenario = new SearchScenario();
         await scenario.Matchmaking.PublishAsync(CreateCountdown());
 
-        // Act
         scenario.Matchmaking.Fail(StatusCode.Unavailable);
         await scenario.ViewModel.SearchTask.WaitAsync(completionTimeout);
 
-        // Assert
         CollectionAssert.AreEqual(new[]
         {
             nameof(INavigationService.NavigateToMainMenu),
@@ -248,65 +362,68 @@ public sealed class SearchingOpponentViewModelTests
     [TestMethod]
     public async Task SearchTask_StreamFails_ShowsConnectionClosedTitleAsync()
     {
-        // Arrange
         await using SearchScenario scenario = new SearchScenario();
         await scenario.Matchmaking.PublishAsync(CreateCountdown());
 
-        // Act
         scenario.Matchmaking.Fail(StatusCode.Unavailable);
         await scenario.ViewModel.SearchTask.WaitAsync(completionTimeout);
-        GameOverDialogViewModel? dialog = scenario.Navigation.OpenedDialog as GameOverDialogViewModel;
+        GameOverDialogViewModel? dialog =
+            scenario.Navigation.OpenedDialog as GameOverDialogViewModel;
 
-        // Assert
-        Assert.AreEqual(GetLocalizedMessage("SearchingOpponent_Title_ConnectionClosed"), dialog?.Title);
+        Assert.AreEqual(GetLocalizedMessage("SearchingOpponent_Title_ConnectionClosed"),
+            dialog?.Title);
     }
 
     [TestMethod]
-    public async Task SearchTask_StreamFails_ResetsActiveCountdownAsync()
+    public async Task SearchTask_StreamFails_StartsWithActiveCountdownAsync()
     {
-        // Arrange
         await using SearchScenario scenario = new SearchScenario();
         await scenario.Matchmaking.PublishAsync(CreateCountdown());
         int previousSeconds = scenario.ViewModel.CountdownSeconds;
 
-        // Act
         scenario.Matchmaking.Fail(StatusCode.Unavailable);
         await scenario.ViewModel.SearchTask.WaitAsync(completionTimeout);
 
-        // Assert
         Assert.IsTrue(previousSeconds > 0);
+    }
+
+    [TestMethod]
+    public async Task SearchTask_StreamFails_ClearsCountdownAsync()
+    {
+        await using SearchScenario scenario = new SearchScenario();
+        await scenario.Matchmaking.PublishAsync(CreateCountdown());
+
+        scenario.Matchmaking.Fail(StatusCode.Unavailable);
+        await scenario.ViewModel.SearchTask.WaitAsync(completionTimeout);
+
         Assert.AreEqual(0, scenario.ViewModel.CountdownSeconds);
     }
 
     [TestMethod]
     public async Task SearchTask_StreamEndsNormally_ShowsConnectionClosedMessageAsync()
     {
-        // Arrange
         await using SearchScenario scenario = new SearchScenario();
         await scenario.Matchmaking.PublishAsync(CreateCountdown());
 
-        // Act
         scenario.Matchmaking.Complete();
         await scenario.ViewModel.SearchTask.WaitAsync(completionTimeout);
-        GameOverDialogViewModel? dialog = scenario.Navigation.OpenedDialog as GameOverDialogViewModel;
+        GameOverDialogViewModel? dialog =
+            scenario.Navigation.OpenedDialog as GameOverDialogViewModel;
 
-        // Assert
-        Assert.AreEqual(GetLocalizedMessage("SearchingOpponent_Err_ConnectionClosed"), dialog?.Message);
+        Assert.AreEqual(GetLocalizedMessage("SearchingOpponent_Err_ConnectionClosed"),
+            dialog?.Message);
     }
 
     [TestMethod]
     public async Task SearchTask_InvalidGuestIdentity_ReturnsToLoginAsync()
     {
-        // Arrange
         using GameplaySession prepared = CreateGameplaySession();
         await using SearchScenario scenario = new SearchScenario(
             CreateGuestSearchContext(prepared));
 
-        // Act
         scenario.Matchmaking.Fail(StatusCode.Unauthenticated);
         await scenario.ViewModel.SearchTask.WaitAsync(completionTimeout);
 
-        // Assert
         CollectionAssert.AreEqual(new[] { nameof(INavigationService.SignOutAfterSessionExpired) },
             scenario.Navigation.Calls.ToArray());
     }
@@ -314,17 +431,14 @@ public sealed class SearchingOpponentViewModelTests
     [TestMethod]
     public async Task SearchTask_InvalidGuestIdentity_CancelsSearchAsync()
     {
-        // Arrange
         using GameplaySession prepared = CreateGameplaySession();
         await using SearchScenario scenario = new SearchScenario(
             CreateGuestSearchContext(prepared));
         await scenario.Matchmaking.PublishAsync(CreateCountdown());
 
-        // Act
         scenario.Matchmaking.Fail(StatusCode.Unauthenticated);
         await scenario.ViewModel.SearchTask.WaitAsync(completionTimeout);
 
-        // Assert
         Assert.IsTrue(scenario.Matchmaking.ReadCancellation.IsCancellationRequested);
     }
 
@@ -369,17 +483,27 @@ public sealed class SearchingOpponentViewModelTests
                 DispatchProxy.Create<INavigationService, RecordingNavigationProxy>();
             Navigation = (RecordingNavigationProxy)navigation;
             Matchmaking = new ControlledMatchmakingClient();
-            PublicMatchSearchContext effectiveContext = searchContext ?? new PublicMatchSearchContext(
+            PublicMatchSearchContext effectiveContext = searchContext
+                ?? new PublicMatchSearchContext(
                 new ClientSessionContext { PlayerName = "Player" },
-                () => throw new InvalidOperationException("This scenario must not prepare a game."));
+                () => throw new InvalidOperationException("Game preparation is not expected."));
             ViewModel = new SearchingOpponentViewModel(navigation, Matchmaking, effectiveContext);
         }
 
-        public RecordingNavigationProxy Navigation { get; }
+        public RecordingNavigationProxy Navigation
+        {
+            get;
+        }
 
-        public ControlledMatchmakingClient Matchmaking { get; }
+        public ControlledMatchmakingClient Matchmaking
+        {
+            get;
+        }
 
-        public SearchingOpponentViewModel ViewModel { get; }
+        public SearchingOpponentViewModel ViewModel
+        {
+            get;
+        }
 
         public async ValueTask DisposeAsync()
         {
@@ -395,7 +519,10 @@ public sealed class SearchingOpponentViewModelTests
             _events = Channel.CreateUnbounded<
                 (MatchmakingEvent Notification, TaskCompletionSource Processed)>();
 
-        public CancellationToken ReadCancellation { get; private set; }
+        public CancellationToken ReadCancellation
+        {
+            get; private set;
+        }
 
         public async Task PublishAsync(MatchmakingEvent notification)
         {

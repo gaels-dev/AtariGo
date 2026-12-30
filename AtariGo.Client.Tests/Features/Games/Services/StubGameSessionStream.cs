@@ -10,20 +10,17 @@ namespace AtariGo.Client.Tests.Features.Games.Services;
 
 internal sealed class StubGameSessionStream : IGameSessionStream
 {
+    private const string SimulatedLostConfirmation = "Simulated lost confirmation.";
+
     private readonly Channel<GameSessionServerEvent> _events =
         Channel.CreateUnbounded<GameSessionServerEvent>();
 
-    public ConcurrentQueue<GameSessionClientEvent> Sent { get; } = new();
+    public ConcurrentQueue<GameSessionClientEvent> Sent { get; } =
+        new ConcurrentQueue<GameSessionClientEvent>();
 
-    public bool FailSend
-    {
-        get; set;
-    }
+    public bool FailSend { get; set; }
 
-    public Exception? SendFailure
-    {
-        get; set;
-    }
+    public Exception? SendFailure { get; set; }
 
     public TaskCompletionSource? CompleteGate { get; set; }
 
@@ -33,20 +30,11 @@ internal sealed class StubGameSessionStream : IGameSessionStream
 
     public bool KeepResponseOpen { get; set; }
 
-    public TaskCompletionSource? SendCompletion
-    {
-        get; set;
-    }
+    public TaskCompletionSource? SendCompletion { get; set; }
 
-    public bool IsDisposed
-    {
-        get; private set;
-    }
+    public bool IsDisposed { get; private set; }
 
-    public CancellationToken ReadCancellation
-    {
-        get; private set;
-    }
+    public CancellationToken ReadCancellation { get; private set; }
 
     public void Publish(GameSessionServerEvent serverEvent)
     {
@@ -90,13 +78,16 @@ internal sealed class StubGameSessionStream : IGameSessionStream
 
     public Task SendChatMessageAsync(string text, CancellationToken cancellationToken)
     {
-        return SendEventAsync(new GameSessionClientEvent
-        {
-            SendChatMessage = new SendChatMessage { Text = text }
-        }, cancellationToken);
+        return SendEventAsync(
+            new GameSessionClientEvent
+            {
+                SendChatMessage = new SendChatMessage { Text = text }
+            },
+            cancellationToken);
     }
 
-    public async Task SendEventAsync(GameSessionClientEvent clientEvent,
+    public async Task SendEventAsync(
+        GameSessionClientEvent clientEvent,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -107,7 +98,7 @@ internal sealed class StubGameSessionStream : IGameSessionStream
         }
         if (FailSend)
         {
-            throw new IOException("Simulated lost confirmation.");
+            throw new IOException(SimulatedLostConfirmation);
         }
         if (SendCompletion is not null)
         {

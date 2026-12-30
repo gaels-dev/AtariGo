@@ -13,47 +13,40 @@ public sealed class StubAuthenticationClient : IAuthenticationClient
         _login = login;
     }
 
-    public Func<CancellationToken, Task<LoginAttemptResult>> Verify
-    {
-        get; set;
-    } =
+    public Func<CancellationToken, Task<LoginAttemptResult>> Verify { get; set; } =
         _ => Task.FromResult(new LoginAttemptResult { Status = LoginAttemptStatus.InvalidCode });
 
-    public Func<CancellationToken, Task<LoginAttemptResult>> Resend
-    {
-        get; set;
-    } =
+    public Func<CancellationToken, Task<LoginAttemptResult>> Resend { get; set; } =
         _ => Task.FromResult(new LoginAttemptResult
         {
             Status = LoginAttemptStatus.ChallengeRequired
         });
 
-    public int VerificationCalls
-    {
-        get; private set;
-    }
+    public int VerificationCalls { get; private set; }
 
     public int ResendCalls { get; private set; }
 
-    public int CancellationCalls
-    {
-        get; private set;
-    }
+    public int CancellationCalls { get; private set; }
 
-    public Task<LoginAttemptResult> LoginAsync(string identifier, string password,
+    public Task<LoginAttemptResult> LoginAsync(
+        string identifier,
+        string password,
         CancellationToken cancellationToken = default)
     {
         return _login(cancellationToken);
     }
 
-    public Task<LoginAttemptResult> VerifyLoginCodeAsync(string token, string code,
+    public Task<LoginAttemptResult> VerifyLoginCodeAsync(
+        string token,
+        string code,
         CancellationToken cancellationToken)
     {
         VerificationCalls++;
         return Verify(cancellationToken);
     }
 
-    public Task<LoginAttemptResult> ResendLoginCodeAsync(string token,
+    public Task<LoginAttemptResult> ResendLoginCodeAsync(
+        string token,
         CancellationToken cancellationToken)
     {
         ResendCalls++;

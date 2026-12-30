@@ -5,33 +5,29 @@ namespace AtariGo.Client.Tests.Features.Authentication.Services;
 
 public sealed class StubPasswordRecoveryClient : IPasswordRecoveryClient
 {
-    public Task<PasswordRecoveryResult> Response
-    {
-        get; set;
-    } =
+    private const int DefaultRetryAfterSeconds = 30;
+
+    public Task<PasswordRecoveryResult> Response { get; set; } =
         Task.FromResult(PasswordRecoveryResult.Reset);
 
-    public CancellationToken RequestToken
-    {
-        get; private set;
-    }
+    public CancellationToken RequestToken { get; private set; }
 
-    public int ResetCalls
-    {
-        get; private set;
-    }
+    public int ResetCalls { get; private set; }
 
     public int RequestCalls { get; private set; }
 
-    public Task<PasswordRecoveryRequestResult> RequestAsync(string identifier,
+    public Task<PasswordRecoveryRequestResult> RequestAsync(
+        string identifier,
         CancellationToken cancellationToken)
     {
         RequestCalls++;
-        return Task.FromResult(
-            new PasswordRecoveryRequestResult(PasswordRecoveryResult.Accepted, 30));
+        return Task.FromResult(new PasswordRecoveryRequestResult(
+            PasswordRecoveryResult.Accepted,
+            DefaultRetryAfterSeconds));
     }
 
-    public Task<PasswordRecoveryResult> ResetAsync(PasswordRecoveryInput input,
+    public Task<PasswordRecoveryResult> ResetAsync(
+        PasswordRecoveryInput input,
         CancellationToken cancellationToken)
     {
         RequestToken = cancellationToken;

@@ -2,13 +2,13 @@ using System.Reflection;
 
 using Grpc.Core;
 
-using AtariGo.Client.Tests.Features.Rooms.Support;
-using AtariGo.Client.Tests.Shared.Commands;
-using AtariGo.Client.Tests.Shared.Services.Navigation;
 using AtariGo.Client.Features.Rooms.Models;
 using AtariGo.Client.Features.Rooms.ViewModels;
 using AtariGo.Client.Shared.Models;
 using AtariGo.Client.Shared.Services.Navigation;
+using AtariGo.Client.Tests.Features.Rooms.Support;
+using AtariGo.Client.Tests.Shared.Commands;
+using AtariGo.Client.Tests.Shared.Services.Navigation;
 using AtariGo.Contracts;
 
 namespace AtariGo.Client.Tests.Features.Rooms.ViewModels;
@@ -20,7 +20,6 @@ public sealed class CreatePrivateRoomViewModelTests
     [TestMethod]
     public async Task CreateRoomCommand_SuspendedAccount_ShowsNoticeWithoutEnteringRoomAsync()
     {
-        // Arrange
         INavigationService navigation =
             DispatchProxy.Create<INavigationService, RecordingNavigationProxy>();
         var failure = new RpcException(new Status(StatusCode.PermissionDenied, "Suspended"),
@@ -28,10 +27,8 @@ public sealed class CreatePrivateRoomViewModelTests
         var client = new StubRoomsClient { CreationFailure = failure };
         using var model = new CreatePrivateRoomViewModel(navigation, client);
 
-        // Act
         await CommandExecution.ExecuteAsync(model.CreateRoomCommand, null);
 
-        // Assert
         CollectionAssert.AreEqual(new[] { nameof(INavigationService.OpenDialog) },
             ((RecordingNavigationProxy)navigation).Calls.ToArray());
     }
@@ -39,36 +36,29 @@ public sealed class CreatePrivateRoomViewModelTests
     [TestMethod]
     public void CaptureGoals_NewRoom_OffersPrivateOptions()
     {
-        // Arrange
         INavigationService navigation =
             DispatchProxy.Create<INavigationService, RecordingNavigationProxy>();
 
-        // Act
         using CreatePrivateRoomViewModel model = new CreatePrivateRoomViewModel(
             navigation, new StubRoomsClient());
 
-        // Assert
         CollectionAssert.AreEqual(new[] { 1, 3, 5 }, model.CaptureGoals.ToArray());
     }
 
     [TestMethod]
     public void SelectedCaptureGoal_NewRoom_DefaultsToOneCapture()
     {
-        // Arrange
         INavigationService navigation =
             DispatchProxy.Create<INavigationService, RecordingNavigationProxy>();
 
-        // Act
         using var model = new CreatePrivateRoomViewModel(navigation, new StubRoomsClient());
 
-        // Assert
         Assert.AreEqual(1, model.SelectedCaptureGoal);
     }
 
     [TestMethod]
-    public async Task CreateRoomCommand_ConfirmedByServer_OpensPrivateLobbyAsync()
+    public async Task CreateRoomCommand_ConfirmedByServer_SendsCaptureGoalAsync()
     {
-        // Arrange
         INavigationService navigation =
             DispatchProxy.Create<INavigationService, RecordingNavigationProxy>();
         var client = new StubRoomsClient();
@@ -78,11 +68,25 @@ public sealed class CreatePrivateRoomViewModelTests
             SelectedCaptureGoal = 3
         };
 
-        // Act
         await CommandExecution.ExecuteAsync(viewModel.CreateRoomCommand, null);
 
-        // Assert
         Assert.AreEqual(3, client.CreatedConfiguration?.CaptureGoal);
+    }
+
+    [TestMethod]
+    public async Task CreateRoomCommand_ConfirmedByServer_OpensPrivateLobbyAsync()
+    {
+        INavigationService navigation =
+            DispatchProxy.Create<INavigationService, RecordingNavigationProxy>();
+        var client = new StubRoomsClient();
+        client.Room.Configuration.CaptureGoal = 3;
+        using var viewModel = new CreatePrivateRoomViewModel(navigation, client)
+        {
+            SelectedCaptureGoal = 3
+        };
+
+        await CommandExecution.ExecuteAsync(viewModel.CreateRoomCommand, null);
+
         RecordingNavigationProxy recorder = (RecordingNavigationProxy)navigation;
         CollectionAssert.AreEqual(
             new[] { nameof(INavigationService.NavigateToPrivateRoomLobby) },
@@ -92,7 +96,6 @@ public sealed class CreatePrivateRoomViewModelTests
     [TestMethod]
     public async Task CreateRoomCommand_InvitationRecipient_PreservesSelectionInPrivateLobbyAsync()
     {
-        // Arrange
         INavigationService navigation =
             DispatchProxy.Create<INavigationService, RecordingNavigationProxy>();
         using var model = new CreatePrivateRoomViewModel(navigation, new StubRoomsClient())
@@ -100,10 +103,8 @@ public sealed class CreatePrivateRoomViewModelTests
             InvitationRecipientUserId = 7
         };
 
-        // Act
         await CommandExecution.ExecuteAsync(model.CreateRoomCommand, null);
 
-        // Assert
         RecordingNavigationProxy recorder = (RecordingNavigationProxy)navigation;
         PrivateRoomNavigationContext? context =
             recorder.LastNavigationArgument as PrivateRoomNavigationContext;
@@ -111,9 +112,8 @@ public sealed class CreatePrivateRoomViewModelTests
     }
 
     [TestMethod]
-    public void CancelCommand_InvitationRecipient_ReturnsToMenuWithoutCreatingRoom()
+    public void CancelCommand_InvitationRecipient_DoesNotCreateRoom()
     {
-        // Arrange
         INavigationService navigation =
             DispatchProxy.Create<INavigationService, RecordingNavigationProxy>();
         var client = new StubRoomsClient();
@@ -122,11 +122,24 @@ public sealed class CreatePrivateRoomViewModelTests
             InvitationRecipientUserId = 7
         };
 
-        // Act
         model.CancelCommand.Execute(null);
 
-        // Assert
         Assert.IsNull(client.CreatedConfiguration);
+    }
+
+    [TestMethod]
+    public void CancelCommand_InvitationRecipient_ReturnsToMenu()
+    {
+        INavigationService navigation =
+            DispatchProxy.Create<INavigationService, RecordingNavigationProxy>();
+        var client = new StubRoomsClient();
+        using var model = new CreatePrivateRoomViewModel(navigation, client)
+        {
+            InvitationRecipientUserId = 7
+        };
+
+        model.CancelCommand.Execute(null);
+
         RecordingNavigationProxy recorder = (RecordingNavigationProxy)navigation;
         CollectionAssert.AreEqual(new[] { nameof(INavigationService.NavigateToMainMenu) },
             recorder.Calls.ToArray());

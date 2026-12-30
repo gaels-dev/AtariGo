@@ -13,41 +13,89 @@ namespace AtariGo.Client.Tests.Features.Matchmaking.Services;
 public sealed class GrpcMatchmakingClientTests
 {
     private const int TestTimeoutSeconds = 8;
+    private const string LocalServerUrl = "http://localhost";
+    private const string UnresponsiveRequestMessage =
+        "The unresponsive request should be cancelled.";
 
     [TestMethod]
-    public async Task SearchPublicMatchAsync_NoInitialResponse_ReportsTimeoutAsync()
+    public async Task SearchPublicMatchAsync_NoInitialResponse_ThrowsClientRequestExceptionAsync()
     {
-        // Arrange
-        var handler = new UnresponsiveMatchmakingHandler();
-        var options = new GrpcChannelOptions
+        UnresponsiveMatchmakingHandler handler = new UnresponsiveMatchmakingHandler();
+        GrpcChannelOptions options = new GrpcChannelOptions
         {
             HttpHandler = handler,
             DisposeHttpClient = true
         };
-        using GrpcChannel channel = GrpcChannel.ForAddress("http://localhost", options);
-        var client = new GrpcMatchmakingClient(null, null, channel.CreateCallInvoker());
+        using GrpcChannel channel = GrpcChannel.ForAddress(LocalServerUrl, options);
+        GrpcMatchmakingClient client = new GrpcMatchmakingClient(
+            null,
+            null,
+            channel.CreateCallInvoker());
         using CancellationTokenSource testTimeout = new CancellationTokenSource(
             TimeSpan.FromSeconds(TestTimeoutSeconds));
         await using IAsyncEnumerator<MatchmakingEvent> search =
             client.SearchPublicMatchAsync(testTimeout.Token).GetAsyncEnumerator();
 
-        // Act
         Task<bool> initialRead = search.MoveNextAsync().AsTask();
 
-        // Assert
-        ClientRequestException exception = await Assert.ThrowsExactlyAsync<ClientRequestException>(
-            () => initialRead);
-        Assert.AreEqual(ClientFailureReason.Timeout, exception.Reason);
-        Assert.IsFalse(testTimeout.IsCancellationRequested);
+        await Assert.ThrowsExactlyAsync<ClientRequestException>(() => initialRead);
+    }
+
+    [TestMethod]
+    public async Task SearchPublicMatchAsync_NoInitialResponse_ReportsTimeoutReasonAsync()
+    {
+        (ClientRequestException? exception, _) = await RunUnresponsiveSearchAsync();
+
+        Assert.AreEqual(ClientFailureReason.Timeout, exception?.Reason);
+    }
+
+    [TestMethod]
+    public async Task SearchPublicMatchAsync_NoInitialResponse_DoesNotExhaustTestTimeoutAsync()
+    {
+        (_, bool testTimedOut) = await RunUnresponsiveSearchAsync();
+
+        Assert.IsFalse(testTimedOut);
+    }
+
+    private static async Task<(ClientRequestException? Exception, bool TestTimedOut)>
+        RunUnresponsiveSearchAsync()
+    {
+        UnresponsiveMatchmakingHandler handler = new UnresponsiveMatchmakingHandler();
+        GrpcChannelOptions options = new GrpcChannelOptions
+        {
+            HttpHandler = handler,
+            DisposeHttpClient = true
+        };
+        using GrpcChannel channel = GrpcChannel.ForAddress(LocalServerUrl, options);
+        GrpcMatchmakingClient client = new GrpcMatchmakingClient(
+            null,
+            null,
+            channel.CreateCallInvoker());
+        using CancellationTokenSource testTimeout = new CancellationTokenSource(
+            TimeSpan.FromSeconds(TestTimeoutSeconds));
+        await using IAsyncEnumerator<MatchmakingEvent> search =
+            client.SearchPublicMatchAsync(testTimeout.Token).GetAsyncEnumerator();
+
+        try
+        {
+            await search.MoveNextAsync();
+        }
+        catch (ClientRequestException exception)
+        {
+            return (exception, testTimeout.IsCancellationRequested);
+        }
+
+        return (null, testTimeout.IsCancellationRequested);
     }
 
     private sealed class UnresponsiveMatchmakingHandler : HttpMessageHandler
     {
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
             CancellationToken cancellationToken)
         {
             await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
-            throw new InvalidOperationException("The unresponsive request should be cancelled.");
+            throw new InvalidOperationException(UnresponsiveRequestMessage);
         }
     }
 }

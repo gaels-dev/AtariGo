@@ -1,5 +1,4 @@
 using AtariGo.Client.Features.Games.Models;
-using AtariGo.Client.Shared.Services;
 using AtariGo.Contracts;
 
 namespace AtariGo.Client.Tests.Features.Games.Services;
@@ -8,92 +7,243 @@ namespace AtariGo.Client.Tests.Features.Games.Services;
 [TestCategory("Unit")]
 public sealed class GameplaySessionApplicationExitTests
 {
+    private const int SingleEvent = 1;
+    private const int TwoEvents = 2;
+    private const int SingleConnection = 1;
+    private const int FirstMoveX = 0;
+    private const int FirstMoveY = 1;
+    private const int SecondMoveX = 1;
+    private const int SecondMoveY = 1;
+    private const int ExitTimeoutSeconds = 5;
+    private const int NoResponseTimeoutSeconds = 10;
+    private const string CompletedStatus = "Completed";
+    private const string InvalidActionRejection = "InvalidAction";
+
     [TestMethod]
-    public async Task SurrenderAndCloseAsync_AcceptedResponse_ClosesAfterConfirmationAsync()
+    public async Task SurrenderAndCloseAsync_RepeatedCall_ReturnsSameTaskAsync()
     {
         StubGameSessionStream stream = new StubGameSessionStream();
         await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
-        await context.StartAsync();
-
-        Task exit = context.Session.SurrenderAndCloseAsync(CancellationToken.None);
-        Task repeated = context.Session.SurrenderAndCloseAsync(CancellationToken.None);
-        await WaitForSentCountAsync(stream, 1);
-        bool waited = !exit.IsCompleted && !stream.IsDisposed && !stream.IsCompleting;
-        stream.Publish(AcceptAction(stream.Sent.Single().Surrender.ActionId));
-        await exit.WaitAsync(TimeSpan.FromSeconds(5));
+        (Task exit, Task repeated, _) = await RunAcceptedExitAsync(context, stream);
 
         Assert.AreSame(exit, repeated);
-        Assert.IsTrue(waited);
-        Assert.IsTrue(stream.IsCompleting);
-        Assert.IsFalse(stream.WasCancelledBeforeCompletion);
-        Assert.IsTrue(stream.IsDisposed);
-        Assert.AreEqual(1, context.Client.ConnectCount);
     }
 
     [TestMethod]
-    public async Task SurrenderAndCloseAsync_MovePending_WaitsBeforeSendingSurrenderAsync()
+    public async Task SurrenderAndCloseAsync_AcceptedResponse_WaitsForConfirmationAsync()
+    {
+        StubGameSessionStream stream = new StubGameSessionStream();
+        await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
+        (_, _, bool waited) = await RunAcceptedExitAsync(context, stream);
+
+        Assert.IsTrue(waited);
+    }
+
+    [TestMethod]
+    public async Task SurrenderAndCloseAsync_AcceptedResponse_CompletesStreamAsync()
+    {
+        StubGameSessionStream stream = new StubGameSessionStream();
+        await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
+        await RunAcceptedExitAsync(context, stream);
+
+        Assert.IsTrue(stream.IsCompleting);
+    }
+
+    [TestMethod]
+    public async Task SurrenderAndCloseAsync_AcceptedResponse_DoesNotCancelBeforeCompletionAsync()
+    {
+        StubGameSessionStream stream = new StubGameSessionStream();
+        await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
+        await RunAcceptedExitAsync(context, stream);
+
+        Assert.IsFalse(stream.WasCancelledBeforeCompletion);
+    }
+
+    [TestMethod]
+    public async Task SurrenderAndCloseAsync_AcceptedResponse_DisposesStreamAsync()
+    {
+        StubGameSessionStream stream = new StubGameSessionStream();
+        await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
+        await RunAcceptedExitAsync(context, stream);
+
+        Assert.IsTrue(stream.IsDisposed);
+    }
+
+    [TestMethod]
+    public async Task SurrenderAndCloseAsync_AcceptedResponse_ConnectsOnceAsync()
+    {
+        StubGameSessionStream stream = new StubGameSessionStream();
+        await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
+        await RunAcceptedExitAsync(context, stream);
+
+        Assert.AreEqual(SingleConnection, context.Client.ConnectCount);
+    }
+
+    [TestMethod]
+    public async Task SurrenderAndCloseAsync_MovePending_IgnoresSecondMoveBeforeSendingAsync()
     {
         StubGameSessionStream stream = new StubGameSessionStream();
         await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
         await context.StartAsync();
-        await context.Session.SubmitMoveAsync(0, 1, CancellationToken.None);
+        await context.Session.SubmitMoveAsync(FirstMoveX, FirstMoveY, CancellationToken.None);
 
         Task exit = context.Session.SurrenderAndCloseAsync(CancellationToken.None);
-        await context.Session.SubmitMoveAsync(1, 1, CancellationToken.None);
-        Assert.AreEqual(1, stream.Sent.Count);
+        await context.Session.SubmitMoveAsync(SecondMoveX, SecondMoveY, CancellationToken.None);
+        int countWhilePending = stream.Sent.Count;
         stream.Publish(AcceptAction(stream.Sent.Single().SubmitMove.ActionId));
-        await WaitForSentCountAsync(stream, 2);
-        GameSessionClientEvent surrender = stream.Sent.Last();
-        stream.Publish(AcceptAction(surrender.Surrender.ActionId));
-        await exit.WaitAsync(TimeSpan.FromSeconds(5));
+        await WaitForSentCountAsync(stream, TwoEvents);
+        stream.Publish(AcceptAction(stream.Sent.Last().Surrender.ActionId));
+        await exit.WaitAsync(TimeSpan.FromSeconds(ExitTimeoutSeconds));
 
-        Assert.IsNotNull(surrender.Surrender);
-        Assert.IsTrue(stream.IsCompleting);
-        Assert.AreEqual(2, stream.Sent.Count);
+        Assert.AreEqual(SingleEvent, countWhilePending);
     }
 
     [TestMethod]
-    public async Task SurrenderAndCloseAsync_NoResponse_AbortsWithoutInventingAResultAsync()
+    public async Task SurrenderAndCloseAsync_MovePending_SendsSurrenderAfterMoveAsync()
     {
         StubGameSessionStream stream = new StubGameSessionStream();
         await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
-        await context.StartAsync();
+        GameSessionClientEvent surrender = await RunMovePendingExitAsync(context, stream);
 
+        Assert.IsNotNull(surrender.Surrender);
+    }
+
+    [TestMethod]
+    public async Task SurrenderAndCloseAsync_MovePending_CompletesStreamAsync()
+    {
+        StubGameSessionStream stream = new StubGameSessionStream();
+        await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
+        await RunMovePendingExitAsync(context, stream);
+
+        Assert.IsTrue(stream.IsCompleting);
+    }
+
+    [TestMethod]
+    public async Task SurrenderAndCloseAsync_MovePending_SendsTwoEventsTotalAsync()
+    {
+        StubGameSessionStream stream = new StubGameSessionStream();
+        await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
+        await RunMovePendingExitAsync(context, stream);
+
+        Assert.AreEqual(TwoEvents, stream.Sent.Count);
+    }
+
+    [TestMethod]
+    public async Task SurrenderAndCloseAsync_NoResponse_DoesNotCompleteStreamAsync()
+    {
+        StubGameSessionStream stream = new StubGameSessionStream();
+        await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
+        await RunNoResponseExitAsync(context, stream);
+
+        Assert.IsFalse(stream.IsCompleting);
+    }
+
+    [TestMethod]
+    public async Task SurrenderAndCloseAsync_NoResponse_CancelsReadStreamAsync()
+    {
+        StubGameSessionStream stream = new StubGameSessionStream();
+        await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
+        await RunNoResponseExitAsync(context, stream);
+
+        Assert.IsTrue(stream.ReadCancellation.IsCancellationRequested);
+    }
+
+    [TestMethod]
+    public async Task SurrenderAndCloseAsync_NoResponse_SendsOnlySurrenderAsync()
+    {
+        StubGameSessionStream stream = new StubGameSessionStream();
+        await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
+        await RunNoResponseExitAsync(context, stream);
+
+        Assert.AreEqual(SingleEvent, stream.Sent.Count);
+    }
+
+    [TestMethod]
+    public async Task SurrenderAndCloseAsync_NoResponse_DoesNotInventCompletedStatusAsync()
+    {
+        StubGameSessionStream stream = new StubGameSessionStream();
+        await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
+        await RunNoResponseExitAsync(context, stream);
+
+        bool hasCompletedSnapshot = context.Updates.Any(
+            update => update.ServerEvent?.Snapshot?.Status == CompletedStatus);
+
+        Assert.IsFalse(hasCompletedSnapshot);
+    }
+
+    [TestMethod]
+    public async Task SurrenderAndCloseAsync_RejectedResponse_WaitsForCancellationAsync()
+    {
+        StubGameSessionStream stream = new StubGameSessionStream();
+        await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
+        bool waited = await RunRejectedExitAsync(context, stream);
+
+        Assert.IsTrue(waited);
+    }
+
+    [TestMethod]
+    public async Task SurrenderAndCloseAsync_RejectedResponse_DoesNotCompleteStreamAsync()
+    {
+        StubGameSessionStream stream = new StubGameSessionStream();
+        await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
+        await RunRejectedExitAsync(context, stream);
+
+        Assert.IsFalse(stream.IsCompleting);
+    }
+
+    private static async Task<(Task Exit, Task Repeated, bool Waited)> RunAcceptedExitAsync(
+        GameplaySessionTestContext context,
+        StubGameSessionStream stream)
+    {
+        await context.StartAsync();
+        Task exit = context.Session.SurrenderAndCloseAsync(CancellationToken.None);
+        Task repeated = context.Session.SurrenderAndCloseAsync(CancellationToken.None);
+        await WaitForSentCountAsync(stream, SingleEvent);
+        bool waited = !exit.IsCompleted && !stream.IsDisposed && !stream.IsCompleting;
+        stream.Publish(AcceptAction(stream.Sent.Single().Surrender.ActionId));
+        await exit.WaitAsync(TimeSpan.FromSeconds(ExitTimeoutSeconds));
+        return (exit, repeated, waited);
+    }
+
+    private static async Task<GameSessionClientEvent> RunMovePendingExitAsync(
+        GameplaySessionTestContext context,
+        StubGameSessionStream stream)
+    {
+        await context.StartAsync();
+        await context.Session.SubmitMoveAsync(FirstMoveX, FirstMoveY, CancellationToken.None);
+        Task exit = context.Session.SurrenderAndCloseAsync(CancellationToken.None);
+        await context.Session.SubmitMoveAsync(SecondMoveX, SecondMoveY, CancellationToken.None);
+        stream.Publish(AcceptAction(stream.Sent.Single().SubmitMove.ActionId));
+        await WaitForSentCountAsync(stream, TwoEvents);
+        GameSessionClientEvent surrender = stream.Sent.Last();
+        stream.Publish(AcceptAction(surrender.Surrender.ActionId));
+        await exit.WaitAsync(TimeSpan.FromSeconds(ExitTimeoutSeconds));
+        return surrender;
+    }
+
+    private static async Task RunNoResponseExitAsync(
+        GameplaySessionTestContext context,
+        StubGameSessionStream stream)
+    {
+        await context.StartAsync();
         await context.Session.SurrenderAndCloseAsync(CancellationToken.None)
-            .WaitAsync(TimeSpan.FromSeconds(10));
+            .WaitAsync(TimeSpan.FromSeconds(NoResponseTimeoutSeconds));
         bool IsStreamDisposed()
         {
             return stream.IsDisposed;
         }
         await GameplaySessionTestContext.WaitUntilAsync(IsStreamDisposed);
-
-        Assert.IsFalse(stream.IsCompleting);
-        Assert.IsTrue(stream.ReadCancellation.IsCancellationRequested);
-        Assert.AreEqual(1, stream.Sent.Count);
-        foreach (GameplaySessionUpdate update in context.Updates)
-        {
-            if (update.ServerEvent?.Snapshot is GameSessionSnapshot snapshot)
-            {
-                Assert.AreNotEqual("Completed", snapshot.Status);
-            }
-        }
     }
 
-    [TestMethod]
-    public async Task
-        SurrenderAndCloseAsync_RejectedResponse_DoesNotTreatRejectionAsAcceptanceAsync()
+    private static async Task<bool> RunRejectedExitAsync(
+        GameplaySessionTestContext context,
+        StubGameSessionStream stream)
     {
-        StubGameSessionStream stream = new StubGameSessionStream();
-        await using GameplaySessionTestContext context = new GameplaySessionTestContext(stream);
         await context.StartAsync();
         using CancellationTokenSource cancellation = new CancellationTokenSource();
         Task exit = context.Session.SurrenderAndCloseAsync(cancellation.Token);
-        await WaitForSentCountAsync(stream, 1);
-        GameSessionServerEvent rejected = AcceptAction(stream.Sent.Single().Surrender.ActionId);
-        rejected.ActionResult.IsAccepted = false;
-        rejected.ActionResult.Rejection = "InvalidAction";
-
-        stream.Publish(rejected);
+        await WaitForSentCountAsync(stream, SingleEvent);
+        stream.Publish(RejectAction(stream.Sent.Single().Surrender.ActionId));
         bool HasMatchingResult()
         {
             return context.Updates.Last().IsMatchingActionResult;
@@ -101,10 +251,8 @@ public sealed class GameplaySessionApplicationExitTests
         await GameplaySessionTestContext.WaitUntilAsync(HasMatchingResult);
         bool waited = !exit.IsCompleted && !stream.IsCompleting;
         cancellation.Cancel();
-        await exit.WaitAsync(TimeSpan.FromSeconds(5));
-
-        Assert.IsTrue(waited);
-        Assert.IsFalse(stream.IsCompleting);
+        await exit.WaitAsync(TimeSpan.FromSeconds(ExitTimeoutSeconds));
+        return waited;
     }
 
     private static Task WaitForSentCountAsync(StubGameSessionStream stream, int count)
@@ -120,7 +268,24 @@ public sealed class GameplaySessionApplicationExitTests
     {
         return new GameSessionServerEvent
         {
-            ActionResult = new GameActionResponse { ActionId = actionId, IsAccepted = true }
+            ActionResult = new GameActionResponse
+            {
+                ActionId = actionId,
+                IsAccepted = true
+            }
+        };
+    }
+
+    private static GameSessionServerEvent RejectAction(string actionId)
+    {
+        return new GameSessionServerEvent
+        {
+            ActionResult = new GameActionResponse
+            {
+                ActionId = actionId,
+                IsAccepted = false,
+                Rejection = InvalidActionRejection
+            }
         };
     }
 }

@@ -7,9 +7,15 @@ internal sealed class StubReportClient : IReportClient
 {
     public PlayerReportStatus ResponseStatus { get; set; } = PlayerReportStatus.Accepted;
 
-    public PlayerReportDraft? ReceivedDraft { get; private set; }
+    public PlayerReportDraft? ReceivedDraft
+    {
+        get; private set;
+    }
 
-    public int Calls { get; private set; }
+    public int Calls
+    {
+        get; private set;
+    }
 
     public Task<PlayerReportResult> SubmitReportAsync(PlayerReportDraft draft,
         CancellationToken cancellationToken)

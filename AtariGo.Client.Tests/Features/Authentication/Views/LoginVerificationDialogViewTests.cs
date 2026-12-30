@@ -15,16 +15,27 @@ namespace AtariGo.Client.Tests.Features.Authentication.Views;
 [TestCategory("Unit")]
 public sealed class LoginVerificationDialogViewTests
 {
+    private const string CodeTextBoxName = "CodeTextBox";
+    private const string MfaInputTestTitle = "MFA input test";
+    private const string PendingToken = "pending";
+    private const string LocalizationKeyPrefix = "LoginVerification_";
+    private const int DefaultTimestamp = 0;
+    private const double OriginX = 0;
+    private const double OriginY = 0;
+    private const double ViewWidth = 430;
+    private const double ViewMaxHeight = 600;
+
     [STATestMethod]
     [DataRow("012345", false)]
     [DataRow("12a345", true)]
     [DataRow("١٢٣٤٥٦", true)]
     public void CodeInput_TypedText_AcceptsOnlyAsciiDigits(string text, bool expectedHandled)
     {
-        var view = new LoginVerificationDialogView();
-        TextBox codeInput = (TextBox)view.FindName("CodeTextBox");
-        var composition = new TextComposition(InputManager.Current, codeInput, text);
-        var input = new TextCompositionEventArgs(Keyboard.PrimaryDevice, composition)
+        TextBox codeInput = CreateCodeTextBox();
+        TextComposition composition = new TextComposition(InputManager.Current, codeInput, text);
+        TextCompositionEventArgs input = new TextCompositionEventArgs(
+            Keyboard.PrimaryDevice,
+            composition)
         {
             RoutedEvent = TextCompositionManager.PreviewTextInputEvent
         };
@@ -40,10 +51,12 @@ public sealed class LoginVerificationDialogViewTests
     [DataRow("12 345", true)]
     public void CodeInput_PastedText_RejectsNonNumericContent(string text, bool expectedCancelled)
     {
-        var view = new LoginVerificationDialogView();
-        TextBox codeInput = (TextBox)view.FindName("CodeTextBox");
-        var clipboard = new DataObject(DataFormats.UnicodeText, text);
-        var paste = new DataObjectPastingEventArgs(clipboard, false, DataFormats.UnicodeText)
+        TextBox codeInput = CreateCodeTextBox();
+        DataObject clipboard = new DataObject(DataFormats.UnicodeText, text);
+        DataObjectPastingEventArgs paste = new DataObjectPastingEventArgs(
+            clipboard,
+            false,
+            DataFormats.UnicodeText)
         {
             RoutedEvent = DataObject.PastingEvent
         };
@@ -58,10 +71,13 @@ public sealed class LoginVerificationDialogViewTests
     [DataRow(Key.Tab, false)]
     public void CodeInput_KeyboardKey_BlocksSpaceAndPreservesTab(Key key, bool expectedHandled)
     {
-        var view = new LoginVerificationDialogView();
-        TextBox codeInput = (TextBox)view.FindName("CodeTextBox");
-        using var source = new HwndSource(new HwndSourceParameters("MFA input test"));
-        var input = new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, key)
+        TextBox codeInput = CreateCodeTextBox();
+        using HwndSource source = new HwndSource(new HwndSourceParameters(MfaInputTestTitle));
+        KeyEventArgs input = new KeyEventArgs(
+            Keyboard.PrimaryDevice,
+            source,
+            DefaultTimestamp,
+            key)
         {
             RoutedEvent = Keyboard.PreviewKeyDownEvent
         };
@@ -75,28 +91,85 @@ public sealed class LoginVerificationDialogViewTests
     [DataRow("en")]
     [DataRow("es")]
     [DataRow("de")]
-    public void View_SupportedCulture_InitializesWithLocalizedText(string culture)
+    public void View_SupportedCulture_IsInitialized(string culture)
+    {
+        bool initialized = MeasureLocalizedView(culture, (view, _) => view.IsInitialized);
+
+        Assert.IsTrue(initialized);
+    }
+
+    [STATestMethod]
+    [DataRow("en")]
+    [DataRow("es")]
+    [DataRow("de")]
+    public void View_SupportedCulture_LocalizesTitle(string culture)
+    {
+        bool usesRawKey = MeasureLocalizedView(
+            culture,
+            (_, model) => model.Title.StartsWith(LocalizationKeyPrefix, StringComparison.Ordinal));
+
+        Assert.IsFalse(usesRawKey);
+    }
+
+    [STATestMethod]
+    [DataRow("en")]
+    [DataRow("es")]
+    [DataRow("de")]
+    public void View_SupportedCulture_LocalizesMessage(string culture)
+    {
+        bool usesRawKey = MeasureLocalizedView(
+            culture,
+            (_, model) => model.Message.StartsWith(
+                LocalizationKeyPrefix,
+                StringComparison.Ordinal));
+
+        Assert.IsFalse(usesRawKey);
+    }
+
+    [STATestMethod]
+    [DataRow("en")]
+    [DataRow("es")]
+    [DataRow("de")]
+    public void View_SupportedCulture_FitsWithinMaximumHeight(string culture)
+    {
+        double desiredHeight = MeasureLocalizedView(
+            culture,
+            (view, _) => view.DesiredSize.Height);
+
+        Assert.IsTrue(desiredHeight <= ViewMaxHeight);
+    }
+
+    private static TextBox CreateCodeTextBox()
+    {
+        LoginVerificationDialogView view = new LoginVerificationDialogView();
+        return (TextBox)view.FindName(CodeTextBoxName);
+    }
+
+    private static TResult MeasureLocalizedView<TResult>(
+        string culture,
+        Func<LoginVerificationDialogView, LoginVerificationDialogViewModel, TResult> selector)
     {
         CultureInfo previous = CultureInfo.CurrentUICulture;
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
         try
         {
-            var pending = new LoginAttemptResult
+            LoginAttemptResult pending = new LoginAttemptResult
             {
                 Status = LoginAttemptStatus.ChallengeRequired,
-                ChallengeToken = "pending"
+                ChallengeToken = PendingToken
             };
-            var client = new StubAuthenticationClient(_ => Task.FromResult(pending));
-            using var model = new LoginVerificationDialogViewModel(client, pending, _ => { });
-            var view = new LoginVerificationDialogView { DataContext = model };
-            view.Measure(new Size(430, 600));
-            view.Arrange(new Rect(0, 0, 430, 600));
+            StubAuthenticationClient client = new StubAuthenticationClient(
+                _ => Task.FromResult(pending));
+            using LoginVerificationDialogViewModel model =
+                new LoginVerificationDialogViewModel(client, pending, _ => { });
+            LoginVerificationDialogView view = new LoginVerificationDialogView
+            {
+                DataContext = model
+            };
+            view.Measure(new Size(ViewWidth, ViewMaxHeight));
+            view.Arrange(new Rect(OriginX, OriginY, ViewWidth, ViewMaxHeight));
             view.UpdateLayout();
-            Assert.IsTrue(view.IsInitialized);
-            Assert.IsFalse(model.Title.StartsWith("LoginVerification_", StringComparison.Ordinal));
-            Assert.IsFalse(model.Message.StartsWith("LoginVerification_",
-                StringComparison.Ordinal));
-            Assert.IsTrue(view.DesiredSize.Height <= 600);
+            return selector(view, model);
         }
         finally
         {

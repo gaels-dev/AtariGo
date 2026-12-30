@@ -1,12 +1,12 @@
 using System.Reflection;
 
-using AtariGo.Client.Tests.Shared.Commands;
-using AtariGo.Client.Tests.Shared.Services.Navigation;
-using AtariGo.Client.Tests.Features.Games.Services;
-using AtariGo.Client.Features.Games.ViewModels;
 using AtariGo.Client.Features.Games.Models;
+using AtariGo.Client.Features.Games.ViewModels;
 using AtariGo.Client.Shared.Models;
 using AtariGo.Client.Shared.Services.Navigation;
+using AtariGo.Client.Tests.Features.Games.Services;
+using AtariGo.Client.Tests.Shared.Commands;
+using AtariGo.Client.Tests.Shared.Services.Navigation;
 
 namespace AtariGo.Client.Tests.Features.Games.ViewModels;
 
@@ -14,56 +14,192 @@ namespace AtariGo.Client.Tests.Features.Games.ViewModels;
 [TestCategory("Unit")]
 public sealed class GameHistoryViewModelTests
 {
+    private const int ZeroEntries = 0;
+    private const int SingleEntry = 1;
+    private const long SampleGameId = 1;
+    private const string OpponentName = "Rival";
+    private const string WonResult = "Won";
+    private const string CompletedState = "Completed";
+    private const string BlackColor = "Black";
+    private const string WhiteColor = "White";
+
     [TestMethod]
-    public async Task RefreshCommand_FailedRefresh_ClearsPreviousHistoryAndAllowsRetryAsync()
+    public async Task RefreshCommand_InitialLoad_PopulatesEntriesAsync()
     {
-        // Arrange
-        INavigationService navigation = DispatchProxy.Create<INavigationService,
-            RecordingNavigationProxy>();
-        var client = new StubGameHistoryClient { Response = Task.FromResult(CreateHistory()) };
-        using var viewModel = new GameHistoryViewModel(navigation, client);
+        INavigationService navigation = CreateNavigation();
+        StubGameHistoryClient client = new StubGameHistoryClient
+        {
+            Response = Task.FromResult(CreateHistory())
+        };
+        using GameHistoryViewModel viewModel = new GameHistoryViewModel(navigation, client);
+
         await CommandExecution.ExecuteAsync(viewModel.RefreshCommand, null);
-        Assert.HasCount(1, viewModel.Entries);
+
+        Assert.HasCount(SingleEntry, viewModel.Entries);
+    }
+
+    [TestMethod]
+    public async Task RefreshCommand_FailedRefresh_ClearsPreviousHistoryAsync()
+    {
+        INavigationService navigation = CreateNavigation();
+        StubGameHistoryClient client = new StubGameHistoryClient
+        {
+            Response = Task.FromResult(CreateHistory())
+        };
+        using GameHistoryViewModel viewModel = new GameHistoryViewModel(navigation, client);
+        await RunFailedRefreshAsync(viewModel, client);
+
+        Assert.HasCount(ZeroEntries, viewModel.Entries);
+    }
+
+    [TestMethod]
+    public async Task RefreshCommand_FailedRefresh_StopsLoadingAsync()
+    {
+        INavigationService navigation = CreateNavigation();
+        StubGameHistoryClient client = new StubGameHistoryClient
+        {
+            Response = Task.FromResult(CreateHistory())
+        };
+        using GameHistoryViewModel viewModel = new GameHistoryViewModel(navigation, client);
+        await RunFailedRefreshAsync(viewModel, client);
+
+        Assert.IsFalse(viewModel.IsLoading);
+    }
+
+    [TestMethod]
+    public async Task RefreshCommand_FailedRefresh_AllowsRetryAsync()
+    {
+        INavigationService navigation = CreateNavigation();
+        StubGameHistoryClient client = new StubGameHistoryClient
+        {
+            Response = Task.FromResult(CreateHistory())
+        };
+        using GameHistoryViewModel viewModel = new GameHistoryViewModel(navigation, client);
+        await RunFailedRefreshAsync(viewModel, client);
+
+        Assert.IsTrue(viewModel.RefreshCommand.CanExecute(null));
+    }
+
+    [TestMethod]
+    public async Task RefreshCommand_FailedRefreshAndRetry_UpdatesStatusMessageAsync()
+    {
+        INavigationService navigation = CreateNavigation();
+        StubGameHistoryClient client = new StubGameHistoryClient
+        {
+            Response = Task.FromResult(CreateHistory())
+        };
+        using GameHistoryViewModel viewModel = new GameHistoryViewModel(navigation, client);
+        string failureMessage = await RunFailedRefreshAndRetryAsync(viewModel, client);
+
+        Assert.AreNotEqual(failureMessage, viewModel.StatusMessage);
+    }
+
+    [TestMethod]
+    public async Task RefreshCommand_FailedRefreshAndRetry_ShowsNonEmptyStatusAsync()
+    {
+        INavigationService navigation = CreateNavigation();
+        StubGameHistoryClient client = new StubGameHistoryClient
+        {
+            Response = Task.FromResult(CreateHistory())
+        };
+        using GameHistoryViewModel viewModel = new GameHistoryViewModel(navigation, client);
+        await RunFailedRefreshAndRetryAsync(viewModel, client);
+
+        Assert.IsFalse(string.IsNullOrWhiteSpace(viewModel.StatusMessage));
+    }
+
+    [TestMethod]
+    public async Task BackCommand_AfterRefresh_NavigatesToMainMenuAsync()
+    {
+        INavigationService navigation = CreateNavigation();
+        StubGameHistoryClient client = new StubGameHistoryClient
+        {
+            Response = Task.FromResult(CreateHistory())
+        };
+        using GameHistoryViewModel viewModel = new GameHistoryViewModel(navigation, client);
+        await CommandExecution.ExecuteAsync(viewModel.RefreshCommand, null);
+
+        viewModel.BackCommand.Execute(null);
+
+        string[] calls = ((RecordingNavigationProxy)navigation).Calls.ToArray();
+        CollectionAssert.Contains(calls, nameof(INavigationService.NavigateToMainMenu));
+    }
+
+    [TestMethod]
+    public async Task Dispose_PendingQuery_CancelsRequestTokenAsync()
+    {
+        INavigationService navigation = CreateNavigation();
+        StubGameHistoryClient client = new StubGameHistoryClient();
+        using GameHistoryViewModel viewModel = new GameHistoryViewModel(navigation, client);
+        await RunDisposeDuringPendingQueryAsync(viewModel, client);
+
+        Assert.IsTrue(client.RequestToken.IsCancellationRequested);
+    }
+
+    [TestMethod]
+    public async Task Dispose_PendingQuery_IgnoresLateEntriesAsync()
+    {
+        INavigationService navigation = CreateNavigation();
+        StubGameHistoryClient client = new StubGameHistoryClient();
+        using GameHistoryViewModel viewModel = new GameHistoryViewModel(navigation, client);
+        await RunDisposeDuringPendingQueryAsync(viewModel, client);
+
+        Assert.HasCount(ZeroEntries, viewModel.Entries);
+    }
+
+    [TestMethod]
+    public async Task Dispose_PendingQuery_PreservesStatusMessageAsync()
+    {
+        INavigationService navigation = CreateNavigation();
+        StubGameHistoryClient client = new StubGameHistoryClient();
+        using GameHistoryViewModel viewModel = new GameHistoryViewModel(navigation, client);
+        string previousStatus = await RunDisposeDuringPendingQueryAsync(viewModel, client);
+
+        Assert.AreEqual(previousStatus, viewModel.StatusMessage);
+    }
+
+    private static INavigationService CreateNavigation()
+    {
+        return DispatchProxy.Create<INavigationService, RecordingNavigationProxy>();
+    }
+
+    private static async Task<string> RunFailedRefreshAndRetryAsync(
+        GameHistoryViewModel viewModel,
+        StubGameHistoryClient client)
+    {
+        string failureMessage = await RunFailedRefreshAsync(viewModel, client);
+        client.Response = Task.FromResult(new GameHistoryQueryResult());
+        await CommandExecution.ExecuteAsync(viewModel.RefreshCommand, null);
+        return failureMessage;
+    }
+
+    private static async Task<string> RunFailedRefreshAsync(
+        GameHistoryViewModel viewModel,
+        StubGameHistoryClient client)
+    {
+        await CommandExecution.ExecuteAsync(viewModel.RefreshCommand, null);
         client.Response = Task.FromResult(new GameHistoryQueryResult
         {
             Failure = ClientFailureReason.Unavailable
         });
-        // Act
         await CommandExecution.ExecuteAsync(viewModel.RefreshCommand, null);
-        string failureMessage = viewModel.StatusMessage;
-        client.Response = Task.FromResult(new GameHistoryQueryResult());
-        await CommandExecution.ExecuteAsync(viewModel.RefreshCommand, null);
-        viewModel.BackCommand.Execute(null);
-        // Assert
-        Assert.HasCount(0, viewModel.Entries);
-        Assert.IsFalse(viewModel.IsLoading);
-        Assert.IsTrue(viewModel.RefreshCommand.CanExecute(null));
-        Assert.AreNotEqual(failureMessage, viewModel.StatusMessage);
-        Assert.IsFalse(string.IsNullOrWhiteSpace(viewModel.StatusMessage));
-        CollectionAssert.Contains(((RecordingNavigationProxy)navigation).Calls.ToArray(),
-            nameof(INavigationService.NavigateToMainMenu));
+        return viewModel.StatusMessage;
     }
 
-    [TestMethod]
-    public async Task Dispose_PendingQuery_CancelsAndIgnoresLateHistoryAsync()
+    private static async Task<string> RunDisposeDuringPendingQueryAsync(
+        GameHistoryViewModel viewModel,
+        StubGameHistoryClient client)
     {
-        // Arrange
-        INavigationService navigation = DispatchProxy.Create<INavigationService,
-            RecordingNavigationProxy>();
-        var pending = new TaskCompletionSource<GameHistoryQueryResult>(
-            TaskCreationOptions.RunContinuationsAsynchronously);
-        var client = new StubGameHistoryClient { Response = pending.Task };
-        using var viewModel = new GameHistoryViewModel(navigation, client);
+        TaskCompletionSource<GameHistoryQueryResult> pending =
+            new TaskCompletionSource<GameHistoryQueryResult>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+        client.Response = pending.Task;
         Task command = CommandExecution.ExecuteAsync(viewModel.RefreshCommand, null);
         string previousStatus = viewModel.StatusMessage;
-        // Act
         viewModel.Dispose();
         pending.SetResult(CreateHistory());
         await command;
-        // Assert
-        Assert.IsTrue(client.RequestToken.IsCancellationRequested);
-        Assert.HasCount(0, viewModel.Entries);
-        Assert.AreEqual(previousStatus, viewModel.StatusMessage);
+        return previousStatus;
     }
 
     private static GameHistoryQueryResult CreateHistory()
@@ -74,9 +210,13 @@ public sealed class GameHistoryViewModelTests
             {
                 new GameHistoryEntry
                 {
-                    GameId = 1, PlayedAtUtc = DateTimeOffset.UtcNow, OpponentName = "Rival",
-                    Result = "Won", State = "Completed",
-                    StoneColor = "Black", OpponentStoneColor = "White"
+                    GameId = SampleGameId,
+                    PlayedAtUtc = DateTimeOffset.UtcNow,
+                    OpponentName = OpponentName,
+                    Result = WonResult,
+                    State = CompletedState,
+                    StoneColor = BlackColor,
+                    OpponentStoneColor = WhiteColor
                 }
             }
         };

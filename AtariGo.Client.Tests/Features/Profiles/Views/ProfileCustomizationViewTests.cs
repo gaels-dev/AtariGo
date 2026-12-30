@@ -7,13 +7,13 @@ using System.Windows.Media.Imaging;
 
 using Grpc.Core;
 
-using AtariGo.Client.Tests.Shared.Commands;
-using AtariGo.Client.Tests.Shared.Services.Navigation;
-using AtariGo.Client.Tests.Features.Profiles.Services;
-using AtariGo.Client.Features.Profiles.Views;
 using AtariGo.Client.Features.Profiles.ViewModels;
+using AtariGo.Client.Features.Profiles.Views;
 using AtariGo.Client.Shared.Converters;
 using AtariGo.Client.Shared.Services.Navigation;
+using AtariGo.Client.Tests.Features.Profiles.Services;
+using AtariGo.Client.Tests.Shared.Commands;
+using AtariGo.Client.Tests.Shared.Services.Navigation;
 using AtariGo.Contracts;
 
 namespace AtariGo.Client.Tests.Features.Profiles.Views;
@@ -22,128 +22,128 @@ namespace AtariGo.Client.Tests.Features.Profiles.Views;
 [TestCategory("Unit")]
 public sealed class ProfileCustomizationViewTests
 {
+
     [STATestMethod]
-    public void View_DefaultProfile_RendersAvatarChoices()
+    public void View_DefaultProfile_InitializesView()
     {
-        // Arrange
-        INavigationService navigation = DispatchProxy.Create<INavigationService,
-            RecordingNavigationProxy>();
-        using ProfileCustomizationViewModel model = new ProfileCustomizationViewModel(
-            navigation, new StubProfileClient(), IgnoreProfile);
-        ProfileCustomizationView view = new ProfileCustomizationView();
-        view.DataContext = model;
+        bool initialized = ReadView((view, _) => view.IsInitialized);
 
-        // Act
-        view.Measure(new Size(1000, 700));
-        view.Arrange(new Rect(0, 0, 1000, 700));
-        view.UpdateLayout();
-
-        // Assert
-        Assert.IsTrue(view.IsInitialized);
-        IReadOnlyList<Image> images = FindImages(view)
-            .Where(IsOutsideCollapsedOverlay)
-            .ToArray();
-        Assert.HasCount(5, images);
-        HashSet<string> loadedResources = new HashSet<string>();
-        foreach (Image image in images)
-        {
-            Assert.IsInstanceOfType<BitmapImage>(image.Source);
-            BitmapImage bitmap = (BitmapImage)image.Source;
-            Assert.IsGreaterThan(0, bitmap.PixelWidth);
-            Assert.IsGreaterThan(0, bitmap.PixelHeight);
-            loadedResources.Add(bitmap.UriSource.AbsoluteUri);
-        }
-        foreach (AvatarOptionViewModel option in model.FeaturedAvatars)
-        {
-            Assert.IsTrue(loadedResources.Any(resource => resource.EndsWith(
-                $"avatar_{option.AvatarId}.png", StringComparison.OrdinalIgnoreCase)));
-        }
+        Assert.IsTrue(initialized);
     }
 
     [STATestMethod]
-    public async Task View_ExpandedPicker_RendersAllAvatarResourcesAsync()
+    public void View_DefaultProfile_ShowsFiveImages()
     {
-        // Arrange
-        INavigationService navigation = DispatchProxy.Create<INavigationService,
-            RecordingNavigationProxy>();
-        using ProfileCustomizationViewModel model = new ProfileCustomizationViewModel(
-            navigation, new StubProfileClient(), IgnoreProfile);
-        ProfileCustomizationView view = new ProfileCustomizationView
-        {
-            DataContext = model
-        };
-        await CommandExecution.ExecuteAsync(model.LoadCommand, null);
-        model.OpenAvatarPickerCommand.Execute(null);
+        int count = ReadView((view, _) => GetVisibleImages(view).Length);
 
-        // Act
-        view.Measure(new Size(1000, 700));
-        view.Arrange(new Rect(0, 0, 1000, 700));
-        view.UpdateLayout();
-        IReadOnlyList<Image> images = FindImages(view);
-
-        // Assert
-        Assert.IsTrue(model.IsAvatarPickerOpen);
-        HashSet<string> loadedResources = images
-            .OfType<Image>()
-            .Select(image => image.Source)
-            .OfType<BitmapImage>()
-            .Select(image => image.UriSource.AbsoluteUri)
-            .ToHashSet();
-        foreach (AvatarOptionViewModel option in model.AvailableAvatars)
-        {
-            Assert.IsTrue(loadedResources.Any(resource => resource.EndsWith(
-                $"avatar_{option.AvatarId}.png", StringComparison.OrdinalIgnoreCase)));
-        }
+        Assert.AreEqual(5, count);
     }
 
     [STATestMethod]
-    public void View_ActionButtons_UseSharedRoundedStyle()
+    [DataRow(0)]
+    [DataRow(1)]
+    [DataRow(2)]
+    [DataRow(3)]
+    [DataRow(4)]
+    public void View_DefaultProfile_LoadsBitmapSource(int imageIndex)
     {
-        // Arrange
-        INavigationService navigation = DispatchProxy.Create<INavigationService,
-            RecordingNavigationProxy>();
-        using ProfileCustomizationViewModel model = new ProfileCustomizationViewModel(
-            navigation, new StubProfileClient(), IgnoreProfile);
-        ProfileCustomizationView view = new ProfileCustomizationView
-        {
-            DataContext = model
-        };
-        Style roundedStyle = new Style(typeof(Button));
-        view.Resources["RoundedButtonStyle"] = roundedStyle;
+        ImageSource? source = ReadDefaultImage(imageIndex);
 
-        // Act
-        view.Measure(new Size(1000, 700));
-        view.Arrange(new Rect(0, 0, 1000, 700));
-        view.UpdateLayout();
-        IReadOnlyList<Button> buttons = FindButtons(view);
-
-        // Assert
-        Assert.IsGreaterThanOrEqualTo(7, buttons.Count);
-        foreach (Button button in buttons)
-        {
-            Assert.AreSame(roundedStyle, button.Style);
-        }
+        Assert.IsInstanceOfType<BitmapImage>(source);
     }
 
     [STATestMethod]
-    public void Converter_InvalidAvatarId_LoadsDefaultImage()
+    [DataRow(0)]
+    [DataRow(1)]
+    [DataRow(2)]
+    [DataRow(3)]
+    [DataRow(4)]
+    public void View_DefaultProfile_LoadsPositiveImageWidth(int imageIndex)
     {
-        // Arrange
-        AvatarIdToImageConverter converter = new AvatarIdToImageConverter();
+        int width = (ReadDefaultImage(imageIndex) as BitmapImage)?.PixelWidth ?? 0;
 
-        // Act
-        BitmapImage image = (BitmapImage)converter.Convert(99,
-            typeof(BitmapImage), null!, CultureInfo.InvariantCulture);
+        Assert.IsGreaterThan(0, width);
+    }
 
-        // Assert
+    [STATestMethod]
+    [DataRow(0)]
+    [DataRow(1)]
+    [DataRow(2)]
+    [DataRow(3)]
+    [DataRow(4)]
+    public void View_DefaultProfile_LoadsPositiveImageHeight(int imageIndex)
+    {
+        int height = (ReadDefaultImage(imageIndex) as BitmapImage)?.PixelHeight ?? 0;
+
+        Assert.IsGreaterThan(0, height);
+    }
+
+    [STATestMethod]
+    public void View_DefaultProfile_LoadsFeaturedResources()
+    {
+        string[] expected = { "avatar_1.png", "avatar_2.png", "avatar_3.png", "avatar_4.png" };
+
+        string[] resources = ReadView((view, _) => ReadResourceNames(GetVisibleImages(view)));
+
+        CollectionAssert.AreEquivalent(expected, resources);
+    }
+
+    [STATestMethod]
+    public async Task View_ExpandedPicker_OpensPickerAsync()
+    {
+        bool open = await ReadExpandedViewAsync((_, model) => model.IsAvatarPickerOpen);
+
+        Assert.IsTrue(open);
+    }
+
+    [STATestMethod]
+    public async Task View_ExpandedPicker_LoadsAllAvatarResourcesAsync()
+    {
+        string[] expected = Enumerable.Range(1, 20)
+            .Select(avatarId => $"avatar_{avatarId}.png").ToArray();
+
+        string[] resources = await ReadExpandedViewAsync(
+            (view, _) => ReadResourceNames(FindImages(view)));
+
+        CollectionAssert.AreEquivalent(expected, resources);
+    }
+
+    [STATestMethod]
+    public void View_ActionButtons_ShowsAllActions()
+    {
+        (_, Style[] styles) = ReadActionButtonStyles();
+
+        Assert.IsGreaterThanOrEqualTo(7, styles.Length);
+    }
+
+    [STATestMethod]
+    public void View_ActionButtons_UsesSharedRoundedStyle()
+    {
+        (Style roundedStyle, Style[] styles) = ReadActionButtonStyles();
+        Style[] expected = Enumerable.Repeat(roundedStyle, styles.Length).ToArray();
+
+        CollectionAssert.AreEqual(expected, styles);
+    }
+
+    [STATestMethod]
+    public void Converter_InvalidAvatarId_LoadsPositiveImageWidth()
+    {
+        BitmapImage image = ConvertInvalidAvatar();
+
         Assert.IsGreaterThan(0, image.PixelWidth);
+    }
+
+    [STATestMethod]
+    public void Converter_InvalidAvatarId_LoadsDefaultResource()
+    {
+        BitmapImage image = ConvertInvalidAvatar();
+
         StringAssert.EndsWith(image.UriSource.AbsoluteUri, "avatar_1.png");
     }
 
     [STATestMethod]
     public async Task View_LoadFailure_DisplaysLocalReturnAsync()
     {
-        // Arrange
         INavigationService navigation = DispatchProxy.Create<INavigationService,
             RecordingNavigationProxy>();
         StubProfileClient client = new StubProfileClient
@@ -155,16 +155,82 @@ public sealed class ProfileCustomizationViewTests
             navigation, client, IgnoreProfile);
         ProfileCustomizationView view = new ProfileCustomizationView { DataContext = model };
 
-        // Act
         await CommandExecution.ExecuteAsync(model.LoadCommand, null);
-        view.Measure(new Size(1000, 700));
-        view.Arrange(new Rect(0, 0, 1000, 700));
-        view.UpdateLayout();
+        MeasureView(view);
         Button returnButton = FindButtons(view).Single(
             button => ReferenceEquals(button.Command, model.ReturnToLobbyCommand));
 
-        // Assert
         Assert.AreEqual(Visibility.Visible, returnButton.Visibility);
+    }
+
+    private static TResult ReadView<TResult>(
+        Func<ProfileCustomizationView, ProfileCustomizationViewModel, TResult> selector)
+    {
+        INavigationService navigation = DispatchProxy.Create<INavigationService,
+            RecordingNavigationProxy>();
+        using ProfileCustomizationViewModel model = new ProfileCustomizationViewModel(
+            navigation, new StubProfileClient(), IgnoreProfile);
+        ProfileCustomizationView view = new ProfileCustomizationView { DataContext = model };
+        MeasureView(view);
+        return selector(view, model);
+    }
+
+    private static async Task<TResult> ReadExpandedViewAsync<TResult>(
+        Func<ProfileCustomizationView, ProfileCustomizationViewModel, TResult> selector)
+    {
+        INavigationService navigation = DispatchProxy.Create<INavigationService,
+            RecordingNavigationProxy>();
+        using ProfileCustomizationViewModel model = new ProfileCustomizationViewModel(
+            navigation, new StubProfileClient(), IgnoreProfile);
+        ProfileCustomizationView view = new ProfileCustomizationView { DataContext = model };
+        await CommandExecution.ExecuteAsync(model.LoadCommand, null);
+        model.OpenAvatarPickerCommand.Execute(null);
+        MeasureView(view);
+        return selector(view, model);
+    }
+
+    private static ImageSource? ReadDefaultImage(int imageIndex)
+    {
+        return ReadView((view, _) => GetVisibleImages(view)[imageIndex].Source);
+    }
+
+    private static Image[] GetVisibleImages(ProfileCustomizationView view)
+    {
+        return FindImages(view).Where(IsOutsideCollapsedOverlay).ToArray();
+    }
+
+    private static string[] ReadResourceNames(IEnumerable<Image> images)
+    {
+        return images.Select(image => image.Source).OfType<BitmapImage>()
+            .Select(image => image.UriSource.AbsoluteUri.Split('/').Last())
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
+    private static (Style RoundedStyle, Style[] Styles) ReadActionButtonStyles()
+    {
+        INavigationService navigation = DispatchProxy.Create<INavigationService,
+            RecordingNavigationProxy>();
+        using ProfileCustomizationViewModel model = new ProfileCustomizationViewModel(
+            navigation, new StubProfileClient(), IgnoreProfile);
+        ProfileCustomizationView view = new ProfileCustomizationView { DataContext = model };
+        Style roundedStyle = new Style(typeof(Button));
+        view.Resources["RoundedButtonStyle"] = roundedStyle;
+        MeasureView(view);
+        return (roundedStyle, FindButtons(view).Select(button => button.Style).ToArray());
+    }
+
+    private static BitmapImage ConvertInvalidAvatar()
+    {
+        AvatarIdToImageConverter converter = new AvatarIdToImageConverter();
+        return (BitmapImage)converter.Convert(99,
+            typeof(BitmapImage), null!, CultureInfo.InvariantCulture);
+    }
+
+    private static void MeasureView(ProfileCustomizationView view)
+    {
+        view.Measure(new Size(1000, 700));
+        view.Arrange(new Rect(0, 0, 1000, 700));
+        view.UpdateLayout();
     }
 
     private static IReadOnlyList<Image> FindImages(DependencyObject parent)

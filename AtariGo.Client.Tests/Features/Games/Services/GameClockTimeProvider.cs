@@ -1,4 +1,3 @@
-
 namespace AtariGo.Client.Tests.Features.Games.Services;
 
 internal sealed class GameClockTimeProvider : TimeProvider

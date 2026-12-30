@@ -5,8 +5,11 @@ using AtariGo.Contracts;
 namespace AtariGo.Client.Tests.Features.Games.Services;
 
 internal sealed class ControlledGameSessionTransport :
-    IClientStreamWriter<GameSessionClientEvent>, IAsyncStreamReader<GameSessionServerEvent>
+    IClientStreamWriter<GameSessionClientEvent>,
+    IAsyncStreamReader<GameSessionServerEvent>
 {
+    private const int FirstWriteNumber = 1;
+
     private readonly TaskCompletionSource _started = new TaskCompletionSource(
         TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource _release = new TaskCompletionSource(
@@ -23,23 +26,21 @@ internal sealed class ControlledGameSessionTransport :
 
     public int CompleteCount => Volatile.Read(ref _completeCount);
 
-    public Exception? FirstWriteFailure
-    {
-        get; set;
-    }
+    public Exception? FirstWriteFailure { get; set; }
 
-    public WriteOptions? WriteOptions
-    {
-        get; set;
-    }
+    public WriteOptions? WriteOptions { get; set; }
 
     public GameSessionServerEvent Current { get; } = new GameSessionServerEvent();
 
     public AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent> CreateCall()
     {
         return new AsyncDuplexStreamingCall<GameSessionClientEvent, GameSessionServerEvent>(
-            this, this, Task.FromResult(new Metadata()),
-            () => Status.DefaultSuccess, () => new Metadata(), Dispose);
+            this,
+            this,
+            Task.FromResult(new Metadata()),
+            () => Status.DefaultSuccess,
+            () => new Metadata(),
+            Dispose);
     }
 
     public void CompleteFirstWrite()
@@ -52,10 +53,11 @@ internal sealed class ControlledGameSessionTransport :
         return WriteAsync(message, CancellationToken.None);
     }
 
-    public async Task WriteAsync(GameSessionClientEvent message,
+    public async Task WriteAsync(
+        GameSessionClientEvent message,
         CancellationToken cancellationToken)
     {
-        if (Interlocked.Increment(ref _writeCount) == 1)
+        if (Interlocked.Increment(ref _writeCount) == FirstWriteNumber)
         {
             _started.TrySetResult();
             await _release.Task.WaitAsync(cancellationToken);

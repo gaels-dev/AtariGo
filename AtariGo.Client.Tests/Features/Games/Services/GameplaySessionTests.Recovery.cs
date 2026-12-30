@@ -11,127 +11,141 @@ namespace AtariGo.Client.Tests.Features.Games.Services;
 
 public sealed partial class GameplaySessionTests
 {
+    private const string ConnectionLostDetail = "Connection lost.";
+    private const string ServerUnavailableDetail = "Server unavailable.";
+    private const int RecoveryTimeoutSeconds = 30;
+    private const int RecoveryWaitTimeoutSeconds = 5;
+    private const long RecoverySnapshotVersion = 2;
+    private const int InvalidBoardSize = 8;
+    private const int FirstRetryConnectCount = 2;
+    private const int SecondRetryConnectCount = 3;
+    private const int SingleTimer = 1;
+    private const int MoveRow = 0;
+    private const int MoveColumn = 0;
+
     [TestMethod]
     public async Task RunAsync_RecoveryDeadline_CancelsBlockedAttemptAndStopsAsync()
     {
-        // Arrange
         StubGameSessionStream first = new StubGameSessionStream();
         StubGameSessionStream retry = new StubGameSessionStream();
         RecoveryTimeProvider clock = new RecoveryTimeProvider();
-        await using GameplaySessionTestContext context = new GameplaySessionTestContext(
-            first, retry, clock);
-        await context.StartAsync();
-        first.Fail(new IOException("Connection lost."));
-        await clock.RecoveryStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await using GameplaySessionTestContext context =
+            new GameplaySessionTestContext(first, retry, clock);
+        await StartRecoveryAsync(context, first, clock);
         context.Session.RetryConnection();
-        await GameplaySessionTestContext.WaitUntilAsync(() => context.Client.ConnectCount == 2);
+        await GameplaySessionTestContext.WaitUntilAsync(
+            () => context.Client.ConnectCount == FirstRetryConnectCount);
 
-        // Act
-        clock.Advance(TimeSpan.FromSeconds(30));
-        await context.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+        clock.Advance(TimeSpan.FromSeconds(RecoveryTimeoutSeconds));
+        await context.Completion.WaitAsync(TimeSpan.FromSeconds(RecoveryWaitTimeoutSeconds));
 
-        // Assert
-        Assert.AreEqual(ClientFailureReason.ConnectionRecoveryTimeout,
+        Assert.AreEqual(
+            ClientFailureReason.ConnectionRecoveryTimeout,
             context.Updates.Last().Failure);
     }
 
     [TestMethod]
     public async Task RunAsync_RepeatedRetries_DoNotRestartRecoveryDeadlineAsync()
     {
-        // Arrange
         StubGameSessionStream first = new StubGameSessionStream();
         RecoveryTimeProvider clock = new RecoveryTimeProvider();
-        await using GameplaySessionTestContext context = new GameplaySessionTestContext(
-            first, timeProvider: clock);
+        await using GameplaySessionTestContext context =
+            new GameplaySessionTestContext(first, timeProvider: clock);
         await context.StartAsync();
         context.Client.ConnectFailure = new RpcException(
-            new Status(StatusCode.Unavailable, "Server unavailable."));
-        first.Fail(new IOException("Connection lost."));
-        await clock.RecoveryStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            new Status(StatusCode.Unavailable, ServerUnavailableDetail));
+        first.Fail(new IOException(ConnectionLostDetail));
+        await clock.RecoveryStarted.Task.WaitAsync(
+            TimeSpan.FromSeconds(RecoveryWaitTimeoutSeconds));
         context.Session.RetryConnection();
-        await GameplaySessionTestContext.WaitUntilAsync(() => context.Client.ConnectCount >= 2);
+        await GameplaySessionTestContext.WaitUntilAsync(
+            () => context.Client.ConnectCount >= FirstRetryConnectCount);
         context.Session.RetryConnection();
-        await GameplaySessionTestContext.WaitUntilAsync(() => context.Client.ConnectCount >= 3);
+        await GameplaySessionTestContext.WaitUntilAsync(
+            () => context.Client.ConnectCount >= SecondRetryConnectCount);
 
-        // Act
-        clock.Advance(TimeSpan.FromSeconds(30));
-        await context.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+        clock.Advance(TimeSpan.FromSeconds(RecoveryTimeoutSeconds));
+        await context.Completion.WaitAsync(TimeSpan.FromSeconds(RecoveryWaitTimeoutSeconds));
 
-        // Assert
-        Assert.AreEqual(1, clock.ScheduledTimers);
+        Assert.AreEqual(SingleTimer, clock.ScheduledTimers);
     }
 
     [TestMethod]
     public async Task RunAsync_ValidRecoverySnapshot_ClearsPreviousDeadlineAsync()
     {
-        // Arrange
         StubGameSessionStream first = new StubGameSessionStream();
         StubGameSessionStream retry = new StubGameSessionStream();
         RecoveryTimeProvider clock = new RecoveryTimeProvider();
-        retry.Publish(new GameSessionServerEvent { Snapshot = GameSessionTestData.Snapshot(2) });
-        await using GameplaySessionTestContext context = new GameplaySessionTestContext(
-            first, retry, clock);
-        await context.StartAsync();
-        first.Fail(new IOException("Connection lost."));
-        await clock.RecoveryStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        retry.Publish(new GameSessionServerEvent
+        {
+            Snapshot = GameSessionTestData.Snapshot(RecoverySnapshotVersion)
+        });
+        await using GameplaySessionTestContext context =
+            new GameplaySessionTestContext(first, retry, clock);
+        await StartRecoveryAsync(context, first, clock);
         context.Session.RetryConnection();
         await GameplaySessionTestContext.WaitUntilAsync(() =>
-            context.Session.GetCurrentSnapshot()?.ServerEvent?.Snapshot.Version == 2);
+            context.Session.GetCurrentSnapshot()?.ServerEvent?.Snapshot.Version ==
+            RecoverySnapshotVersion);
 
-        // Act
-        clock.Advance(TimeSpan.FromSeconds(30));
+        clock.Advance(TimeSpan.FromSeconds(RecoveryTimeoutSeconds));
 
-        // Assert
-        Assert.AreEqual(GameplayConnectionState.Connected,
+        Assert.AreEqual(
+            GameplayConnectionState.Connected,
             context.Session.GetCurrentSnapshot()?.State);
     }
 
     [TestMethod]
     public async Task RunAsync_InvalidRecoverySnapshot_DoesNotClearDeadlineAsync()
     {
-        // Arrange
         StubGameSessionStream first = new StubGameSessionStream();
         StubGameSessionStream retry = new StubGameSessionStream();
         RecoveryTimeProvider clock = new RecoveryTimeProvider();
-        GameSessionSnapshot invalid = GameSessionTestData.Snapshot(2);
-        invalid.BoardSize = 8;
+        GameSessionSnapshot invalid = GameSessionTestData.Snapshot(RecoverySnapshotVersion);
+        invalid.BoardSize = InvalidBoardSize;
         retry.Publish(new GameSessionServerEvent { Snapshot = invalid });
-        await using GameplaySessionTestContext context = new GameplaySessionTestContext(
-            first, retry, clock);
-        await context.StartAsync();
-        first.Fail(new IOException("Connection lost."));
-        await clock.RecoveryStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await using GameplaySessionTestContext context =
+            new GameplaySessionTestContext(first, retry, clock);
+        await StartRecoveryAsync(context, first, clock);
         context.Session.RetryConnection();
         await GameplaySessionTestContext.WaitUntilAsync(() =>
             context.Updates.Any(update => update.InvalidSnapshot));
 
-        // Act
-        clock.Advance(TimeSpan.FromSeconds(30));
-        await context.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+        clock.Advance(TimeSpan.FromSeconds(RecoveryTimeoutSeconds));
+        await context.Completion.WaitAsync(TimeSpan.FromSeconds(RecoveryWaitTimeoutSeconds));
 
-        // Assert
-        Assert.AreEqual(ClientFailureReason.ConnectionRecoveryTimeout,
+        Assert.AreEqual(
+            ClientFailureReason.ConnectionRecoveryTimeout,
             context.Updates.Last().Failure);
     }
 
     [TestMethod]
     public async Task RunAsync_RecoveryDeadline_DiscardsPendingActionAsync()
     {
-        // Arrange
         StubGameSessionStream first = new StubGameSessionStream();
         RecoveryTimeProvider clock = new RecoveryTimeProvider();
-        await using GameplaySessionTestContext context = new GameplaySessionTestContext(
-            first, timeProvider: clock);
+        await using GameplaySessionTestContext context =
+            new GameplaySessionTestContext(first, timeProvider: clock);
         await context.StartAsync();
-        await context.Session.SubmitMoveAsync(0, 0, CancellationToken.None);
-        first.Fail(new IOException("Connection lost."));
-        await clock.RecoveryStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await context.Session.SubmitMoveAsync(MoveRow, MoveColumn, CancellationToken.None);
+        first.Fail(new IOException(ConnectionLostDetail));
+        await clock.RecoveryStarted.Task.WaitAsync(
+            TimeSpan.FromSeconds(RecoveryWaitTimeoutSeconds));
 
-        // Act
-        clock.Advance(TimeSpan.FromSeconds(30));
-        await context.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+        clock.Advance(TimeSpan.FromSeconds(RecoveryTimeoutSeconds));
+        await context.Completion.WaitAsync(TimeSpan.FromSeconds(RecoveryWaitTimeoutSeconds));
 
-        // Assert
         Assert.IsFalse(context.Updates.Last().HasPendingAction);
+    }
+
+    private static async Task StartRecoveryAsync(
+        GameplaySessionTestContext context,
+        StubGameSessionStream first,
+        RecoveryTimeProvider clock)
+    {
+        await context.StartAsync();
+        first.Fail(new IOException(ConnectionLostDetail));
+        await clock.RecoveryStarted.Task.WaitAsync(
+            TimeSpan.FromSeconds(RecoveryWaitTimeoutSeconds));
     }
 }

@@ -5,16 +5,10 @@ namespace AtariGo.Client.Tests.Features.Games.Services;
 
 public sealed class StubGameHistoryClient : IGameHistoryClient
 {
-    public Task<GameHistoryQueryResult> Response
-    {
-        get; set;
-    } =
+    public Task<GameHistoryQueryResult> Response { get; set; } =
         Task.FromResult(new GameHistoryQueryResult());
 
-    public CancellationToken RequestToken
-    {
-        get; private set;
-    }
+    public CancellationToken RequestToken { get; private set; }
 
     public Task<GameHistoryQueryResult> ListGamesByPlayerAsync(CancellationToken cancellationToken)
     {

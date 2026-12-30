@@ -4,17 +4,11 @@ namespace AtariGo.Client.Tests.Features.Games.Services;
 
 internal sealed class StubGameSessionClient : IGameSessionClient
 {
-    public Queue<StubGameSessionStream> Streams { get; } = new();
+    public Queue<StubGameSessionStream> Streams { get; } = new Queue<StubGameSessionStream>();
 
-    public int ConnectCount
-    {
-        get; private set;
-    }
+    public int ConnectCount { get; private set; }
 
-    public Exception? ConnectFailure
-    {
-        get; set;
-    }
+    public Exception? ConnectFailure { get; set; }
 
     public Task<IGameSessionStream> ConnectAsync(long gameId, CancellationToken cancellationToken)
     {

@@ -2,13 +2,13 @@ using System.Reflection;
 
 using Grpc.Core;
 
-using AtariGo.Client.Tests.Shared.Commands;
-using AtariGo.Client.Tests.Shared.Services.Navigation;
 using AtariGo.Client.Features.Authentication.Models;
 using AtariGo.Client.Features.Authentication.ViewModels;
 using AtariGo.Client.Shared.Services;
 using AtariGo.Client.Shared.Services.Navigation;
 using AtariGo.Client.Tests.Features.Authentication.Services;
+using AtariGo.Client.Tests.Shared.Commands;
+using AtariGo.Client.Tests.Shared.Services.Navigation;
 using AtariGo.Contracts;
 
 namespace AtariGo.Client.Tests.Features.Authentication.ViewModels;
@@ -17,89 +17,314 @@ namespace AtariGo.Client.Tests.Features.Authentication.ViewModels;
 [TestCategory("Unit")]
 public sealed class PasswordRecoveryDialogViewModelTests
 {
+    private const int NoCalls = 0;
+    private const int SingleCall = 1;
+    private const string OwnerIdentifier = "Owner";
+    private const string ValidCode = "123456";
+    private const string AlternativeValidCode = "012345";
+    private const string NewPasswordSample = " NewPassword9 ";
+    private const string CloseLoginDialogMethod = "CloseLoginDialog";
+    private const string PrivateDetail = "Private detail";
+
     [TestMethod]
     public async Task RequestCommand_DuringResendWait_DoesNotRequestAnotherCodeAsync()
     {
-        var client = new StubPasswordRecoveryClient();
-        INavigationService navigation = DispatchProxy.Create<INavigationService,
-            RecordingNavigationProxy>();
-        using var model = new PasswordRecoveryDialogViewModel(client, navigation);
-        model.Identifier = "Owner";
+        StubPasswordRecoveryClient client = new StubPasswordRecoveryClient();
+        INavigationService navigation = CreateNavigation();
+        using PasswordRecoveryDialogViewModel model =
+            new PasswordRecoveryDialogViewModel(client, navigation);
+        model.Identifier = OwnerIdentifier;
         await CommandExecution.ExecuteAsync(model.RequestCommand, null);
 
         await CommandExecution.ExecuteAsync(model.RequestCommand, null);
 
-        Assert.AreEqual(1, client.RequestCalls);
+        Assert.AreEqual(SingleCall, client.RequestCalls);
     }
 
     [TestMethod]
     public async Task ResetCommand_ConfirmedChange_ShowsSuccessDialogAsync()
     {
-        var client = new StubPasswordRecoveryClient();
-        INavigationService navigation = DispatchProxy.Create<INavigationService,
-            RecordingNavigationProxy>();
-        using var model = new PasswordRecoveryDialogViewModel(client, navigation);
-        model.Identifier = "Owner";
-        await CommandExecution.ExecuteAsync(model.RequestCommand, null);
-        model.Code = "012345";
+        StubPasswordRecoveryClient client = new StubPasswordRecoveryClient();
+        INavigationService navigation = CreateNavigation();
+        using PasswordRecoveryDialogViewModel model =
+            new PasswordRecoveryDialogViewModel(client, navigation);
+        await PrepareRecoveryAsync(model, AlternativeValidCode);
 
         await CommandExecution.ExecuteAsync(model.ResetCommand, CreateInput());
 
-        CollectionAssert.AreEqual(new[] { nameof(INavigationService.ShowPasswordRecoverySuccess) },
+        CollectionAssert.AreEqual(
+            new string[] { nameof(INavigationService.ShowPasswordRecoverySuccess) },
             ((RecordingNavigationProxy)navigation).Calls.ToArray());
     }
 
     [TestMethod]
-    public async Task ResetCommand_UnconfirmedResult_ClearsSecretsAndPreventsRetryAsync()
+    public async Task ResetCommand_UnconfirmedResult_DisablesResetAsync()
     {
-        var client = new StubPasswordRecoveryClient
-        {
-            Response = Task.FromResult(PasswordRecoveryResult.Unconfirmed)
-        };
-        INavigationService navigation = DispatchProxy.Create<INavigationService,
-            RecordingNavigationProxy>();
-        using var model = new PasswordRecoveryDialogViewModel(client, navigation);
-        model.Identifier = "Owner";
-        await CommandExecution.ExecuteAsync(model.RequestCommand, null);
-        model.Code = "123456";
+        StubPasswordRecoveryClient client = CreateUnconfirmedClient();
+        INavigationService navigation = CreateNavigation();
+        using PasswordRecoveryDialogViewModel model =
+            new PasswordRecoveryDialogViewModel(client, navigation);
+        await PrepareRecoveryAsync(model, ValidCode);
         PasswordRecoveryInput input = CreateInput();
+
         await CommandExecution.ExecuteAsync(model.ResetCommand, input);
-        await CommandExecution.ExecuteAsync(model.ResetCommand, CreateInput());
+
         Assert.IsFalse(model.CanReset);
-        Assert.IsFalse(model.CanEdit);
-        Assert.AreEqual(1, client.ResetCalls);
-        Assert.AreEqual(string.Empty, input.NewPassword);
-        Assert.AreEqual(string.Empty, input.Confirmation);
-        Assert.AreEqual(string.Empty, input.Code);
-        Assert.AreEqual(string.Empty, model.Code);
-        Assert.IsFalse(string.IsNullOrWhiteSpace(model.StatusMessage));
-        Assert.AreEqual(0, ((RecordingNavigationProxy)navigation).Calls.Count);
     }
 
     [TestMethod]
-    public async Task CancelCommand_PendingReset_CancelsAndDiscardsLateSuccessAsync()
+    public async Task ResetCommand_UnconfirmedResult_DisablesEditingAsync()
     {
-        var pending = new TaskCompletionSource<PasswordRecoveryResult>(
-            TaskCreationOptions.RunContinuationsAsynchronously);
-        var client = new StubPasswordRecoveryClient { Response = pending.Task };
-        INavigationService navigation = DispatchProxy.Create<INavigationService,
-            RecordingNavigationProxy>();
-        using var model = new PasswordRecoveryDialogViewModel(client, navigation);
-        model.Identifier = "Owner";
-        await CommandExecution.ExecuteAsync(model.RequestCommand, null);
-        model.Code = "123456";
+        StubPasswordRecoveryClient client = CreateUnconfirmedClient();
+        INavigationService navigation = CreateNavigation();
+        using PasswordRecoveryDialogViewModel model =
+            new PasswordRecoveryDialogViewModel(client, navigation);
+        await PrepareRecoveryAsync(model, ValidCode);
+        PasswordRecoveryInput input = CreateInput();
+
+        await CommandExecution.ExecuteAsync(model.ResetCommand, input);
+
+        Assert.IsFalse(model.CanEdit);
+    }
+
+    [TestMethod]
+    public async Task ResetCommand_UnconfirmedResult_PreventsRetryAsync()
+    {
+        StubPasswordRecoveryClient client = CreateUnconfirmedClient();
+        INavigationService navigation = CreateNavigation();
+        using PasswordRecoveryDialogViewModel model =
+            new PasswordRecoveryDialogViewModel(client, navigation);
+        await PrepareRecoveryAsync(model, ValidCode);
+        PasswordRecoveryInput input = CreateInput();
+
+        await CommandExecution.ExecuteAsync(model.ResetCommand, input);
+        await CommandExecution.ExecuteAsync(model.ResetCommand, CreateInput());
+
+        Assert.AreEqual(SingleCall, client.ResetCalls);
+    }
+
+    [TestMethod]
+    public async Task ResetCommand_UnconfirmedResult_ClearsInputNewPasswordAsync()
+    {
+        StubPasswordRecoveryClient client = CreateUnconfirmedClient();
+        INavigationService navigation = CreateNavigation();
+        using PasswordRecoveryDialogViewModel model =
+            new PasswordRecoveryDialogViewModel(client, navigation);
+        await PrepareRecoveryAsync(model, ValidCode);
+        PasswordRecoveryInput input = CreateInput();
+
+        await CommandExecution.ExecuteAsync(model.ResetCommand, input);
+
+        Assert.AreEqual(string.Empty, input.NewPassword);
+    }
+
+    [TestMethod]
+    public async Task ResetCommand_UnconfirmedResult_ClearsInputConfirmationAsync()
+    {
+        StubPasswordRecoveryClient client = CreateUnconfirmedClient();
+        INavigationService navigation = CreateNavigation();
+        using PasswordRecoveryDialogViewModel model =
+            new PasswordRecoveryDialogViewModel(client, navigation);
+        await PrepareRecoveryAsync(model, ValidCode);
+        PasswordRecoveryInput input = CreateInput();
+
+        await CommandExecution.ExecuteAsync(model.ResetCommand, input);
+
+        Assert.AreEqual(string.Empty, input.Confirmation);
+    }
+
+    [TestMethod]
+    public async Task ResetCommand_UnconfirmedResult_ClearsInputCodeAsync()
+    {
+        StubPasswordRecoveryClient client = CreateUnconfirmedClient();
+        INavigationService navigation = CreateNavigation();
+        using PasswordRecoveryDialogViewModel model =
+            new PasswordRecoveryDialogViewModel(client, navigation);
+        await PrepareRecoveryAsync(model, ValidCode);
+        PasswordRecoveryInput input = CreateInput();
+
+        await CommandExecution.ExecuteAsync(model.ResetCommand, input);
+
+        Assert.AreEqual(string.Empty, input.Code);
+    }
+
+    [TestMethod]
+    public async Task ResetCommand_UnconfirmedResult_ClearsModelCodeAsync()
+    {
+        StubPasswordRecoveryClient client = CreateUnconfirmedClient();
+        INavigationService navigation = CreateNavigation();
+        using PasswordRecoveryDialogViewModel model =
+            new PasswordRecoveryDialogViewModel(client, navigation);
+        await PrepareRecoveryAsync(model, ValidCode);
+        PasswordRecoveryInput input = CreateInput();
+
+        await CommandExecution.ExecuteAsync(model.ResetCommand, input);
+
+        Assert.AreEqual(string.Empty, model.Code);
+    }
+
+    [TestMethod]
+    public async Task ResetCommand_UnconfirmedResult_ShowsStatusMessageAsync()
+    {
+        StubPasswordRecoveryClient client = CreateUnconfirmedClient();
+        INavigationService navigation = CreateNavigation();
+        using PasswordRecoveryDialogViewModel model =
+            new PasswordRecoveryDialogViewModel(client, navigation);
+        await PrepareRecoveryAsync(model, ValidCode);
+        PasswordRecoveryInput input = CreateInput();
+
+        await CommandExecution.ExecuteAsync(model.ResetCommand, input);
+
+        Assert.IsFalse(string.IsNullOrWhiteSpace(model.StatusMessage));
+    }
+
+    [TestMethod]
+    public async Task ResetCommand_UnconfirmedResult_DoesNotNavigateAsync()
+    {
+        StubPasswordRecoveryClient client = CreateUnconfirmedClient();
+        INavigationService navigation = CreateNavigation();
+        using PasswordRecoveryDialogViewModel model =
+            new PasswordRecoveryDialogViewModel(client, navigation);
+        await PrepareRecoveryAsync(model, ValidCode);
+        PasswordRecoveryInput input = CreateInput();
+
+        await CommandExecution.ExecuteAsync(model.ResetCommand, input);
+
+        Assert.AreEqual(NoCalls, ((RecordingNavigationProxy)navigation).Calls.Count);
+    }
+
+    [TestMethod]
+    public async Task CancelCommand_PendingReset_CancelsRequestTokenAsync()
+    {
+        TaskCompletionSource<PasswordRecoveryResult> pending = CreatePendingResult();
+        StubPasswordRecoveryClient client = new StubPasswordRecoveryClient
+        {
+            Response = pending.Task
+        };
+        INavigationService navigation = CreateNavigation();
+        using PasswordRecoveryDialogViewModel model =
+            new PasswordRecoveryDialogViewModel(client, navigation);
+        await PrepareRecoveryAsync(model, ValidCode);
         PasswordRecoveryInput input = CreateInput();
         Task command = CommandExecution.ExecuteAsync(model.ResetCommand, input);
-        string previous = model.StatusMessage;
+
         model.CancelCommand.Execute(null);
         pending.SetResult(PasswordRecoveryResult.Reset);
         await command;
+
         Assert.IsTrue(client.RequestToken.IsCancellationRequested);
+    }
+
+    [TestMethod]
+    public async Task CancelCommand_PendingReset_KeepsPreviousStatusMessageAsync()
+    {
+        TaskCompletionSource<PasswordRecoveryResult> pending = CreatePendingResult();
+        StubPasswordRecoveryClient client = new StubPasswordRecoveryClient
+        {
+            Response = pending.Task
+        };
+        INavigationService navigation = CreateNavigation();
+        using PasswordRecoveryDialogViewModel model =
+            new PasswordRecoveryDialogViewModel(client, navigation);
+        await PrepareRecoveryAsync(model, ValidCode);
+        PasswordRecoveryInput input = CreateInput();
+        Task command = CommandExecution.ExecuteAsync(model.ResetCommand, input);
+        string previous = model.StatusMessage;
+
+        model.CancelCommand.Execute(null);
+        pending.SetResult(PasswordRecoveryResult.Reset);
+        await command;
+
         Assert.AreEqual(previous, model.StatusMessage);
+    }
+
+    [TestMethod]
+    public async Task CancelCommand_PendingReset_ClearsModelCodeAsync()
+    {
+        TaskCompletionSource<PasswordRecoveryResult> pending = CreatePendingResult();
+        StubPasswordRecoveryClient client = new StubPasswordRecoveryClient
+        {
+            Response = pending.Task
+        };
+        INavigationService navigation = CreateNavigation();
+        using PasswordRecoveryDialogViewModel model =
+            new PasswordRecoveryDialogViewModel(client, navigation);
+        await PrepareRecoveryAsync(model, ValidCode);
+        PasswordRecoveryInput input = CreateInput();
+        Task command = CommandExecution.ExecuteAsync(model.ResetCommand, input);
+
+        model.CancelCommand.Execute(null);
+        pending.SetResult(PasswordRecoveryResult.Reset);
+        await command;
+
         Assert.AreEqual(string.Empty, model.Code);
+    }
+
+    [TestMethod]
+    public async Task CancelCommand_PendingReset_ClearsIdentifierAsync()
+    {
+        TaskCompletionSource<PasswordRecoveryResult> pending = CreatePendingResult();
+        StubPasswordRecoveryClient client = new StubPasswordRecoveryClient
+        {
+            Response = pending.Task
+        };
+        INavigationService navigation = CreateNavigation();
+        using PasswordRecoveryDialogViewModel model =
+            new PasswordRecoveryDialogViewModel(client, navigation);
+        await PrepareRecoveryAsync(model, ValidCode);
+        PasswordRecoveryInput input = CreateInput();
+        Task command = CommandExecution.ExecuteAsync(model.ResetCommand, input);
+
+        model.CancelCommand.Execute(null);
+        pending.SetResult(PasswordRecoveryResult.Reset);
+        await command;
+
         Assert.AreEqual(string.Empty, model.Identifier);
+    }
+
+    [TestMethod]
+    public async Task CancelCommand_PendingReset_ClearsInputNewPasswordAsync()
+    {
+        TaskCompletionSource<PasswordRecoveryResult> pending = CreatePendingResult();
+        StubPasswordRecoveryClient client = new StubPasswordRecoveryClient
+        {
+            Response = pending.Task
+        };
+        INavigationService navigation = CreateNavigation();
+        using PasswordRecoveryDialogViewModel model =
+            new PasswordRecoveryDialogViewModel(client, navigation);
+        await PrepareRecoveryAsync(model, ValidCode);
+        PasswordRecoveryInput input = CreateInput();
+        Task command = CommandExecution.ExecuteAsync(model.ResetCommand, input);
+
+        model.CancelCommand.Execute(null);
+        pending.SetResult(PasswordRecoveryResult.Reset);
+        await command;
+
         Assert.AreEqual(string.Empty, input.NewPassword);
-        CollectionAssert.AreEqual(new[] { "CloseLoginDialog" },
+    }
+
+    [TestMethod]
+    public async Task CancelCommand_PendingReset_ClosesLoginDialogAsync()
+    {
+        TaskCompletionSource<PasswordRecoveryResult> pending = CreatePendingResult();
+        StubPasswordRecoveryClient client = new StubPasswordRecoveryClient
+        {
+            Response = pending.Task
+        };
+        INavigationService navigation = CreateNavigation();
+        using PasswordRecoveryDialogViewModel model =
+            new PasswordRecoveryDialogViewModel(client, navigation);
+        await PrepareRecoveryAsync(model, ValidCode);
+        PasswordRecoveryInput input = CreateInput();
+        Task command = CommandExecution.ExecuteAsync(model.ResetCommand, input);
+
+        model.CancelCommand.Execute(null);
+        pending.SetResult(PasswordRecoveryResult.Reset);
+        await command;
+
+        CollectionAssert.AreEqual(
+            new string[] { CloseLoginDialogMethod },
             ((RecordingNavigationProxy)navigation).Calls.ToArray());
     }
 
@@ -107,41 +332,155 @@ public sealed class PasswordRecoveryDialogViewModelTests
     [DataRow(GrpcFailureCodes.DatabaseSchemaMissing)]
     [DataRow(GrpcFailureCodes.DatabaseUnavailable)]
     [DataRow(GrpcFailureCodes.ServerUnavailable)]
-    public async Task ResetCommand_DatabaseFailure_ShowsDiagnosticAndClearsSecretsAsync(string code)
+    public async Task ResetCommand_DatabaseFailure_ShowsDiagnosticMessageAsync(string code)
     {
-        var failure = new RpcException(new Status(StatusCode.FailedPrecondition, "Private detail"),
-            new Metadata { { GrpcFailureCodes.TrailerKey, code } });
-        var client = new StubPasswordRecoveryClient
+        RpcException failure = CreateDatabaseFailure(code);
+        StubPasswordRecoveryClient client = new StubPasswordRecoveryClient
         {
             Response = Task.FromException<PasswordRecoveryResult>(failure)
         };
-        INavigationService navigation = DispatchProxy.Create<INavigationService,
-            RecordingNavigationProxy>();
-        using var model = new PasswordRecoveryDialogViewModel(client, navigation)
-        {
-            Identifier = "Owner"
-        };
-        await CommandExecution.ExecuteAsync(model.RequestCommand, null);
-        model.Code = "123456";
+        INavigationService navigation = CreateNavigation();
+        using PasswordRecoveryDialogViewModel model =
+            new PasswordRecoveryDialogViewModel(client, navigation);
+        await PrepareRecoveryAsync(model, ValidCode);
         PasswordRecoveryInput input = CreateInput();
 
         await CommandExecution.ExecuteAsync(model.ResetCommand, input);
 
         Assert.AreEqual(ClientFailureMessages.GetMessage(failure), model.StatusMessage);
+    }
+
+    [TestMethod]
+    [DataRow(GrpcFailureCodes.DatabaseSchemaMissing)]
+    [DataRow(GrpcFailureCodes.DatabaseUnavailable)]
+    [DataRow(GrpcFailureCodes.ServerUnavailable)]
+    public async Task ResetCommand_DatabaseFailure_ClearsInputNewPasswordAsync(string code)
+    {
+        RpcException failure = CreateDatabaseFailure(code);
+        StubPasswordRecoveryClient client = new StubPasswordRecoveryClient
+        {
+            Response = Task.FromException<PasswordRecoveryResult>(failure)
+        };
+        INavigationService navigation = CreateNavigation();
+        using PasswordRecoveryDialogViewModel model =
+            new PasswordRecoveryDialogViewModel(client, navigation);
+        await PrepareRecoveryAsync(model, ValidCode);
+        PasswordRecoveryInput input = CreateInput();
+
+        await CommandExecution.ExecuteAsync(model.ResetCommand, input);
+
         Assert.AreEqual(string.Empty, input.NewPassword);
+    }
+
+    [TestMethod]
+    [DataRow(GrpcFailureCodes.DatabaseSchemaMissing)]
+    [DataRow(GrpcFailureCodes.DatabaseUnavailable)]
+    [DataRow(GrpcFailureCodes.ServerUnavailable)]
+    public async Task ResetCommand_DatabaseFailure_ClearsInputConfirmationAsync(string code)
+    {
+        RpcException failure = CreateDatabaseFailure(code);
+        StubPasswordRecoveryClient client = new StubPasswordRecoveryClient
+        {
+            Response = Task.FromException<PasswordRecoveryResult>(failure)
+        };
+        INavigationService navigation = CreateNavigation();
+        using PasswordRecoveryDialogViewModel model =
+            new PasswordRecoveryDialogViewModel(client, navigation);
+        await PrepareRecoveryAsync(model, ValidCode);
+        PasswordRecoveryInput input = CreateInput();
+
+        await CommandExecution.ExecuteAsync(model.ResetCommand, input);
+
         Assert.AreEqual(string.Empty, input.Confirmation);
+    }
+
+    [TestMethod]
+    [DataRow(GrpcFailureCodes.DatabaseSchemaMissing)]
+    [DataRow(GrpcFailureCodes.DatabaseUnavailable)]
+    [DataRow(GrpcFailureCodes.ServerUnavailable)]
+    public async Task ResetCommand_DatabaseFailure_ClearsModelCodeAsync(string code)
+    {
+        RpcException failure = CreateDatabaseFailure(code);
+        StubPasswordRecoveryClient client = new StubPasswordRecoveryClient
+        {
+            Response = Task.FromException<PasswordRecoveryResult>(failure)
+        };
+        INavigationService navigation = CreateNavigation();
+        using PasswordRecoveryDialogViewModel model =
+            new PasswordRecoveryDialogViewModel(client, navigation);
+        await PrepareRecoveryAsync(model, ValidCode);
+        PasswordRecoveryInput input = CreateInput();
+
+        await CommandExecution.ExecuteAsync(model.ResetCommand, input);
+
         Assert.AreEqual(string.Empty, model.Code);
-        Assert.AreEqual(1, client.ResetCalls);
+    }
+
+    [TestMethod]
+    [DataRow(GrpcFailureCodes.DatabaseSchemaMissing)]
+    [DataRow(GrpcFailureCodes.DatabaseUnavailable)]
+    [DataRow(GrpcFailureCodes.ServerUnavailable)]
+    public async Task ResetCommand_DatabaseFailure_CallsServerOnceAsync(string code)
+    {
+        RpcException failure = CreateDatabaseFailure(code);
+        StubPasswordRecoveryClient client = new StubPasswordRecoveryClient
+        {
+            Response = Task.FromException<PasswordRecoveryResult>(failure)
+        };
+        INavigationService navigation = CreateNavigation();
+        using PasswordRecoveryDialogViewModel model =
+            new PasswordRecoveryDialogViewModel(client, navigation);
+        await PrepareRecoveryAsync(model, ValidCode);
+        PasswordRecoveryInput input = CreateInput();
+
+        await CommandExecution.ExecuteAsync(model.ResetCommand, input);
+
+        Assert.AreEqual(SingleCall, client.ResetCalls);
     }
 
     public static PasswordRecoveryInput CreateInput()
     {
         return new PasswordRecoveryInput
         {
-            Identifier = "Owner",
-            Code = "123456",
-            NewPassword = " NewPassword9 ",
-            Confirmation = " NewPassword9 "
+            Identifier = OwnerIdentifier,
+            Code = ValidCode,
+            NewPassword = NewPasswordSample,
+            Confirmation = NewPasswordSample
         };
+    }
+
+    private static INavigationService CreateNavigation()
+    {
+        return DispatchProxy.Create<INavigationService, RecordingNavigationProxy>();
+    }
+
+    private static StubPasswordRecoveryClient CreateUnconfirmedClient()
+    {
+        return new StubPasswordRecoveryClient
+        {
+            Response = Task.FromResult(PasswordRecoveryResult.Unconfirmed)
+        };
+    }
+
+    private static TaskCompletionSource<PasswordRecoveryResult> CreatePendingResult()
+    {
+        return new TaskCompletionSource<PasswordRecoveryResult>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+    }
+
+    private static RpcException CreateDatabaseFailure(string code)
+    {
+        return new RpcException(
+            new Status(StatusCode.FailedPrecondition, PrivateDetail),
+            new Metadata { { GrpcFailureCodes.TrailerKey, code } });
+    }
+
+    private static async Task PrepareRecoveryAsync(
+        PasswordRecoveryDialogViewModel model,
+        string code)
+    {
+        model.Identifier = OwnerIdentifier;
+        await CommandExecution.ExecuteAsync(model.RequestCommand, null);
+        model.Code = code;
     }
 }

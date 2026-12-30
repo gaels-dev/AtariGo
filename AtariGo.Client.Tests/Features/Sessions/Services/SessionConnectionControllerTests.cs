@@ -16,7 +16,6 @@ public sealed class SessionConnectionControllerTests
     public async Task Start_PreviousExecutionStillActive_DoesNotOpenAnotherStreamAsync(
         bool stopping)
     {
-        // Arrange
         ControlledSessionConnectionClient client = new ControlledSessionConnectionClient();
         using SessionConnectionController controller = new SessionConnectionController(client);
         SessionRealtimeCallbacks callbacks = CreateCallbacks();
@@ -26,38 +25,32 @@ public sealed class SessionConnectionControllerTests
             controller.Cancel();
         }
 
-        // Act
         controller.Start(callbacks, ApplyImmediately);
         Task stopped = controller.StopAsync();
         client.Completion.SetResult();
         await stopped.WaitAsync(completionTimeout);
 
-        // Assert
         Assert.AreEqual(1, client.StartCalls);
     }
 
     [TestMethod]
     public async Task StopAsync_StreamStillReleasing_WaitsForCompletionAsync()
     {
-        // Arrange
         ControlledSessionConnectionClient client = new ControlledSessionConnectionClient();
         using SessionConnectionController controller = new SessionConnectionController(client);
         controller.Start(CreateCallbacks(), ApplyImmediately);
 
-        // Act
         Task stopped = controller.StopAsync();
         bool completedBeforeStream = stopped.IsCompleted;
         client.Completion.SetResult();
         await stopped.WaitAsync(completionTimeout);
 
-        // Assert
         Assert.IsFalse(completedBeforeStream);
     }
 
     [TestMethod]
     public async Task Start_NewExecution_DiscardsPreviousQueuedEventsAsync()
     {
-        // Arrange
         ControlledSessionConnectionClient client = new ControlledSessionConnectionClient();
         using SessionConnectionController controller = new SessionConnectionController(client);
         Queue<Action> pending = new Queue<Action>();
@@ -72,7 +65,6 @@ public sealed class SessionConnectionControllerTests
         await stopped.WaitAsync(completionTimeout);
         client.PrepareNextExecution();
 
-        // Act
         controller.Start(callbacks, pending.Enqueue);
         client.Callbacks.EventReceived(CreateRemoval(2));
         while (pending.TryDequeue(out Action? update))
@@ -83,7 +75,6 @@ public sealed class SessionConnectionControllerTests
         client.Completion.SetResult();
         await stopped.WaitAsync(completionTimeout);
 
-        // Assert
         CollectionAssert.AreEqual(new[] { 2 }, applied);
     }
 
@@ -92,7 +83,6 @@ public sealed class SessionConnectionControllerTests
     [DataRow(true)]
     public async Task Run_UnexpectedFailure_ReportsControlledFailureAsync(bool callbackFails)
     {
-        // Arrange
         ControlledSessionConnectionClient client = new ControlledSessionConnectionClient();
         using SessionConnectionController controller = new SessionConnectionController(client);
         TaskCompletionSource<ClientFailureReason> reported = new TaskCompletionSource<
@@ -102,7 +92,6 @@ public sealed class SessionConnectionControllerTests
             reason => reported.TrySetResult(reason), _ => { });
         controller.Start(callbacks, ApplyImmediately);
 
-        // Act
         if (callbackFails)
         {
             client.FinalEvent = new SessionServerEvent();
@@ -115,30 +104,25 @@ public sealed class SessionConnectionControllerTests
         ClientFailureReason reason = await reported.Task.WaitAsync(completionTimeout);
         await controller.StopAsync().WaitAsync(completionTimeout);
 
-        // Assert
         Assert.AreEqual(ClientFailureReason.RequestFailed, reason);
     }
 
     [TestMethod]
     public async Task LogoutAsync_PreviousExecutionFaulted_StillClosesRemoteSessionAsync()
     {
-        // Arrange
         ControlledSessionConnectionClient client = new ControlledSessionConnectionClient();
         using SessionConnectionController controller = new SessionConnectionController(client);
         controller.Start(CreateCallbacks(), ApplyImmediately);
         client.Completion.SetException(new InvalidOperationException("PRIVATE_STREAM_VALUE"));
 
-        // Act
         await controller.LogoutAsync(CancellationToken.None).WaitAsync(completionTimeout);
 
-        // Assert
         Assert.AreEqual(1, client.LogoutCalls);
     }
 
     [TestMethod]
     public async Task Start_ExpiredSession_DoesNotRestartAsync()
     {
-        // Arrange
         ControlledSessionConnectionClient client = new ControlledSessionConnectionClient();
         using SessionConnectionController controller = new SessionConnectionController(client);
         SessionRealtimeCallbacks callbacks = CreateCallbacks();
@@ -147,17 +131,14 @@ public sealed class SessionConnectionControllerTests
         client.Completion.SetResult();
         await controller.StopAsync().WaitAsync(completionTimeout);
 
-        // Act
         controller.Start(callbacks, ApplyImmediately);
 
-        // Assert
         Assert.AreEqual(1, client.StartCalls);
     }
 
     [TestMethod]
     public async Task Start_DisposedController_RejectsNewExecutionAsync()
     {
-        // Arrange
         ControlledSessionConnectionClient client = new ControlledSessionConnectionClient();
         using SessionConnectionController controller = new SessionConnectionController(client);
         controller.Start(CreateCallbacks(), ApplyImmediately);
@@ -165,10 +146,8 @@ public sealed class SessionConnectionControllerTests
         client.Completion.SetResult();
         await controller.StopAsync().WaitAsync(completionTimeout);
 
-        // Act
         Action restart = () => controller.Start(CreateCallbacks(), ApplyImmediately);
 
-        // Assert
         Assert.ThrowsExactly<ObjectDisposedException>(restart);
     }
 

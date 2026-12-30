@@ -7,60 +7,73 @@ namespace AtariGo.Client.Tests.Features.Games.Services;
 [TestCategory("Unit")]
 public sealed class GameSessionSnapshotValidatorTests
 {
+    private const long ExpectedGameId = 1;
+    private const long DefaultSnapshotVersion = 1;
+    private const int FirstCellIndex = 0;
+    private const int SecondCellIndex = 1;
+    private const int InvalidRow = -1;
+    private const int InvalidChatLength = 0;
+    private const string InvalidStoneColor = "Invalid";
+    private const string GameField = "Game";
+    private const string SizeField = "Size";
+    private const string CountField = "Count";
+    private const string DuplicateField = "Duplicate";
+    private const string PositionField = "Position";
+    private const string ColorField = "Color";
+    private const string ChatField = "Chat";
+
     [TestMethod]
     public void IsValid_CompleteSnapshotForExpectedGame_ReturnsTrue()
     {
-        // Arrange
-        GameSessionSnapshot snapshot = GameSessionTestData.Snapshot(1);
-        // Act
-        bool valid = GameSessionSnapshotValidator.IsValid(snapshot, 1);
-        // Assert
+        GameSessionSnapshot snapshot = GameSessionTestData.Snapshot(DefaultSnapshotVersion);
+
+        bool valid = GameSessionSnapshotValidator.IsValid(snapshot, ExpectedGameId);
+
         Assert.IsTrue(valid);
     }
 
     [TestMethod]
-    [DataRow("Game")]
-    [DataRow("Size")]
-    [DataRow("Count")]
-    [DataRow("Duplicate")]
-    [DataRow("Position")]
-    [DataRow("Color")]
-    [DataRow("Chat")]
+    [DataRow(GameField)]
+    [DataRow(SizeField)]
+    [DataRow(CountField)]
+    [DataRow(DuplicateField)]
+    [DataRow(PositionField)]
+    [DataRow(ColorField)]
+    [DataRow(ChatField)]
     public void IsValid_InvalidSnapshot_ReturnsFalse(string invalidField)
     {
-        // Arrange
         GameSessionSnapshot snapshot = CreateInvalidSnapshot(invalidField);
-        // Act
-        bool valid = GameSessionSnapshotValidator.IsValid(snapshot, 1);
-        // Assert
+
+        bool valid = GameSessionSnapshotValidator.IsValid(snapshot, ExpectedGameId);
+
         Assert.IsFalse(valid);
     }
 
     private static GameSessionSnapshot CreateInvalidSnapshot(string field)
     {
-        GameSessionSnapshot snapshot = GameSessionTestData.Snapshot(1);
+        GameSessionSnapshot snapshot = GameSessionTestData.Snapshot(DefaultSnapshotVersion);
         switch (field)
         {
-            case "Game":
+            case GameField:
                 snapshot.GameId++;
                 break;
-            case "Size":
+            case SizeField:
                 snapshot.BoardSize++;
                 break;
-            case "Count":
-                snapshot.Cells.RemoveAt(0);
+            case CountField:
+                snapshot.Cells.RemoveAt(FirstCellIndex);
                 break;
-            case "Duplicate":
-                snapshot.Cells[1] = snapshot.Cells[0].Clone();
+            case DuplicateField:
+                snapshot.Cells[SecondCellIndex] = snapshot.Cells[FirstCellIndex].Clone();
                 break;
-            case "Position":
-                snapshot.Cells[0].Row = -1;
+            case PositionField:
+                snapshot.Cells[FirstCellIndex].Row = InvalidRow;
                 break;
-            case "Color":
-                snapshot.PlayerStoneColor = "Invalid";
+            case ColorField:
+                snapshot.PlayerStoneColor = InvalidStoneColor;
                 break;
-            case "Chat":
-                snapshot.MaximumChatMessageLength = 0;
+            case ChatField:
+                snapshot.MaximumChatMessageLength = InvalidChatLength;
                 break;
         }
         return snapshot;

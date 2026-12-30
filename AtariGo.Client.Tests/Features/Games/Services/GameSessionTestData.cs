@@ -4,25 +4,39 @@ namespace AtariGo.Client.Tests.Features.Games.Services;
 
 internal static class GameSessionTestData
 {
+    private const long DefaultGameId = 1;
+    private const int BoardSize = 9;
+    private const int CaptureGoal = 1;
+    private const int TurnTimeSeconds = 30;
+    private const int RemainingTimeMilliseconds = 30000;
+    private const int MaxChatMessageLength = 100;
+    private const int InitialRowTop = 3;
+    private const int InitialRowBottom = 4;
+    private const int InitialColumnLeft = 4;
+    private const int InitialColumnRight = 5;
+    private const string BlackName = "Black";
+    private const string WhiteName = "White";
+    private const string InProgressStatus = "InProgress";
+
     public static GameSessionSnapshot Snapshot(long version)
     {
         GameSessionSnapshot snapshot = new GameSessionSnapshot
         {
-            GameId = 1,
-            BoardSize = 9,
-            CaptureGoal = 1,
-            TurnTimeSeconds = 30,
-            PlayerName = "Black",
-            OpponentName = "White",
-            PlayerStoneColor = "Black",
-            OpponentStoneColor = "White",
+            GameId = DefaultGameId,
+            BoardSize = BoardSize,
+            CaptureGoal = CaptureGoal,
+            TurnTimeSeconds = TurnTimeSeconds,
+            PlayerName = BlackName,
+            OpponentName = WhiteName,
+            PlayerStoneColor = BlackName,
+            OpponentStoneColor = WhiteName,
             OpponentConnected = true,
-            MaximumChatMessageLength = 100,
-            Status = "InProgress",
+            MaximumChatMessageLength = MaxChatMessageLength,
+            Status = InProgressStatus,
             Version = version,
             CurrentTurn = GameStoneState.Black,
-            BlackRemainingMilliseconds = 30000,
-            WhiteRemainingMilliseconds = 30000
+            BlackRemainingMilliseconds = RemainingTimeMilliseconds,
+            WhiteRemainingMilliseconds = RemainingTimeMilliseconds
         };
         for (int row = 0; row < snapshot.BoardSize; row++)
         {
@@ -36,10 +50,17 @@ internal static class GameSessionTestData
                 });
             }
         }
-        snapshot.Cells[3 * 9 + 4].Stone = GameStoneState.White;
-        snapshot.Cells[3 * 9 + 5].Stone = GameStoneState.Black;
-        snapshot.Cells[4 * 9 + 4].Stone = GameStoneState.Black;
-        snapshot.Cells[4 * 9 + 5].Stone = GameStoneState.White;
+        snapshot.Cells[CellIndex(InitialRowTop, InitialColumnLeft)].Stone = GameStoneState.White;
+        snapshot.Cells[CellIndex(InitialRowTop, InitialColumnRight)].Stone = GameStoneState.Black;
+        snapshot.Cells[CellIndex(InitialRowBottom, InitialColumnLeft)].Stone =
+            GameStoneState.Black;
+        snapshot.Cells[CellIndex(InitialRowBottom, InitialColumnRight)].Stone =
+            GameStoneState.White;
         return snapshot;
+    }
+
+    private static int CellIndex(int row, int column)
+    {
+        return (row * BoardSize) + column;
     }
 }

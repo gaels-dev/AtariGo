@@ -7,16 +7,31 @@ internal sealed class ControlledSessionConnectionClient : ISessionClient
 {
     public SessionRealtimeCallbacks Callbacks { get; private set; } = null!;
 
-    public CancellationToken ConnectionToken { get; private set; }
+    public CancellationToken ConnectionToken
+    {
+        get; private set;
+    }
 
-    public TaskCompletionSource Completion { get; private set; } =
+    public TaskCompletionSource Completion
+    {
+        get; private set;
+    } =
         new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    public SessionServerEvent? FinalEvent { get; set; }
+    public SessionServerEvent? FinalEvent
+    {
+        get; set;
+    }
 
-    public int StartCalls { get; private set; }
+    public int StartCalls
+    {
+        get; private set;
+    }
 
-    public int LogoutCalls { get; private set; }
+    public int LogoutCalls
+    {
+        get; private set;
+    }
 
     public async Task RunRealtimeAsync(SessionRealtimeCallbacks callbacks,
         CancellationToken cancellationToken)

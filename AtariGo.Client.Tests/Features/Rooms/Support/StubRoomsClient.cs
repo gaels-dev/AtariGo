@@ -5,9 +5,15 @@ namespace AtariGo.Client.Tests.Features.Rooms.Support;
 
 internal sealed class StubRoomsClient : IRoomsClient
 {
-    public Exception? CreationFailure { get; set; }
+    public Exception? CreationFailure
+    {
+        get; set;
+    }
 
-    public Exception? JoinFailure { get; set; }
+    public Exception? JoinFailure
+    {
+        get; set;
+    }
 
     public RoomSnapshot Room
     {

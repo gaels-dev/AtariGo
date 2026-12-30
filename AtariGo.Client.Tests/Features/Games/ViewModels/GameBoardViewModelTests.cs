@@ -5,18 +5,19 @@ using System.Reflection;
 
 using Grpc.Core;
 
-using AtariGo.Client.Tests.Shared.ViewModels;
-using AtariGo.Client.Tests.Shared.Commands;
-using AtariGo.Client.Tests.Shared.Services.Navigation;
-using AtariGo.Client.Tests.Features.Games.Services;
-using AtariGo.Client.Features.Games.ViewModels;
 using AtariGo.Client.Features.Games.Models;
-using AtariGo.Client.Shared.Models;
-using AtariGo.Client.Properties;
 using AtariGo.Client.Features.Games.Services;
+using AtariGo.Client.Features.Games.ViewModels;
+using AtariGo.Client.Properties;
+using AtariGo.Client.Shared.Models;
 using AtariGo.Client.Shared.Services.Navigation;
 using AtariGo.Client.Shared.ViewModels.Dialogs;
+using AtariGo.Client.Tests.Features.Games.Services;
+using AtariGo.Client.Tests.Shared.Commands;
+using AtariGo.Client.Tests.Shared.Services.Navigation;
+using AtariGo.Client.Tests.Shared.ViewModels;
 using AtariGo.Contracts;
+using AtariGo.Contracts.Validation;
 
 namespace AtariGo.Client.Tests.Features.Games.ViewModels;
 
@@ -24,34 +25,31 @@ namespace AtariGo.Client.Tests.Features.Games.ViewModels;
 [TestCategory("Unit")]
 public sealed partial class GameBoardViewModelTests
 {
+    private const int BoardWaitTimeoutSeconds = 5;
+    private const int BoardPollIntervalMilliseconds = 10;
+
     [TestMethod]
     public async Task SendChatMessageCommand_WrittenWithoutConfirmation_PreservesInputAsync()
     {
-        // Arrange
         var session = new StubChatSession { SendResult = Task.FromResult(true) };
         using GameBoardViewModel model = CreateChatModel(session);
         model.ChatInput = "  Hello  ";
 
-        // Act
         await CommandExecution.ExecuteAsync(model.SendChatMessageCommand, null);
 
-        // Assert
         Assert.AreEqual("  Hello  ", model.ChatInput);
     }
 
     [TestMethod]
     public async Task SendChatMessageCommand_AwaitingConfirmation_DoesNotSendAgainAsync()
     {
-        // Arrange
         var session = new StubChatSession { SendResult = Task.FromResult(true) };
         using GameBoardViewModel model = CreateChatModel(session);
         model.ChatInput = "Hello";
         await CommandExecution.ExecuteAsync(model.SendChatMessageCommand, null);
 
-        // Act
         await CommandExecution.ExecuteAsync(model.SendChatMessageCommand, null);
 
-        // Assert
         Assert.AreEqual(1, session.SendCount);
     }
 
@@ -61,17 +59,14 @@ public sealed partial class GameBoardViewModelTests
     public async Task ApplyChatMessage_Accepted_PreservesOnlyEditedInputAsync(
         string currentInput, string expectedInput)
     {
-        // Arrange
         var session = new StubChatSession { SendResult = Task.FromResult(true) };
         using GameBoardViewModel model = CreateChatModel(session);
         model.ChatInput = "  Hello  ";
         await CommandExecution.ExecuteAsync(model.SendChatMessageCommand, null);
         model.ChatInput = currentInput;
 
-        // Act
         PublishChatEvent(session, AcceptedChatMessage());
 
-        // Assert
         Assert.AreEqual(expectedInput, model.ChatInput);
     }
 
@@ -80,13 +75,17 @@ public sealed partial class GameBoardViewModelTests
     [DataRow(true)]
     public void ApplyChatContent_MoreThan100Messages_KeepsLatestInOrder(bool fromSnapshot)
     {
-        // Arrange
         var session = new StubChatSession();
         using GameBoardViewModel model = CreateChatModel(session);
         GameSessionSnapshot snapshot = Snapshot(2);
-        snapshot.ChatHistory.AddRange(Enumerable.Range(1, 100).Select(number =>
+        snapshot.ChatHistory.AddRange(Enumerable.Range(1, GameChatRules.MaximumHistoryCount)
+            .Select(number =>
             new GameChatMessage { SenderName = "White", Text = $"Message {number}" }));
-        var latest = new GameChatMessage { SenderName = "White", Text = "Message 101" };
+        var latest = new GameChatMessage
+        {
+            SenderName = "White",
+            Text = $"Message {GameChatRules.MaximumHistoryCount + 1}"
+        };
         var update = new GameSessionServerEvent { ChatMessage = latest };
         if (fromSnapshot)
         {
@@ -98,11 +97,9 @@ public sealed partial class GameBoardViewModelTests
             PublishChatEvent(session, new GameSessionServerEvent { Snapshot = snapshot });
         }
 
-        // Act
         PublishChatEvent(session, update);
 
-        // Assert
-        string[] expected = Enumerable.Range(2, 100)
+        string[] expected = Enumerable.Range(2, GameChatRules.MaximumHistoryCount)
             .Select(number => $"Message {number}").ToArray();
         CollectionAssert.AreEqual(expected, model.ChatMessages.Select(message => message.Text)
             .ToArray());
@@ -111,44 +108,33 @@ public sealed partial class GameBoardViewModelTests
     [TestMethod]
     public async Task ApplyChatRejection_Muted_PreservesInputAndAllowsRetryAsync()
     {
-        // Arrange
         var session = new StubChatSession { SendResult = Task.FromResult(true) };
         using GameBoardViewModel model = CreateChatModel(session);
         model.ChatInput = "Hello";
         await CommandExecution.ExecuteAsync(model.SendChatMessageCommand, null);
 
-        // Act
         PublishChatEvent(session, MutedChatRejection());
         await CommandExecution.ExecuteAsync(model.SendChatMessageCommand, null);
 
-        // Assert
         Assert.AreEqual(2, session.SendCount);
     }
 
     [TestMethod]
-    public async Task ApplyChatRejection_RateLimited_ExplainsWaitAndPreservesInputAsync()
+    public async Task ApplyChatRejection_RateLimited_ExplainsWaitAsync()
     {
-        // Arrange
-        var session = new StubChatSession { SendResult = Task.FromResult(true) };
-        using GameBoardViewModel model = CreateChatModel(session);
-        model.ChatInput = "Hello";
-        await CommandExecution.ExecuteAsync(model.SendChatMessageCommand, null);
-        string resource = Resources.ResourceManager.GetString("GameBoard_Chat_Err_RateLimited",
-            CultureInfo.CurrentUICulture)!;
+        (string? expectedStatus, string? status, _) =
+            await RunApplyChatRejectionRateLimitedAsync();
 
-        // Act
-        PublishChatEvent(session, new GameSessionServerEvent
-        {
-            ChatMessageRejected = new ChatMessageRejected
-            {
-                Reason = ChatMessageRejectionReason.RateLimited
-            }
-        });
+        Assert.AreEqual(expectedStatus, status);
+    }
 
-        // Assert
-        Assert.AreEqual(string.Format(CultureInfo.CurrentCulture, resource, 2),
-            model.ChatStatusMessage);
-        Assert.AreEqual("Hello", model.ChatInput);
+    [TestMethod]
+    public async Task ApplyChatRejection_RateLimited_PreservesInputAsync()
+    {
+        (_, _, string? input) =
+            await RunApplyChatRejectionRateLimitedAsync();
+
+        Assert.AreEqual("Hello", input);
     }
 
     [TestMethod]
@@ -156,7 +142,6 @@ public sealed partial class GameBoardViewModelTests
     [DataRow(true)]
     public void ApplyChatRejection_LaterChatContent_PreservesMuteNotice(bool history)
     {
-        // Arrange
         var session = new StubChatSession();
         using GameBoardViewModel model = CreateChatModel(session);
         PublishChatEvent(session, MutedChatRejection());
@@ -170,10 +155,8 @@ public sealed partial class GameBoardViewModelTests
             notification = new GameSessionServerEvent { Snapshot = snapshot };
         }
 
-        // Act
         PublishChatEvent(session, notification);
 
-        // Assert
         Assert.AreEqual(Resources.ResourceManager.GetString("GameBoard_Chat_Err_Muted",
             CultureInfo.CurrentUICulture), model.ChatStatusMessage);
     }
@@ -184,7 +167,6 @@ public sealed partial class GameBoardViewModelTests
     public async Task SendChatMessageCommand_EarlyServerReply_PreservesReplyAsync(
         bool accepted, string? expectedMessageKey)
     {
-        // Arrange
         var completion = new TaskCompletionSource<bool>(
             TaskCreationOptions.RunContinuationsAsynchronously);
         var session = new StubChatSession { SendResult = completion.Task };
@@ -203,36 +185,30 @@ public sealed partial class GameBoardViewModelTests
                 CultureInfo.CurrentUICulture)!;
         }
 
-        // Act
         PublishChatEvent(session, reply);
         completion.SetResult(true);
         await sending;
 
-        // Assert
         Assert.AreEqual(expectedMessage, model.ChatStatusMessage);
     }
 
     [TestMethod]
     public async Task ApplyChatMessage_AcceptedAfterMute_ClearsNoticeAsync()
     {
-        // Arrange
         var session = new StubChatSession { SendResult = Task.FromResult(true) };
         using GameBoardViewModel model = CreateChatModel(session);
         PublishChatEvent(session, MutedChatRejection());
         model.ChatInput = "Hello";
         await CommandExecution.ExecuteAsync(model.SendChatMessageCommand, null);
 
-        // Act
         PublishChatEvent(session, AcceptedChatMessage());
 
-        // Assert
         Assert.AreEqual(string.Empty, model.ChatStatusMessage);
     }
 
     [TestMethod]
     public async Task ApplySnapshot_HistoricalOwnMessage_DoesNotConfirmPendingSendAsync()
     {
-        // Arrange
         var session = new StubChatSession { SendResult = Task.FromResult(true) };
         using GameBoardViewModel model = CreateChatModel(session);
         model.ChatInput = "Hello";
@@ -240,28 +216,23 @@ public sealed partial class GameBoardViewModelTests
         GameSessionSnapshot snapshot = Snapshot(2);
         snapshot.ChatHistory.Add(AcceptedChatMessage().ChatMessage);
 
-        // Act
         PublishChatEvent(session, new GameSessionServerEvent { Snapshot = snapshot });
 
-        // Assert
         Assert.IsFalse(model.CanSendChatMessage);
     }
 
     [TestMethod]
     public async Task ApplySessionUpdate_Reconnected_ReleasesPendingChatAsync()
     {
-        // Arrange
         var session = new StubChatSession { SendResult = Task.FromResult(true) };
         using GameBoardViewModel model = CreateChatModel(session);
         model.ChatInput = "Hello";
         await CommandExecution.ExecuteAsync(model.SendChatMessageCommand, null);
 
-        // Act
         session.PublishUpdate(new GameplaySessionUpdate(GameplayConnectionState.Recovering,
             ClientFailureReason.Unavailable, false));
         session.PublishSnapshot();
 
-        // Assert
         Assert.IsTrue(model.CanSendChatMessage);
     }
 
@@ -270,81 +241,125 @@ public sealed partial class GameBoardViewModelTests
     [DataRow("   ")]
     [DataRow("\t\r\n")]
     [DataRow("\u00A0")]
-    public async Task SendChatMessageCommand_EmptyMessage_ShowsErrorWithoutSendingAsync(string text)
+    public async Task SendChatMessageCommand_EmptyMessage_ShowsEmptyErrorAsync(string text)
     {
-        // Arrange
-        var stream = new StubGameSessionStream();
-        using GameBoardViewModel model = CreateChatModel(stream);
-        await WaitUntilAsync(() => model.IsChatEnabled);
-        model.ChatInput = text;
+        (string? expectedStatus, string? status, _, _, _) =
+            await RunSendChatMessageCommandEmptyMessageAsync(text);
 
-        // Act
-        await CommandExecution.ExecuteAsync(model.SendChatMessageCommand, null);
-
-        // Assert
-        Assert.AreEqual(Resources.ResourceManager.GetString("GameBoard_Chat_Err_Empty",
-            CultureInfo.CurrentUICulture), model.ChatStatusMessage);
-        Assert.AreEqual(text, model.ChatInput);
-        Assert.IsTrue(stream.Sent.IsEmpty);
+        Assert.AreEqual(expectedStatus, status);
     }
 
     [TestMethod]
-    public async Task SendChatMessageCommand_ValidMessageAfterEmpty_ClearsErrorAndInputAsync()
+    [DataRow("")]
+    [DataRow("   ")]
+    [DataRow("\t\r\n")]
+    [DataRow("\u00A0")]
+    public async Task SendChatMessageCommand_EmptyMessage_PreservesInputAsync(string text)
     {
-        // Arrange
-        var stream = new StubGameSessionStream();
-        using GameBoardViewModel model = CreateChatModel(stream);
-        await WaitUntilAsync(() => model.IsChatEnabled);
-        await CommandExecution.ExecuteAsync(model.SendChatMessageCommand, null);
-        string previousMessage = model.ChatStatusMessage;
-        model.ChatInput = "  Hello  ";
+        (_, _, string? expectedInput, string? input, _) =
+            await RunSendChatMessageCommandEmptyMessageAsync(text);
 
-        // Act
-        await CommandExecution.ExecuteAsync(model.SendChatMessageCommand, null);
+        Assert.AreEqual(expectedInput, input);
+    }
 
-        stream.Publish(new GameSessionServerEvent
-        {
-            ChatMessage = new GameChatMessage
-            {
-                SenderName = "Black", Text = "Hello", IsSender = true
-            }
-        });
-        await WaitUntilAsync(() => model.ChatInput.Length == 0);
+    [TestMethod]
+    [DataRow("")]
+    [DataRow("   ")]
+    [DataRow("\t\r\n")]
+    [DataRow("\u00A0")]
+    public async Task SendChatMessageCommand_EmptyMessage_SendsNothingAsync(string text)
+    {
+        (_, _, _, _, bool streamEmpty) =
+            await RunSendChatMessageCommandEmptyMessageAsync(text);
 
-        // Assert
-        Assert.AreEqual(Resources.ResourceManager.GetString("GameBoard_Chat_Err_Empty",
-            CultureInfo.CurrentUICulture), previousMessage);
-        Assert.AreEqual("Hello", stream.Sent.Single().SendChatMessage.Text);
-        Assert.AreEqual(string.Empty, model.ChatInput);
-        Assert.AreEqual(string.Empty, model.ChatStatusMessage);
+        Assert.IsTrue(streamEmpty);
+    }
+
+    [TestMethod]
+    public async Task SendChatMessageCommand_ValidMessageAfterEmpty_StartsWithEmptyErrorAsync()
+    {
+        (string? expectedPreviousStatus, string? previousStatus, _, _, _) =
+            await RunSendChatMessageCommandValidMessageAfterEmptyAsync();
+
+        Assert.AreEqual(expectedPreviousStatus, previousStatus);
+    }
+
+    [TestMethod]
+    public async Task SendChatMessageCommand_ValidMessageAfterEmpty_SendsTrimmedTextAsync()
+    {
+        (_, _, string? sentText, _, _) =
+            await RunSendChatMessageCommandValidMessageAfterEmptyAsync();
+
+        Assert.AreEqual("Hello", sentText);
+    }
+
+    [TestMethod]
+    public async Task SendChatMessageCommand_ValidMessageAfterEmpty_ClearsInputAsync()
+    {
+        (_, _, _, string? input, _) =
+            await RunSendChatMessageCommandValidMessageAfterEmptyAsync();
+
+        Assert.AreEqual(string.Empty, input);
+    }
+
+    [TestMethod]
+    public async Task SendChatMessageCommand_ValidMessageAfterEmpty_ClearsErrorAsync()
+    {
+        (_, _, _, _, string? status) =
+            await RunSendChatMessageCommandValidMessageAfterEmptyAsync();
+
+        Assert.AreEqual(string.Empty, status);
     }
 
     [TestMethod]
     [DataRow("")]
     [DataRow("Hello")]
-    public async Task SendChatMessageCommand_DisabledChat_DoesNotSendOrShowEmptyErrorAsync(
+    public async Task SendChatMessageCommand_DisabledChat_KeepsChatDisabledAsync(string text)
+    {
+        (bool chatEnabled, _, _, _, _) =
+            await RunSendChatMessageCommandDisabledChatAsync(text);
+
+        Assert.IsFalse(chatEnabled);
+    }
+
+    [TestMethod]
+    [DataRow("")]
+    [DataRow("Hello")]
+    public async Task SendChatMessageCommand_DisabledChat_LeavesStatusEmptyAsync(string text)
+    {
+        (_, string? status, _, _, _) =
+            await RunSendChatMessageCommandDisabledChatAsync(text);
+
+        Assert.AreEqual(string.Empty, status);
+    }
+
+    [TestMethod]
+    [DataRow("")]
+    [DataRow("Hello")]
+    public async Task SendChatMessageCommand_DisabledChat_PreservesInputAsync(
         string text)
     {
-        // Arrange
-        var stream = new StubGameSessionStream();
-        using GameBoardViewModel model = CreateChatModel(stream, true);
-        await WaitUntilAsync(() => model.IsMyTurn);
-        model.ChatInput = text;
+        (_, _, string? expectedInput, string? input, _) =
+            await RunSendChatMessageCommandDisabledChatAsync(text);
 
-        // Act
-        await CommandExecution.ExecuteAsync(model.SendChatMessageCommand, null);
+        Assert.AreEqual(expectedInput, input);
+    }
 
-        // Assert
-        Assert.IsFalse(model.IsChatEnabled);
-        Assert.AreEqual(string.Empty, model.ChatStatusMessage);
-        Assert.AreEqual(text, model.ChatInput);
-        Assert.IsTrue(stream.Sent.IsEmpty);
+    [TestMethod]
+    [DataRow("")]
+    [DataRow("Hello")]
+    public async Task SendChatMessageCommand_DisabledChat_SendsNothingAsync(
+        string text)
+    {
+        (_, _, _, _, bool streamEmpty) =
+            await RunSendChatMessageCommandDisabledChatAsync(text);
+
+        Assert.IsTrue(streamEmpty);
     }
 
     [TestMethod]
     public async Task ApplySnapshot_BackgroundUpdate_UsesCapturedUiContextAsync()
     {
-        // Arrange
         StubGameSessionStream stream = new StubGameSessionStream();
         RecordingSynchronizationContext context = new RecordingSynchronizationContext();
         SynchronizationContext? previous = SynchronizationContext.Current;
@@ -360,22 +375,906 @@ public sealed partial class GameBoardViewModelTests
         }
         using (model)
         {
-            // Act
             await WaitUntilAsync(() => model.IsMyTurn);
-            // Assert
+
             Assert.IsTrue(context.SendCount > 0);
         }
     }
 
     [TestMethod]
-    public async Task SendChatMessageCommand_UnsentMessage_PreservesTextAndAllowsRetryAsync()
+    public async Task SendChatMessageCommand_UnsentMessage_PreservesFailedInputAsync()
     {
-        // Arrange
+        (string? failedInput, _, _, _, _, _, _) =
+            await RunSendChatMessageCommandUnsentMessageAsync();
+
+        Assert.AreEqual("  Hello  ", failedInput);
+    }
+
+    [TestMethod]
+    public async Task SendChatMessageCommand_UnsentMessage_ShowsSendErrorAsync()
+    {
+        (_, string? expectedFailedStatus, string? failedStatus, _, _, _, _) =
+            await RunSendChatMessageCommandUnsentMessageAsync();
+
+        Assert.AreEqual(expectedFailedStatus, failedStatus);
+    }
+
+    [TestMethod]
+    public async Task SendChatMessageCommand_UnsentMessage_RetriesTrimmedTextAsync()
+    {
+        (_, _, _, string? sentText, _, _, _) =
+            await RunSendChatMessageCommandUnsentMessageAsync();
+
+        Assert.AreEqual("Hello", sentText);
+    }
+
+    [TestMethod]
+    public async Task SendChatMessageCommand_UnsentMessage_SendsAgainAsync()
+    {
+        (_, _, _, _, int sendCount, _, _) =
+            await RunSendChatMessageCommandUnsentMessageAsync();
+
+        Assert.AreEqual(2, sendCount);
+    }
+
+    [TestMethod]
+    public async Task SendChatMessageCommand_UnsentMessage_ClearsConfirmedInputAsync()
+    {
+        (_, _, _, _, _, string? input, _) =
+            await RunSendChatMessageCommandUnsentMessageAsync();
+
+        Assert.AreEqual(string.Empty, input);
+    }
+
+    [TestMethod]
+    public async Task SendChatMessageCommand_UnsentMessage_ClearsConfirmedErrorAsync()
+    {
+        (_, _, _, _, _, _, string? status) =
+            await RunSendChatMessageCommandUnsentMessageAsync();
+
+        Assert.AreEqual(string.Empty, status);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task Dispose_PendingChatResult_SendsOnceAsync(bool sent)
+    {
+        (int sendCount, _, _, _) =
+            await RunDisposePendingChatResultAsync(sent);
+
+        Assert.AreEqual(1, sendCount);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task Dispose_PendingChatResult_PreservesInputAsync(bool sent)
+    {
+        (_, string? input, _, _) =
+            await RunDisposePendingChatResultAsync(sent);
+
+        Assert.AreEqual("Hello", input);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task Dispose_PendingChatResult_PreservesStatusAsync(bool sent)
+    {
+        (_, _, string? expectedStatus, string? status) =
+            await RunDisposePendingChatResultAsync(sent);
+
+        Assert.AreEqual(expectedStatus, status);
+    }
+
+    [TestMethod]
+    public async Task PlaceStoneCommand_OnlineMove_KeepsCellEmptyBeforeConfirmationAsync()
+    {
+        (StoneColor beforeConfirmation, _, _, _, _) =
+            await RunPlaceStoneCommandOnlineMoveAsync();
+
+        Assert.AreEqual(StoneColor.None, beforeConfirmation);
+    }
+
+    [TestMethod]
+    public async Task PlaceStoneCommand_OnlineMove_SendsMoveRowAsync()
+    {
+        (_, int row, _, _, _) =
+            await RunPlaceStoneCommandOnlineMoveAsync();
+
+        Assert.AreEqual(0, row);
+    }
+
+    [TestMethod]
+    public async Task PlaceStoneCommand_OnlineMove_SendsExpectedVersionAsync()
+    {
+        (_, _, long version, _, _) =
+            await RunPlaceStoneCommandOnlineMoveAsync();
+
+        Assert.AreEqual(1, version);
+    }
+
+    [TestMethod]
+    public async Task PlaceStoneCommand_OnlineMove_ChangesTurnAfterConfirmationAsync()
+    {
+        (_, _, _, StoneColor currentTurn, _) =
+            await RunPlaceStoneCommandOnlineMoveAsync();
+
+        Assert.AreEqual(StoneColor.White, currentTurn);
+    }
+
+    [TestMethod]
+    public async Task PlaceStoneCommand_OnlineMove_DisablesOwnTurnAfterConfirmationAsync()
+    {
+        (_, _, _, _, bool isMyTurn) =
+            await RunPlaceStoneCommandOnlineMoveAsync();
+
+        Assert.IsFalse(isMyTurn);
+    }
+
+    [TestMethod]
+    public async Task PlaceStoneCommand_LostConnection_ReusesActionIdAsync()
+    {
+        (string? expectedActionId, string? actionId, _, _) =
+            await RunPlaceStoneCommandLostConnectionAsync();
+
+        Assert.AreEqual(expectedActionId, actionId);
+    }
+
+    [TestMethod]
+    public async Task PlaceStoneCommand_LostConnection_ReusesExpectedVersionAsync()
+    {
+        (_, _, long expectedVersion, long version) =
+            await RunPlaceStoneCommandLostConnectionAsync();
+
+        Assert.AreEqual(expectedVersion, version);
+    }
+
+    [TestMethod]
+    public async Task ConnectionLost_RetryFailsThenRestores_ShowsLostConnectionTitleAsync()
+    {
+        (string? expectedInitialTitle, string? initialTitle, _, _) =
+            await RunConnectionLostRetryFailsThenRestoresAsync();
+
+        Assert.AreEqual(expectedInitialTitle, initialTitle);
+    }
+
+    [TestMethod]
+    public async Task ConnectionLost_RetryFailsThenRestores_RestoresOwnTurnAsync()
+    {
+        (_, _, bool isMyTurn, _) =
+            await RunConnectionLostRetryFailsThenRestoresAsync();
+
+        Assert.IsTrue(isMyTurn);
+    }
+
+    [TestMethod]
+    public async Task ConnectionLost_RetryFailsThenRestores_ConnectsThreeTimesAsync()
+    {
+        (_, _, _, int connectCount) =
+            await RunConnectionLostRetryFailsThenRestoresAsync();
+
+        Assert.AreEqual(3, connectCount);
+    }
+
+    [TestMethod]
+    public async Task ApplySnapshot_OpponentReconnecting_FreezesOwnClockAsync()
+    {
+        (string? blackTime, _, _) =
+            await RunApplySnapshotOpponentReconnectingAsync();
+
+        Assert.AreEqual("00:17", blackTime);
+    }
+
+    [TestMethod]
+    public async Task ApplySnapshot_OpponentReconnecting_ShowsCountdownAsync()
+    {
+        (_, bool countdownEmpty, _) =
+            await RunApplySnapshotOpponentReconnectingAsync();
+
+        Assert.IsFalse(countdownEmpty);
+    }
+
+    [TestMethod]
+    public async Task ApplySnapshot_OpponentReconnecting_KeepsConnectionAlertHiddenAsync()
+    {
+        (_, _, bool alertVisible) =
+            await RunApplySnapshotOpponentReconnectingAsync();
+
+        Assert.IsFalse(alertVisible);
+    }
+
+    [TestMethod]
+    public async Task SubmitSurrenderCommand_ActiveGame_SendsSurrenderAsync()
+    {
+        (object? surrender, _) =
+            await RunSubmitSurrenderCommandActiveGameAsync();
+
+        Assert.IsNotNull(surrender);
+    }
+
+    [TestMethod]
+    public async Task SubmitSurrenderCommand_ActiveGame_AssignsActionIdAsync()
+    {
+        (_, bool actionIdEmpty) =
+            await RunSubmitSurrenderCommandActiveGameAsync();
+
+        Assert.IsFalse(actionIdEmpty);
+    }
+
+    [TestMethod]
+    public async Task ApplySnapshot_OpponentsTurn_ShowsFullInactiveClockAsync()
+    {
+        (string? blackTime, _) =
+            await RunApplySnapshotOpponentsTurnAsync();
+
+        Assert.AreEqual("00:30", blackTime);
+    }
+
+    [TestMethod]
+    public async Task ApplySnapshot_OpponentsTurn_DisablesOwnTurnAsync()
+    {
+        (_, bool isMyTurn) =
+            await RunApplySnapshotOpponentsTurnAsync();
+
+        Assert.IsFalse(isMyTurn);
+    }
+
+    [TestMethod]
+    public async Task ApplySnapshot_DeadlineAlreadyPassed_ShowsZeroForActiveClockAsync()
+    {
+        (string? whiteTime, _) =
+            await RunApplySnapshotDeadlineAlreadyPassedAsync();
+
+        Assert.AreEqual("00:00", whiteTime);
+    }
+
+    [TestMethod]
+    public async Task ApplySnapshot_DeadlineAlreadyPassed_PreservesInactiveClockAsync()
+    {
+        (_, string? blackTime) =
+            await RunApplySnapshotDeadlineAlreadyPassedAsync();
+
+        Assert.AreEqual("00:30", blackTime);
+    }
+
+    [TestMethod]
+    [DataRow(StatusCode.PermissionDenied)]
+    [DataRow(StatusCode.InvalidArgument)]
+    [DataRow(StatusCode.AlreadyExists)]
+    public async Task LeaveGameCommand_PermanentFailure_ShowsSessionFailureInDialogAsync(
+        StatusCode status)
+    {
+        (string? expectedDialogMessage, string? dialogMessage, _, _, _, _, _, _) =
+            await RunLeaveGameCommandPermanentFailureAsync(status);
+
+        Assert.AreEqual(expectedDialogMessage, dialogMessage);
+    }
+
+    [TestMethod]
+    [DataRow(StatusCode.PermissionDenied)]
+    [DataRow(StatusCode.InvalidArgument)]
+    [DataRow(StatusCode.AlreadyExists)]
+    public async Task LeaveGameCommand_PermanentFailure_NavigatesOnceAsync(StatusCode status)
+    {
+        (_, _, int menuCount, _, _, _, _, _) =
+            await RunLeaveGameCommandPermanentFailureAsync(status);
+
+        Assert.AreEqual(1, menuCount);
+    }
+
+    [TestMethod]
+    [DataRow(StatusCode.PermissionDenied)]
+    [DataRow(StatusCode.InvalidArgument)]
+    [DataRow(StatusCode.AlreadyExists)]
+    public async Task LeaveGameCommand_PermanentFailure_KeepsExistingDialogAsync(StatusCode status)
+    {
+        (_, _, _, object? expectedDialog, object? dialog, _, _, _) =
+            await RunLeaveGameCommandPermanentFailureAsync(status);
+
+        Assert.AreSame(expectedDialog, dialog);
+    }
+
+    [TestMethod]
+    [DataRow(StatusCode.PermissionDenied)]
+    [DataRow(StatusCode.InvalidArgument)]
+    [DataRow(StatusCode.AlreadyExists)]
+    public async Task LeaveGameCommand_PermanentFailure_SendsNothingAsync(StatusCode status)
+    {
+        (_, _, _, _, _, int sentCount, _, _) =
+            await RunLeaveGameCommandPermanentFailureAsync(status);
+
+        Assert.AreEqual(0, sentCount);
+    }
+
+    [TestMethod]
+    [DataRow(StatusCode.PermissionDenied)]
+    [DataRow(StatusCode.InvalidArgument)]
+    [DataRow(StatusCode.AlreadyExists)]
+    public async Task LeaveGameCommand_PermanentFailure_DisablesOwnTurnAsync(StatusCode status)
+    {
+        (_, _, _, _, _, _, bool isMyTurn, _) =
+            await RunLeaveGameCommandPermanentFailureAsync(status);
+
+        Assert.IsFalse(isMyTurn);
+    }
+
+    [TestMethod]
+    [DataRow(StatusCode.PermissionDenied)]
+    [DataRow(StatusCode.InvalidArgument)]
+    [DataRow(StatusCode.AlreadyExists)]
+    public async Task LeaveGameCommand_PermanentFailure_DisablesSurrenderAsync(StatusCode status)
+    {
+        (_, _, _, _, _, _, _, bool canSurrender) =
+            await RunLeaveGameCommandPermanentFailureAsync(status);
+
+        Assert.IsFalse(canSurrender);
+    }
+
+    [TestMethod]
+    public async Task LeaveGameCommand_InitialConnectionRejected_DoesNotRetryAsync()
+    {
+        (int connectCount, _) =
+            await RunLeaveGameCommandInitialConnectionRejectedAsync();
+
+        Assert.AreEqual(1, connectCount);
+    }
+
+    [TestMethod]
+    public async Task LeaveGameCommand_InitialConnectionRejected_NavigatesAfterAcceptingNoticeAsync(
+        )
+    {
+        (_, bool navigated) =
+            await RunLeaveGameCommandInitialConnectionRejectedAsync();
+
+        Assert.IsTrue(navigated);
+    }
+
+    [TestMethod]
+    public async Task LeaveGameCommand_ActiveGame_WaitsBeforeNavigatingAsync()
+    {
+        (bool navigatedBeforeConfirmation, _, _, _, _) =
+            await RunLeaveGameCommandActiveGameAsync();
+
+        Assert.IsFalse(navigatedBeforeConfirmation);
+    }
+
+    [TestMethod]
+    public async Task LeaveGameCommand_ActiveGame_NavigatesAfterAcceptanceAsync()
+    {
+        (_, bool navigated, _, _, _) =
+            await RunLeaveGameCommandActiveGameAsync();
+
+        Assert.IsTrue(navigated);
+    }
+
+    [TestMethod]
+    public async Task LeaveGameCommand_ActiveGame_CompletesStreamAsync()
+    {
+        (_, _, bool completing, _, _) =
+            await RunLeaveGameCommandActiveGameAsync();
+
+        Assert.IsTrue(completing);
+    }
+
+    [TestMethod]
+    public async Task LeaveGameCommand_ActiveGame_DoesNotCancelBeforeCompletionAsync()
+    {
+        (_, _, _, bool cancelledBeforeCompletion, _) =
+            await RunLeaveGameCommandActiveGameAsync();
+
+        Assert.IsFalse(cancelledBeforeCompletion);
+    }
+
+    [TestMethod]
+    public async Task LeaveGameCommand_ActiveGame_DisablesLeaveCommandAsync()
+    {
+        (_, _, _, _, bool canLeave) =
+            await RunLeaveGameCommandActiveGameAsync();
+
+        Assert.IsFalse(canLeave);
+    }
+
+    [TestMethod]
+    public async Task SurrenderCommand_ConfirmedAndAccepted_KeepsResultScreenOpenAsync()
+    {
+        (bool navigated, _, _) =
+            await RunSurrenderCommandConfirmedAndAcceptedAsync();
+
+        Assert.IsFalse(navigated);
+    }
+
+    [TestMethod]
+    public async Task SurrenderCommand_ConfirmedAndAccepted_DisablesSurrenderAsync()
+    {
+        (_, bool canSurrender, _) =
+            await RunSurrenderCommandConfirmedAndAcceptedAsync();
+
+        Assert.IsFalse(canSurrender);
+    }
+
+    [TestMethod]
+    public async Task SurrenderCommand_ConfirmedAndAccepted_KeepsStreamOpenAsync()
+    {
+        (_, _, bool disposed) =
+            await RunSurrenderCommandConfirmedAndAcceptedAsync();
+
+        Assert.IsFalse(disposed);
+    }
+
+    [TestMethod]
+    public async Task LeaveGameCommand_ConfirmationCancelled_SendsNothingAsync()
+    {
+        (int sentCount, _, _) =
+            await RunLeaveGameCommandConfirmationCancelledAsync();
+
+        Assert.AreEqual(0, sentCount);
+    }
+
+    [TestMethod]
+    public async Task LeaveGameCommand_ConfirmationCancelled_DoesNotNavigateAsync()
+    {
+        (_, bool navigated, _) =
+            await RunLeaveGameCommandConfirmationCancelledAsync();
+
+        Assert.IsFalse(navigated);
+    }
+
+    [TestMethod]
+    public async Task LeaveGameCommand_ConfirmationCancelled_AllowsSurrenderAsync()
+    {
+        (_, _, bool canSurrender) =
+            await RunLeaveGameCommandConfirmationCancelledAsync();
+
+        Assert.IsTrue(canSurrender);
+    }
+
+    [TestMethod]
+    public async Task LeaveGameCommand_RejectedSurrender_StaysOnBoardAsync()
+    {
+        (bool navigated, _, _) =
+            await RunLeaveGameCommandRejectedSurrenderAsync();
+
+        Assert.IsFalse(navigated);
+    }
+
+    [TestMethod]
+    public async Task LeaveGameCommand_RejectedSurrender_ShowsRejectionAsync()
+    {
+        (_, bool statusEmpty, _) =
+            await RunLeaveGameCommandRejectedSurrenderAsync();
+
+        Assert.IsFalse(statusEmpty);
+    }
+
+    [TestMethod]
+    public async Task LeaveGameCommand_RejectedSurrender_AllowsRetryAsync()
+    {
+        (_, _, bool canLeave) =
+            await RunLeaveGameCommandRejectedSurrenderAsync();
+
+        Assert.IsTrue(canLeave);
+    }
+
+    [TestMethod]
+    public async Task LeaveGameCommand_FinalSnapshot_NavigatesToMenuAsync()
+    {
+        (bool navigated, _) =
+            await RunLeaveGameCommandFinalSnapshotAsync();
+
+        Assert.IsTrue(navigated);
+    }
+
+    [TestMethod]
+    public async Task LeaveGameCommand_FinalSnapshot_SendsNothingAsync()
+    {
+        (_, int sentCount) =
+            await RunLeaveGameCommandFinalSnapshotAsync();
+
+        Assert.AreEqual(0, sentCount);
+    }
+
+    [TestMethod]
+    public async Task LeaveGameCommand_SurrenderSendFails_BlocksExitDuringRecoveryAsync()
+    {
+        (bool canLeaveDuringRecovery, _, _, _) =
+            await RunLeaveGameCommandSurrenderSendFailsAsync();
+
+        Assert.IsFalse(canLeaveDuringRecovery);
+    }
+
+    [TestMethod]
+    public async Task LeaveGameCommand_SurrenderSendFails_ReusesActionIdAsync()
+    {
+        (_, string? expectedActionId, string? actionId, _) =
+            await RunLeaveGameCommandSurrenderSendFailsAsync();
+
+        Assert.AreEqual(expectedActionId, actionId);
+    }
+
+    [TestMethod]
+    public async Task LeaveGameCommand_SurrenderSendFails_NavigatesAfterRecoveryAsync()
+    {
+        (_, _, _, bool navigated) =
+            await RunLeaveGameCommandSurrenderSendFailsAsync();
+
+        Assert.IsTrue(navigated);
+    }
+
+    [TestMethod]
+    public async Task LeaveGameCommand_PendingMoveAndPermanentFailure_NavigatesToMenuAsync()
+    {
+        (bool navigated, _, _) =
+            await RunLeaveGameCommandPendingMoveAndPermanentFailureAsync();
+
+        Assert.IsTrue(navigated);
+    }
+
+    [TestMethod]
+    public async Task LeaveGameCommand_PendingMoveAndPermanentFailure_KeepsOnlyMoveActionAsync()
+    {
+        (_, object? move, _) =
+            await RunLeaveGameCommandPendingMoveAndPermanentFailureAsync();
+
+        Assert.IsNotNull(move);
+    }
+
+    [TestMethod]
+    public async Task LeaveGameCommand_PendingMoveAndPermanentFailure_KeepsCellEmptyAsync()
+    {
+        (_, _, StoneColor stone) =
+            await RunLeaveGameCommandPendingMoveAndPermanentFailureAsync();
+
+        Assert.AreEqual(StoneColor.None, stone);
+    }
+
+    [TestMethod]
+    public async Task LeaveGameCommand_PermanentSendFailure_WaitsForLocalExitAsync()
+    {
+        (bool navigatedBeforeExit, _, _, _) =
+            await RunLeaveGameCommandPermanentSendFailureAsync();
+
+        Assert.IsFalse(navigatedBeforeExit);
+    }
+
+    [TestMethod]
+    public async Task LeaveGameCommand_PermanentSendFailure_NavigatesOnLocalExitAsync()
+    {
+        (_, bool navigated, _, _) =
+            await RunLeaveGameCommandPermanentSendFailureAsync();
+
+        Assert.IsTrue(navigated);
+    }
+
+    [TestMethod]
+    public async Task LeaveGameCommand_PermanentSendFailure_DoesNotResendSurrenderAsync()
+    {
+        (_, _, int sentCount, _) =
+            await RunLeaveGameCommandPermanentSendFailureAsync();
+
+        Assert.AreEqual(1, sentCount);
+    }
+
+    [TestMethod]
+    public async Task LeaveGameCommand_PermanentSendFailure_PreservesSurrenderActionAsync()
+    {
+        (_, _, _, object? surrender) =
+            await RunLeaveGameCommandPermanentSendFailureAsync();
+
+        Assert.IsNotNull(surrender);
+    }
+
+    [TestMethod]
+    public void LeaveGameCommand_MissingSessionClient_AllowsLocalExit()
+    {
+        (bool canLeave, _) =
+            RunLeaveGameCommandMissingSessionClient();
+
+        Assert.IsTrue(canLeave);
+    }
+
+    [TestMethod]
+    public void LeaveGameCommand_MissingSessionClient_NavigatesAfterAcceptingNotice()
+    {
+        (_, bool navigated) =
+            RunLeaveGameCommandMissingSessionClient();
+
+        Assert.IsTrue(navigated);
+    }
+
+    [TestMethod]
+    public async Task ApplySnapshot_GameCompleted_OpensResultDialogAsync()
+    {
+        (bool openedDialog, _) =
+            await RunApplySnapshotGameCompletedAsync();
+
+        Assert.IsTrue(openedDialog);
+    }
+
+    [TestMethod]
+    public async Task ApplySnapshot_GameCompleted_NavigatesAfterAcceptingResultAsync()
+    {
+        (_, bool navigated) =
+            await RunApplySnapshotGameCompletedAsync();
+
+        Assert.IsTrue(navigated);
+    }
+
+    [TestMethod]
+    public async Task LeaveGameCommand_FinalSnapshot_WaitsBeforeNavigatingAsync()
+    {
+        (bool navigatedBeforeClose, _, _, _, _, _) =
+            await RunLeaveGameCommandFinalSnapshotStreamCompletionAsync();
+
+        Assert.IsFalse(navigatedBeforeClose);
+    }
+
+    [TestMethod]
+    public async Task LeaveGameCommand_FinalSnapshot_KeepsReadStreamUntilCompletionAsync()
+    {
+        (_, bool cancelledBeforeClose, _, _, _, _) =
+            await RunLeaveGameCommandFinalSnapshotStreamCompletionAsync();
+
+        Assert.IsFalse(cancelledBeforeClose);
+    }
+
+    [TestMethod]
+    public async Task LeaveGameCommand_FinalSnapshot_BlocksRepeatedExitAsync()
+    {
+        (_, _, bool blockedExit, _, _, _) =
+            await RunLeaveGameCommandFinalSnapshotStreamCompletionAsync();
+
+        Assert.IsTrue(blockedExit);
+    }
+
+    [TestMethod]
+    public async Task LeaveGameCommand_FinalSnapshot_DisposesStreamAsync()
+    {
+        (_, _, _, bool disposed, _, _) =
+            await RunLeaveGameCommandFinalSnapshotStreamCompletionAsync();
+
+        Assert.IsTrue(disposed);
+    }
+
+    [TestMethod]
+    public async Task LeaveGameCommand_FinalSnapshot_DoesNotCancelBeforeCompletionAsync()
+    {
+        (_, _, _, _, bool cancelledBeforeCompletion, _) =
+            await RunLeaveGameCommandFinalSnapshotStreamCompletionAsync();
+
+        Assert.IsFalse(cancelledBeforeCompletion);
+    }
+
+    [TestMethod]
+    public async Task LeaveGameCommand_FinalSnapshot_NavigatesOnceAsync()
+    {
+        (_, _, _, _, _, int menuCount) =
+            await RunLeaveGameCommandFinalSnapshotStreamCompletionAsync();
+
+        Assert.AreEqual(1, menuCount);
+    }
+
+    [TestMethod]
+    [DataRow(GameplayConnectionState.Closed, true, "GameBoard_Connection_Replaced")]
+    [DataRow(GameplayConnectionState.Connected, true, "GameBoard_Status_InvalidSnapshot")]
+    [DataRow(GameplayConnectionState.Connected, false, "GameBoard_Status_OpponentTurn")]
+    public void ApplySessionUpdate_StatusAndSnapshot_AppliesExpectedCell(
+        GameplayConnectionState state,
+        bool invalidSnapshot,
+        string expectedMessageKey)
+    {
+        (StoneColor expectedStone, StoneColor stone, _, _, _, _) =
+            RunApplySessionUpdateStatusAndSnapshot(state, invalidSnapshot, expectedMessageKey);
+
+        Assert.AreEqual(expectedStone, stone);
+    }
+
+    [TestMethod]
+    [DataRow(GameplayConnectionState.Closed, true, "GameBoard_Connection_Replaced")]
+    [DataRow(GameplayConnectionState.Connected, true, "GameBoard_Status_InvalidSnapshot")]
+    [DataRow(GameplayConnectionState.Connected, false, "GameBoard_Status_OpponentTurn")]
+    public void ApplySessionUpdate_StatusAndSnapshot_AppliesExpectedTurn(
+        GameplayConnectionState state,
+        bool invalidSnapshot,
+        string expectedMessageKey)
+    {
+        (_, _, StoneColor expectedCurrentTurn, StoneColor currentTurn, _, _) =
+            RunApplySessionUpdateStatusAndSnapshot(state, invalidSnapshot, expectedMessageKey);
+
+        Assert.AreEqual(expectedCurrentTurn, currentTurn);
+    }
+
+    [TestMethod]
+    [DataRow(GameplayConnectionState.Closed, true, "GameBoard_Connection_Replaced")]
+    [DataRow(GameplayConnectionState.Connected, true, "GameBoard_Status_InvalidSnapshot")]
+    [DataRow(GameplayConnectionState.Connected, false, "GameBoard_Status_OpponentTurn")]
+    public void ApplySessionUpdate_StatusAndSnapshot_PreservesStatusPriority(
+        GameplayConnectionState state,
+        bool invalidSnapshot,
+        string expectedMessageKey)
+    {
+        (_, _, _, _, string? expectedStatus, string? status) =
+            RunApplySessionUpdateStatusAndSnapshot(state, invalidSnapshot, expectedMessageKey);
+
+        Assert.AreEqual(expectedStatus, status);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void ApplySessionUpdate_ChatMessageAndSendFailure_KeepsReceivedMessage(
+        bool disposeOnMessage)
+    {
+        (int messageCount, _, _) =
+            RunApplySessionUpdateChatMessageAndSendFailure(disposeOnMessage);
+
+        Assert.AreEqual(1, messageCount);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void ApplySessionUpdate_ChatMessageAndSendFailure_RespectsViewLifetime(
+        bool disposeOnMessage)
+    {
+        (_, string? expectedStatus, string? status) =
+            RunApplySessionUpdateChatMessageAndSendFailure(disposeOnMessage);
+
+        Assert.AreEqual(expectedStatus, status);
+    }
+
+    private static async Task<(
+        string? ExpectedStatus,
+        string? Status,
+        string? Input)>
+        RunApplyChatRejectionRateLimitedAsync()
+    {
+        var session = new StubChatSession { SendResult = Task.FromResult(true) };
+        using GameBoardViewModel model = CreateChatModel(session);
+        model.ChatInput = "Hello";
+        await CommandExecution.ExecuteAsync(model.SendChatMessageCommand, null);
+        string resource = Resources.ResourceManager.GetString("GameBoard_Chat_Err_RateLimited",
+            CultureInfo.CurrentUICulture)!;
+
+        PublishChatEvent(session, new GameSessionServerEvent
+        {
+            ChatMessageRejected = new ChatMessageRejected
+            {
+                Reason = ChatMessageRejectionReason.RateLimited
+            }
+        });
+
+        string? observedExpectedStatus = string.Format(
+            CultureInfo.CurrentCulture,
+            resource,
+            GameChatRules.MinimumSendIntervalSeconds);
+        string? observedStatus = model.ChatStatusMessage;
+        string? observedInput = model.ChatInput;
+
+        return (
+            observedExpectedStatus,
+            observedStatus,
+            observedInput);
+    }
+
+    private static async Task<(
+        string? ExpectedStatus,
+        string? Status,
+        string? ExpectedInput,
+        string? Input,
+        bool StreamEmpty)>
+        RunSendChatMessageCommandEmptyMessageAsync(string text)
+    {
+        var stream = new StubGameSessionStream();
+        using GameBoardViewModel model = CreateChatModel(stream);
+        await WaitUntilAsync(() => model.IsChatEnabled);
+        model.ChatInput = text;
+
+        await CommandExecution.ExecuteAsync(model.SendChatMessageCommand, null);
+
+        string? observedExpectedStatus =
+            Resources.ResourceManager.GetString("GameBoard_Chat_Err_Empty",
+            CultureInfo.CurrentUICulture);
+        string? observedStatus = model.ChatStatusMessage;
+        string? observedExpectedInput = text;
+        string? observedInput = model.ChatInput;
+        bool observedStreamEmpty = stream.Sent.IsEmpty;
+
+        return (
+            observedExpectedStatus,
+            observedStatus,
+            observedExpectedInput,
+            observedInput,
+            observedStreamEmpty);
+    }
+
+    private static async Task<(
+        string? ExpectedPreviousStatus,
+        string? PreviousStatus,
+        string? SentText,
+        string? Input,
+        string? Status)>
+        RunSendChatMessageCommandValidMessageAfterEmptyAsync()
+    {
+        var stream = new StubGameSessionStream();
+        using GameBoardViewModel model = CreateChatModel(stream);
+        await WaitUntilAsync(() => model.IsChatEnabled);
+        await CommandExecution.ExecuteAsync(model.SendChatMessageCommand, null);
+        string previousMessage = model.ChatStatusMessage;
+        model.ChatInput = "  Hello  ";
+
+        await CommandExecution.ExecuteAsync(model.SendChatMessageCommand, null);
+
+        stream.Publish(new GameSessionServerEvent
+        {
+            ChatMessage = new GameChatMessage
+            {
+                SenderName = "Black", Text = "Hello", IsSender = true
+            }
+        });
+        await WaitUntilAsync(() => model.ChatInput.Length == 0);
+
+        string? observedExpectedPreviousStatus =
+            Resources.ResourceManager.GetString("GameBoard_Chat_Err_Empty",
+            CultureInfo.CurrentUICulture);
+        string? observedPreviousStatus = previousMessage;
+        string? observedSentText = stream.Sent.Single().SendChatMessage.Text;
+        string? observedInput = model.ChatInput;
+        string? observedStatus = model.ChatStatusMessage;
+
+        return (
+            observedExpectedPreviousStatus,
+            observedPreviousStatus,
+            observedSentText,
+            observedInput,
+            observedStatus);
+    }
+
+    private static async Task<(
+        bool ChatEnabled,
+        string? Status,
+        string? ExpectedInput,
+        string? Input,
+        bool StreamEmpty)>
+        RunSendChatMessageCommandDisabledChatAsync(
+        string text)
+    {
+        var stream = new StubGameSessionStream();
+        using GameBoardViewModel model = CreateChatModel(stream, true);
+        await WaitUntilAsync(() => model.IsMyTurn);
+        model.ChatInput = text;
+
+        await CommandExecution.ExecuteAsync(model.SendChatMessageCommand, null);
+
+        bool observedChatEnabled = model.IsChatEnabled;
+        string? observedStatus = model.ChatStatusMessage;
+        string? observedExpectedInput = text;
+        string? observedInput = model.ChatInput;
+        bool observedStreamEmpty = stream.Sent.IsEmpty;
+
+        return (
+            observedChatEnabled,
+            observedStatus,
+            observedExpectedInput,
+            observedInput,
+            observedStreamEmpty);
+    }
+
+    private static async Task<(
+        string? FailedInput,
+        string? ExpectedFailedStatus,
+        string? FailedStatus,
+        string? SentText,
+        int SendCount,
+        string? Input,
+        string? Status)>
+        RunSendChatMessageCommandUnsentMessageAsync()
+    {
         var session = new StubChatSession();
         using GameBoardViewModel model = CreateChatModel(session);
         model.ChatInput = "  Hello  ";
 
-        // Act
         await CommandExecution.ExecuteAsync(model.SendChatMessageCommand, null);
         string failedInput = model.ChatInput;
         string failedMessage = model.ChatStatusMessage;
@@ -389,22 +1288,33 @@ public sealed partial class GameBoardViewModelTests
             }
         });
 
-        // Assert
-        Assert.AreEqual("  Hello  ", failedInput);
-        Assert.AreEqual(Resources.ResourceManager.GetString("GameBoard_Chat_Err_SendFailed",
-            CultureInfo.CurrentUICulture), failedMessage);
-        Assert.AreEqual("Hello", session.SentText);
-        Assert.AreEqual(2, session.SendCount);
-        Assert.AreEqual(string.Empty, model.ChatInput);
-        Assert.AreEqual(string.Empty, model.ChatStatusMessage);
+        string? observedFailedInput = failedInput;
+        string? observedExpectedFailedStatus =
+            Resources.ResourceManager.GetString("GameBoard_Chat_Err_SendFailed",
+            CultureInfo.CurrentUICulture);
+        string? observedFailedStatus = failedMessage;
+        string? observedSentText = session.SentText;
+        int observedSendCount = session.SendCount;
+        string? observedInput = model.ChatInput;
+        string? observedStatus = model.ChatStatusMessage;
+
+        return (
+            observedFailedInput,
+            observedExpectedFailedStatus,
+            observedFailedStatus,
+            observedSentText,
+            observedSendCount,
+            observedInput,
+            observedStatus);
     }
 
-    [TestMethod]
-    [DataRow(false)]
-    [DataRow(true)]
-    public async Task Dispose_PendingChatResult_DoesNotUpdateInputOrStatusAsync(bool sent)
+    private static async Task<(
+        int SendCount,
+        string? Input,
+        string? ExpectedStatus,
+        string? Status)>
+        RunDisposePendingChatResultAsync(bool sent)
     {
-        // Arrange
         var pending = new TaskCompletionSource<bool>(
             TaskCreationOptions.RunContinuationsAsynchronously);
         var session = new StubChatSession { SendResult = pending.Task };
@@ -414,25 +1324,34 @@ public sealed partial class GameBoardViewModelTests
         model.ChatInput = "Hello";
         Task command = CommandExecution.ExecuteAsync(model.SendChatMessageCommand, null);
 
-        // Act
         model.Dispose();
         pending.SetResult(sent);
         await command;
 
-        // Assert
-        Assert.AreEqual(1, session.SendCount);
-        Assert.AreEqual("Hello", model.ChatInput);
-        Assert.AreEqual(previousMessage, model.ChatStatusMessage);
+        int observedSendCount = session.SendCount;
+        string? observedInput = model.ChatInput;
+        string? observedExpectedStatus = previousMessage;
+        string? observedStatus = model.ChatStatusMessage;
+
+        return (
+            observedSendCount,
+            observedInput,
+            observedExpectedStatus,
+            observedStatus);
     }
 
-    [TestMethod]
-    public async Task PlaceStoneCommand_OnlineMove_WaitsForServerBeforeDrawingStoneAsync()
+    private static async Task<(
+        StoneColor BeforeConfirmation,
+        int Row,
+        long Version,
+        StoneColor CurrentTurn,
+        bool IsMyTurn)>
+        RunPlaceStoneCommandOnlineMoveAsync()
     {
-        // Arrange
         StubGameSessionStream stream = new StubGameSessionStream();
         using GameBoardViewModel model = CreateModel(stream);
         await WaitUntilAsync(() => model.IsMyTurn);
-        // Act
+
         await CommandExecution.ExecuteAsync(model.PlaceStoneCommand, model.Cells[0]);
         StoneColor beforeConfirmation = model.Cells[0].Stone;
         GameSessionClientEvent sent = stream.Sent.Single();
@@ -443,36 +1362,55 @@ public sealed partial class GameBoardViewModelTests
         confirmed.WhiteRemainingMilliseconds = 30000;
         stream.Publish(new GameSessionServerEvent { Snapshot = confirmed });
         await WaitUntilAsync(() => model.Cells[0].Stone == StoneColor.Black);
-        // Assert
-        Assert.AreEqual(StoneColor.None, beforeConfirmation);
-        Assert.AreEqual(0, sent.SubmitMove.Row);
-        Assert.AreEqual(1, sent.SubmitMove.ExpectedVersion);
-        Assert.AreEqual(StoneColor.White, model.CurrentTurn);
-        Assert.IsFalse(model.IsMyTurn);
+
+        StoneColor observedBeforeConfirmation = beforeConfirmation;
+        int observedRow = sent.SubmitMove.Row;
+        long observedVersion = sent.SubmitMove.ExpectedVersion;
+        StoneColor observedCurrentTurn = model.CurrentTurn;
+        bool observedIsMyTurn = model.IsMyTurn;
+
+        return (
+            observedBeforeConfirmation,
+            observedRow,
+            observedVersion,
+            observedCurrentTurn,
+            observedIsMyTurn);
     }
 
-    [TestMethod]
-    public async Task PlaceStoneCommand_LostConnection_ReusesSameActionIdAfterReconnectAsync()
+    private static async Task<(
+        string? ExpectedActionId,
+        string? ActionId,
+        long ExpectedVersion,
+        long Version)>
+        RunPlaceStoneCommandLostConnectionAsync()
     {
-        // Arrange
         StubGameSessionStream first = new StubGameSessionStream { FailSend = true };
         StubGameSessionStream second = new StubGameSessionStream();
         using GameBoardViewModel model = CreateModel(first, second);
         await WaitUntilAsync(() => model.IsMyTurn);
-        // Act
+
         await CommandExecution.ExecuteAsync(model.PlaceStoneCommand, model.Cells[1]);
         await WaitUntilAsync(() => second.Sent.Count == 1);
-        // Assert
-        Assert.AreEqual(first.Sent.Single().SubmitMove.ActionId,
-            second.Sent.Single().SubmitMove.ActionId);
-        Assert.AreEqual(first.Sent.Single().SubmitMove.ExpectedVersion,
-            second.Sent.Single().SubmitMove.ExpectedVersion);
+
+        string? observedExpectedActionId = first.Sent.Single().SubmitMove.ActionId;
+        string? observedActionId = second.Sent.Single().SubmitMove.ActionId;
+        long observedExpectedVersion = first.Sent.Single().SubmitMove.ExpectedVersion;
+        long observedVersion = second.Sent.Single().SubmitMove.ExpectedVersion;
+
+        return (
+            observedExpectedActionId,
+            observedActionId,
+            observedExpectedVersion,
+            observedVersion);
     }
 
-    [TestMethod]
-    public async Task ConnectionLost_RetryFailsThenRestores_UpdatesModalAndTurnAsync()
+    private static async Task<(
+        string? ExpectedInitialTitle,
+        string? InitialTitle,
+        bool IsMyTurn,
+        int ConnectCount)>
+        RunConnectionLostRetryFailsThenRestoresAsync()
     {
-        // Arrange
         StubGameSessionStream first = new StubGameSessionStream();
         StubGameSessionStream second = new StubGameSessionStream();
         StubGameSessionStream third = new StubGameSessionStream();
@@ -486,7 +1424,6 @@ public sealed partial class GameBoardViewModelTests
         using GameBoardViewModel model = OpenModel(client, navigation);
         await WaitUntilAsync(() => model.IsMyTurn);
 
-        // Act
         first.Fail(new IOException("The network stopped."));
         await WaitUntilAsync(() => model.IsConnectionAlertVisible);
         string initialTitle = model.ConnectionAlertTitle;
@@ -499,18 +1436,26 @@ public sealed partial class GameBoardViewModelTests
         third.Publish(new GameSessionServerEvent { Snapshot = Snapshot(2) });
         await WaitUntilAsync(() => !model.IsConnectionAlertVisible);
 
-        // Assert
-        Assert.AreEqual(AtariGo.Client.Properties.Resources.ResourceManager.GetString(
-            "GameBoard_Connection_LostTitle"),
-            initialTitle);
-        Assert.IsTrue(model.IsMyTurn);
-        Assert.AreEqual(3, client.ConnectCount);
+        string? observedExpectedInitialTitle =
+            AtariGo.Client.Properties.Resources.ResourceManager.GetString(
+            "GameBoard_Connection_LostTitle");
+        string? observedInitialTitle = initialTitle;
+        bool observedIsMyTurn = model.IsMyTurn;
+        int observedConnectCount = client.ConnectCount;
+
+        return (
+            observedExpectedInitialTitle,
+            observedInitialTitle,
+            observedIsMyTurn,
+            observedConnectCount);
     }
 
-    [TestMethod]
-    public async Task ApplySnapshot_OpponentReconnecting_FreezesTurnAndShowsCountdownAsync()
+    private static async Task<(
+        string? BlackTime,
+        bool CountdownEmpty,
+        bool AlertVisible)>
+        RunApplySnapshotOpponentReconnectingAsync()
     {
-        // Arrange
         StubGameSessionStream stream = new StubGameSessionStream();
         using GameBoardViewModel model = CreateModel(stream);
         await WaitUntilAsync(() => model.IsMyTurn);
@@ -522,34 +1467,44 @@ public sealed partial class GameBoardViewModelTests
         paused.OpponentReconnectDeadlineUnixMilliseconds =
             paused.ServerTimeUnixMilliseconds + 30000;
 
-        // Act
         stream.Publish(new GameSessionServerEvent { Snapshot = paused });
         await WaitUntilAsync(() => !model.IsMyTurn);
 
-        // Assert
-        Assert.AreEqual("00:17", model.BlackTimeRemaining);
-        Assert.IsFalse(string.IsNullOrWhiteSpace(model.OpponentReconnectionStatus));
-        Assert.IsFalse(model.IsConnectionAlertVisible);
+        string? observedBlackTime = model.BlackTimeRemaining;
+        bool observedCountdownEmpty = string.IsNullOrWhiteSpace(model.OpponentReconnectionStatus);
+        bool observedAlertVisible = model.IsConnectionAlertVisible;
+
+        return (
+            observedBlackTime,
+            observedCountdownEmpty,
+            observedAlertVisible);
     }
 
-    [TestMethod]
-    public async Task SubmitSurrenderCommand_ActiveGame_SendsActionWithoutNavigatingAwayAsync()
+    private static async Task<(
+        object? Surrender,
+        bool ActionIdEmpty)>
+        RunSubmitSurrenderCommandActiveGameAsync()
     {
-        // Arrange
         StubGameSessionStream stream = new StubGameSessionStream();
         using GameBoardViewModel model = CreateModel(stream);
         await WaitUntilAsync(() => model.IsMyTurn);
-        // Act
+
         await CommandExecution.ExecuteAsync(model.SubmitSurrenderCommand, null);
-        // Assert
-        Assert.IsNotNull(stream.Sent.Single().Surrender);
-        Assert.IsFalse(string.IsNullOrWhiteSpace(stream.Sent.Single().Surrender.ActionId));
+
+        object? observedSurrender = stream.Sent.Single().Surrender;
+        bool observedActionIdEmpty =
+            string.IsNullOrWhiteSpace(stream.Sent.Single().Surrender.ActionId);
+
+        return (
+            observedSurrender,
+            observedActionIdEmpty);
     }
 
-    [TestMethod]
-    public async Task ApplySnapshot_OpponentsTurn_ShowsIndependentFullInactiveClockAsync()
+    private static async Task<(
+        string? BlackTime,
+        bool IsMyTurn)>
+        RunApplySnapshotOpponentsTurnAsync()
     {
-        // Arrange
         StubGameSessionStream stream = new StubGameSessionStream();
         using GameBoardViewModel model = CreateModel(stream);
         await WaitUntilAsync(() => model.IsMyTurn);
@@ -557,18 +1512,23 @@ public sealed partial class GameBoardViewModelTests
         snapshot.CurrentTurn = GameStoneState.White;
         snapshot.BlackRemainingMilliseconds = 30000;
         snapshot.WhiteRemainingMilliseconds = 7000;
-        // Act
+
         stream.Publish(new GameSessionServerEvent { Snapshot = snapshot });
         await WaitUntilAsync(() => model.CurrentTurn == StoneColor.White);
-        // Assert
-        Assert.AreEqual("00:30", model.BlackTimeRemaining);
-        Assert.IsFalse(model.IsMyTurn);
+
+        string? observedBlackTime = model.BlackTimeRemaining;
+        bool observedIsMyTurn = model.IsMyTurn;
+
+        return (
+            observedBlackTime,
+            observedIsMyTurn);
     }
 
-    [TestMethod]
-    public async Task ApplySnapshot_DeadlineAlreadyPassed_ShowsZeroForActiveClockAsync()
+    private static async Task<(
+        string? WhiteTime,
+        string? BlackTime)>
+        RunApplySnapshotDeadlineAlreadyPassedAsync()
     {
-        // Arrange
         StubGameSessionStream stream = new StubGameSessionStream();
         using GameBoardViewModel model = CreateModel(stream);
         await WaitUntilAsync(() => model.IsMyTurn);
@@ -576,29 +1536,36 @@ public sealed partial class GameBoardViewModelTests
         snapshot.CurrentTurn = GameStoneState.White;
         snapshot.ServerTimeUnixMilliseconds = 100000;
         snapshot.TurnEndsAtUnixMilliseconds = 99999;
-        // Act
+
         stream.Publish(new GameSessionServerEvent { Snapshot = snapshot });
         await WaitUntilAsync(() => model.WhiteTimeRemaining == "00:00");
-        // Assert
-        Assert.AreEqual("00:00", model.WhiteTimeRemaining);
-        Assert.AreEqual("00:30", model.BlackTimeRemaining);
+
+        string? observedWhiteTime = model.WhiteTimeRemaining;
+        string? observedBlackTime = model.BlackTimeRemaining;
+
+        return (
+            observedWhiteTime,
+            observedBlackTime);
     }
 
-    [TestMethod]
-    [DataRow(StatusCode.PermissionDenied)]
-    [DataRow(StatusCode.InvalidArgument)]
-    [DataRow(StatusCode.AlreadyExists)]
-    public async Task
-        LeaveGameCommand_PermanentFailure_ReturnsWithoutSurrenderAsync(StatusCode status)
+    private static async Task<(
+        string? ExpectedDialogMessage,
+        string? DialogMessage,
+        int MenuCount,
+        object? ExpectedDialog,
+        object? Dialog,
+        int SentCount,
+        bool IsMyTurn,
+        bool CanSurrender)>
+        RunLeaveGameCommandPermanentFailureAsync(StatusCode status)
     {
-        // Arrange
         StubGameSessionStream stream = new StubGameSessionStream();
         INavigationService navigation = DispatchProxy.Create<INavigationService,
             RecordingNavigationProxy>();
         RecordingNavigationProxy recorded = (RecordingNavigationProxy)navigation;
         using GameBoardViewModel model = CreateModel(stream, navigation: navigation);
         await WaitUntilAsync(() => model.IsMyTurn);
-        // Act
+
         stream.Fail(new RpcException(new Status(status, "Simulated permanent failure.")));
         bool HasPermanentExit()
         {
@@ -607,22 +1574,35 @@ public sealed partial class GameBoardViewModelTests
         }
         await WaitUntilAsync(HasPermanentExit);
         GameOverDialogViewModel dialog = (GameOverDialogViewModel)recorded.OpenedDialog!;
-        Assert.AreEqual(model.SessionStatusMessage, dialog.Message);
+        string? observedExpectedDialogMessage = model.SessionStatusMessage;
+        string? observedDialogMessage = dialog.Message;
         dialog.AcceptCommand.Execute(null);
         dialog.AcceptCommand.Execute(null);
-        // Assert
-        Assert.AreEqual(1, recorded.Calls.Count(
-            call => call == nameof(INavigationService.NavigateToMainMenu)));
-        Assert.AreSame(dialog, recorded.OpenedDialog);
-        Assert.AreEqual(0, stream.Sent.Count);
-        Assert.IsFalse(model.IsMyTurn);
-        Assert.IsFalse(model.CanSurrender);
+
+        int observedMenuCount = recorded.Calls.Count(
+            call => call == nameof(INavigationService.NavigateToMainMenu));
+        object? observedExpectedDialog = dialog;
+        object? observedDialog = recorded.OpenedDialog;
+        int observedSentCount = stream.Sent.Count;
+        bool observedIsMyTurn = model.IsMyTurn;
+        bool observedCanSurrender = model.CanSurrender;
+
+        return (
+            observedExpectedDialogMessage,
+            observedDialogMessage,
+            observedMenuCount,
+            observedExpectedDialog,
+            observedDialog,
+            observedSentCount,
+            observedIsMyTurn,
+            observedCanSurrender);
     }
 
-    [TestMethod]
-    public async Task LeaveGameCommand_InitialConnectionRejected_StopsRetryingAndAllowsExitAsync()
+    private static async Task<(
+        int ConnectCount,
+        bool Navigated)>
+        RunLeaveGameCommandInitialConnectionRejectedAsync()
     {
-        // Arrange
         StubGameSessionClient client = new StubGameSessionClient
         {
             ConnectFailure = new RpcException(new Status(StatusCode.PermissionDenied, "Denied."))
@@ -636,25 +1616,33 @@ public sealed partial class GameBoardViewModelTests
             return client.ConnectCount == 1 && recorded.OpenedDialog is GameOverDialogViewModel;
         }
         await WaitUntilAsync(HasClosedConnectionDialog);
-        // Act
+
         ((GameOverDialogViewModel)recorded.OpenedDialog!).AcceptCommand.Execute(null);
-        // Assert
-        Assert.AreEqual(1, client.ConnectCount);
-        Assert.IsTrue(((RecordingNavigationProxy)navigation).Calls.Contains(
-            nameof(INavigationService.NavigateToMainMenu)));
+
+        int observedConnectCount = client.ConnectCount;
+        bool observedNavigated = ((RecordingNavigationProxy)navigation).Calls.Contains(
+            nameof(INavigationService.NavigateToMainMenu));
+
+        return (
+            observedConnectCount,
+            observedNavigated);
     }
 
-    [TestMethod]
-    public async Task LeaveGameCommand_ActiveGame_WaitsForAcceptedSurrenderAndStopsStreamAsync()
+    private static async Task<(
+        bool NavigatedBeforeConfirmation,
+        bool Navigated,
+        bool Completing,
+        bool CancelledBeforeCompletion,
+        bool CanLeave)>
+        RunLeaveGameCommandActiveGameAsync()
     {
-        // Arrange
         StubGameSessionStream stream = new StubGameSessionStream();
         INavigationService navigation = DispatchProxy.Create<INavigationService,
             RecordingNavigationProxy>();
         RecordingNavigationProxy recorded = (RecordingNavigationProxy)navigation;
         using GameBoardViewModel model = CreateModel(stream, navigation: navigation);
         await WaitUntilAsync(() => model.IsMyTurn);
-        // Act
+
         model.LeaveGameCommand.Execute(null);
         ConfirmActionDialogViewModel dialog = (ConfirmActionDialogViewModel)recorded.OpenedDialog!;
         dialog.ConfirmCommand.Execute(null);
@@ -664,60 +1652,86 @@ public sealed partial class GameBoardViewModelTests
         stream.Publish(AcceptSurrender(stream));
         await WaitUntilAsync(() => recorded.Calls.Contains(
             nameof(INavigationService.NavigateToMainMenu)));
-        // Assert
-        Assert.IsFalse(navigatedBeforeConfirmation);
-        Assert.IsTrue(recorded.Calls.Contains(nameof(INavigationService.NavigateToMainMenu)));
-        Assert.IsTrue(stream.IsCompleting);
-        Assert.IsFalse(stream.WasCancelledBeforeCompletion);
-        Assert.IsFalse(model.CanLeaveGame);
+
+        bool observedNavigatedBeforeConfirmation = navigatedBeforeConfirmation;
+        bool observedNavigated =
+            recorded.Calls.Contains(nameof(INavigationService.NavigateToMainMenu));
+        bool observedCompleting = stream.IsCompleting;
+        bool observedCancelledBeforeCompletion = stream.WasCancelledBeforeCompletion;
+        bool observedCanLeave = model.CanLeaveGame;
+
+        return (
+            observedNavigatedBeforeConfirmation,
+            observedNavigated,
+            observedCompleting,
+            observedCancelledBeforeCompletion,
+            observedCanLeave);
     }
 
-    [TestMethod]
-    public async Task SurrenderCommand_ConfirmedAndAccepted_KeepsResultScreenOpenAsync()
+    private static async Task<(
+        bool Navigated,
+        bool CanSurrender,
+        bool Disposed)>
+        RunSurrenderCommandConfirmedAndAcceptedAsync()
     {
-        // Arrange
         StubGameSessionStream stream = new StubGameSessionStream();
         INavigationService navigation = DispatchProxy.Create<INavigationService,
             RecordingNavigationProxy>();
         RecordingNavigationProxy recorded = (RecordingNavigationProxy)navigation;
         using GameBoardViewModel model = CreateModel(stream, navigation: navigation);
         await WaitUntilAsync(() => model.IsMyTurn);
-        // Act
+
         model.SurrenderCommand.Execute(null);
         recorded.OpenedDialog!.Close(true);
         await WaitUntilAsync(() => stream.Sent.Count == 1);
         stream.Publish(FinishedGame());
         stream.Publish(AcceptSurrender(stream));
         await WaitUntilAsync(() => model.ActionStatusMessage.Length == 0 && model.CanLeaveGame);
-        // Assert
-        Assert.IsFalse(recorded.Calls.Contains(nameof(INavigationService.NavigateToMainMenu)));
-        Assert.IsFalse(model.CanSurrender);
-        Assert.IsFalse(stream.IsDisposed);
+
+        bool observedNavigated =
+            recorded.Calls.Contains(nameof(INavigationService.NavigateToMainMenu));
+        bool observedCanSurrender = model.CanSurrender;
+        bool observedDisposed = stream.IsDisposed;
+
+        return (
+            observedNavigated,
+            observedCanSurrender,
+            observedDisposed);
     }
 
-    [TestMethod]
-    public async Task LeaveGameCommand_ConfirmationCancelled_DoesNotSendOrNavigateAsync()
+    private static async Task<(
+        int SentCount,
+        bool Navigated,
+        bool CanSurrender)>
+        RunLeaveGameCommandConfirmationCancelledAsync()
     {
-        // Arrange
         StubGameSessionStream stream = new StubGameSessionStream();
         INavigationService navigation = DispatchProxy.Create<INavigationService,
             RecordingNavigationProxy>();
         RecordingNavigationProxy recorded = (RecordingNavigationProxy)navigation;
         using GameBoardViewModel model = CreateModel(stream, navigation: navigation);
         await WaitUntilAsync(() => model.IsMyTurn);
-        // Act
+
         model.LeaveGameCommand.Execute(null);
         recorded.OpenedDialog!.Close(false);
-        // Assert
-        Assert.AreEqual(0, stream.Sent.Count);
-        Assert.IsFalse(recorded.Calls.Contains(nameof(INavigationService.NavigateToMainMenu)));
-        Assert.IsTrue(model.CanSurrender);
+
+        int observedSentCount = stream.Sent.Count;
+        bool observedNavigated =
+            recorded.Calls.Contains(nameof(INavigationService.NavigateToMainMenu));
+        bool observedCanSurrender = model.CanSurrender;
+
+        return (
+            observedSentCount,
+            observedNavigated,
+            observedCanSurrender);
     }
 
-    [TestMethod]
-    public async Task LeaveGameCommand_RejectedSurrender_StaysOnBoardAndAllowsRetryAsync()
+    private static async Task<(
+        bool Navigated,
+        bool StatusEmpty,
+        bool CanLeave)>
+        RunLeaveGameCommandRejectedSurrenderAsync()
     {
-        // Arrange
         StubGameSessionStream stream = new StubGameSessionStream();
         INavigationService navigation = DispatchProxy.Create<INavigationService,
             RecordingNavigationProxy>();
@@ -730,40 +1744,54 @@ public sealed partial class GameBoardViewModelTests
         GameSessionServerEvent rejected = AcceptSurrender(stream);
         rejected.ActionResult.IsAccepted = false;
         rejected.ActionResult.Rejection = "InvalidAction";
-        // Act
+
         stream.Publish(rejected);
         await WaitUntilAsync(() => model.CanSurrender);
-        // Assert
-        Assert.IsFalse(recorded.Calls.Contains(nameof(INavigationService.NavigateToMainMenu)));
-        Assert.IsFalse(string.IsNullOrEmpty(model.ActionStatusMessage));
-        Assert.IsTrue(model.CanLeaveGame);
+
+        bool observedNavigated =
+            recorded.Calls.Contains(nameof(INavigationService.NavigateToMainMenu));
+        bool observedStatusEmpty = string.IsNullOrEmpty(model.ActionStatusMessage);
+        bool observedCanLeave = model.CanLeaveGame;
+
+        return (
+            observedNavigated,
+            observedStatusEmpty,
+            observedCanLeave);
     }
 
-    [TestMethod]
-    public async Task LeaveGameCommand_FinalSnapshot_ReturnsWithoutAnotherActionAsync()
+    private static async Task<(
+        bool Navigated,
+        int SentCount)>
+        RunLeaveGameCommandFinalSnapshotAsync()
     {
-        // Arrange
         StubGameSessionStream stream = new StubGameSessionStream();
         INavigationService navigation = DispatchProxy.Create<INavigationService,
             RecordingNavigationProxy>();
         using GameBoardViewModel model = CreateModel(stream, navigation: navigation);
         await WaitUntilAsync(() => model.IsMyTurn);
-        // Act
+
         stream.Publish(FinishedGame());
         await WaitUntilAsync(() => model.CanLeaveGame && !model.CanSurrender);
         model.LeaveGameCommand.Execute(null);
         await WaitUntilAsync(() => ((RecordingNavigationProxy)navigation).Calls.Contains(
             nameof(INavigationService.NavigateToMainMenu)));
-        // Assert
-        Assert.IsTrue(((RecordingNavigationProxy)navigation).Calls.Contains(
-            nameof(INavigationService.NavigateToMainMenu)));
-        Assert.AreEqual(0, stream.Sent.Count);
+
+        bool observedNavigated = ((RecordingNavigationProxy)navigation).Calls.Contains(
+            nameof(INavigationService.NavigateToMainMenu));
+        int observedSentCount = stream.Sent.Count;
+
+        return (
+            observedNavigated,
+            observedSentCount);
     }
 
-    [TestMethod]
-    public async Task LeaveGameCommand_SurrenderSendFails_ReusesActionAndExitsAfterRecoveryAsync()
+    private static async Task<(
+        bool CanLeaveDuringRecovery,
+        string? ExpectedActionId,
+        string? ActionId,
+        bool Navigated)>
+        RunLeaveGameCommandSurrenderSendFailsAsync()
     {
-        // Arrange
         StubGameSessionStream first = new StubGameSessionStream { FailSend = true };
         StubGameSessionStream second = new StubGameSessionStream();
         INavigationService navigation = DispatchProxy.Create<INavigationService,
@@ -771,7 +1799,7 @@ public sealed partial class GameBoardViewModelTests
         RecordingNavigationProxy recorded = (RecordingNavigationProxy)navigation;
         using GameBoardViewModel model = CreateModel(first, second, navigation);
         await WaitUntilAsync(() => model.IsMyTurn);
-        // Act
+
         model.LeaveGameCommand.Execute(null);
         recorded.OpenedDialog!.Close(true);
         await WaitUntilAsync(() => first.IsDisposed);
@@ -780,38 +1808,55 @@ public sealed partial class GameBoardViewModelTests
         second.Publish(AcceptSurrender(second));
         await WaitUntilAsync(() => recorded.Calls.Contains(
             nameof(INavigationService.NavigateToMainMenu)));
-        // Assert
-        Assert.IsFalse(couldLeaveWhileRecovering);
-        Assert.AreEqual(first.Sent.Single().Surrender.ActionId,
-            second.Sent.Single().Surrender.ActionId);
-        Assert.IsTrue(recorded.Calls.Contains(nameof(INavigationService.NavigateToMainMenu)));
+
+        bool observedCanLeaveDuringRecovery = couldLeaveWhileRecovering;
+        string? observedExpectedActionId = first.Sent.Single().Surrender.ActionId;
+        string? observedActionId = second.Sent.Single().Surrender.ActionId;
+        bool observedNavigated =
+            recorded.Calls.Contains(nameof(INavigationService.NavigateToMainMenu));
+
+        return (
+            observedCanLeaveDuringRecovery,
+            observedExpectedActionId,
+            observedActionId,
+            observedNavigated);
     }
 
-    [TestMethod]
-    public async Task LeaveGameCommand_PendingMoveAndPermanentFailure_ExitsWithoutSurrenderAsync()
+    private static async Task<(
+        bool Navigated,
+        object? Move,
+        StoneColor Stone)>
+        RunLeaveGameCommandPendingMoveAndPermanentFailureAsync()
     {
-        // Arrange
         StubGameSessionStream stream = new StubGameSessionStream();
         INavigationService navigation = DispatchProxy.Create<INavigationService,
             RecordingNavigationProxy>();
         using GameBoardViewModel model = CreateModel(stream, navigation: navigation);
         await WaitUntilAsync(() => model.IsMyTurn);
         await CommandExecution.ExecuteAsync(model.PlaceStoneCommand, model.Cells[0]);
-        // Act
+
         stream.Fail(new RpcException(new Status(StatusCode.AlreadyExists, "Connection replaced.")));
         await WaitUntilAsync(() => stream.IsDisposed && model.CanLeaveGame);
         model.LeaveGameCommand.Execute(null);
-        // Assert
-        Assert.IsTrue(((RecordingNavigationProxy)navigation).Calls.Contains(
-            nameof(INavigationService.NavigateToMainMenu)));
-        Assert.IsNotNull(stream.Sent.Single().SubmitMove);
-        Assert.AreEqual(StoneColor.None, model.Cells[0].Stone);
+
+        bool observedNavigated = ((RecordingNavigationProxy)navigation).Calls.Contains(
+            nameof(INavigationService.NavigateToMainMenu));
+        object? observedMove = stream.Sent.Single().SubmitMove;
+        StoneColor observedStone = model.Cells[0].Stone;
+
+        return (
+            observedNavigated,
+            observedMove,
+            observedStone);
     }
 
-    [TestMethod]
-    public async Task LeaveGameCommand_PermanentSendFailure_ExitsWithoutResendingSurrenderAsync()
+    private static async Task<(
+        bool NavigatedBeforeExit,
+        bool Navigated,
+        int SentCount,
+        object? Surrender)>
+        RunLeaveGameCommandPermanentSendFailureAsync()
     {
-        // Arrange
         StubGameSessionStream stream = new StubGameSessionStream
         {
             SendFailure = new RpcException(new Status(StatusCode.PermissionDenied,
@@ -822,42 +1867,55 @@ public sealed partial class GameBoardViewModelTests
         RecordingNavigationProxy recorded = (RecordingNavigationProxy)navigation;
         using GameBoardViewModel model = CreateModel(stream, navigation: navigation);
         await WaitUntilAsync(() => model.IsMyTurn);
-        // Act
+
         model.LeaveGameCommand.Execute(null);
         recorded.OpenedDialog!.Close(true);
         await WaitUntilAsync(() => stream.IsDisposed && model.CanLeaveGame);
         bool navigatedBeforeExit = recorded.Calls.Contains(
             nameof(INavigationService.NavigateToMainMenu));
         model.LeaveGameCommand.Execute(null);
-        // Assert
-        Assert.IsFalse(navigatedBeforeExit);
-        Assert.IsTrue(recorded.Calls.Contains(nameof(INavigationService.NavigateToMainMenu)));
-        Assert.AreEqual(1, stream.Sent.Count);
-        Assert.IsNotNull(stream.Sent.Single().Surrender);
+
+        bool observedNavigatedBeforeExit = navigatedBeforeExit;
+        bool observedNavigated =
+            recorded.Calls.Contains(nameof(INavigationService.NavigateToMainMenu));
+        int observedSentCount = stream.Sent.Count;
+        object? observedSurrender = stream.Sent.Single().Surrender;
+
+        return (
+            observedNavigatedBeforeExit,
+            observedNavigated,
+            observedSentCount,
+            observedSurrender);
     }
 
-    [TestMethod]
-    public void LeaveGameCommand_MissingSessionClient_AllowsLocalExit()
+    private static (
+        bool CanLeave,
+        bool Navigated)
+        RunLeaveGameCommandMissingSessionClient()
     {
-        // Arrange
         INavigationService navigation = DispatchProxy.Create<INavigationService,
             RecordingNavigationProxy>();
         using GameBoardViewModel model = OpenModel(null, navigation);
         bool couldLeave = model.CanLeaveGame;
-        // Act
+
         RecordingNavigationProxy recorded = (RecordingNavigationProxy)navigation;
         GameOverDialogViewModel dialog = (GameOverDialogViewModel)recorded.OpenedDialog!;
         dialog.AcceptCommand.Execute(null);
-        // Assert
-        Assert.IsTrue(couldLeave);
-        Assert.IsTrue(((RecordingNavigationProxy)navigation).Calls.Contains(
-            nameof(INavigationService.NavigateToMainMenu)));
+
+        bool observedCanLeave = couldLeave;
+        bool observedNavigated = ((RecordingNavigationProxy)navigation).Calls.Contains(
+            nameof(INavigationService.NavigateToMainMenu));
+
+        return (
+            observedCanLeave,
+            observedNavigated);
     }
 
-    [TestMethod]
-    public async Task ApplySnapshot_GameCompleted_OpensGameOverDialogAndNavigatesOnCloseAsync()
+    private static async Task<(
+        bool OpenedDialog,
+        bool Navigated)>
+        RunApplySnapshotGameCompletedAsync()
     {
-        // Arrange
         StubGameSessionStream stream = new StubGameSessionStream();
         INavigationService navigation = DispatchProxy.Create<INavigationService,
             RecordingNavigationProxy>();
@@ -865,7 +1923,6 @@ public sealed partial class GameBoardViewModelTests
         using GameBoardViewModel model = CreateModel(stream, navigation: navigation);
         await WaitUntilAsync(() => model.IsMyTurn);
 
-        // Act
         stream.Publish(FinishedGame());
         await WaitUntilAsync(() => recorded.OpenedDialog is GameOverDialogViewModel);
         GameOverDialogViewModel dialog = (GameOverDialogViewModel)recorded.OpenedDialog!;
@@ -873,13 +1930,23 @@ public sealed partial class GameBoardViewModelTests
         await WaitUntilAsync(() => recorded.Calls.Contains(
             nameof(INavigationService.NavigateToMainMenu)));
 
-        // Assert
-        Assert.IsTrue(recorded.Calls.Contains(nameof(INavigationService.OpenDialog)));
-        Assert.IsTrue(recorded.Calls.Contains(nameof(INavigationService.NavigateToMainMenu)));
+        bool observedOpenedDialog = recorded.Calls.Contains(nameof(INavigationService.OpenDialog));
+        bool observedNavigated =
+            recorded.Calls.Contains(nameof(INavigationService.NavigateToMainMenu));
+
+        return (
+            observedOpenedDialog,
+            observedNavigated);
     }
 
-    [TestMethod]
-    public async Task LeaveGameCommand_FinalSnapshot_WaitsForStreamBeforeNavigatingAsync()
+    private static async Task<(
+        bool NavigatedBeforeClose,
+        bool CancelledBeforeClose,
+        bool BlockedExit,
+        bool Disposed,
+        bool CancelledBeforeCompletion,
+        int MenuCount)>
+        RunLeaveGameCommandFinalSnapshotStreamCompletionAsync()
     {
         TaskCompletionSource completion = new TaskCompletionSource(
             TaskCreationOptions.RunContinuationsAsynchronously);
@@ -902,22 +1969,32 @@ public sealed partial class GameBoardViewModelTests
         await WaitUntilAsync(() => recorded.Calls.Contains(
             nameof(INavigationService.NavigateToMainMenu)));
 
-        Assert.IsFalse(navigatedBeforeClose);
-        Assert.IsFalse(cancelledBeforeClose);
-        Assert.IsTrue(blockedExit);
-        Assert.IsTrue(stream.IsDisposed);
-        Assert.IsFalse(stream.WasCancelledBeforeCompletion);
-        Assert.AreEqual(1, recorded.Calls.Count(IsMenuNavigation));
+        bool observedNavigatedBeforeClose = navigatedBeforeClose;
+        bool observedCancelledBeforeClose = cancelledBeforeClose;
+        bool observedBlockedExit = blockedExit;
+        bool observedDisposed = stream.IsDisposed;
+        bool observedCancelledBeforeCompletion = stream.WasCancelledBeforeCompletion;
+        int observedMenuCount = recorded.Calls.Count(IsMenuNavigation);
+
+        return (
+            observedNavigatedBeforeClose,
+            observedCancelledBeforeClose,
+            observedBlockedExit,
+            observedDisposed,
+            observedCancelledBeforeCompletion,
+            observedMenuCount);
     }
 
-    [TestMethod]
-    [DataRow(GameplayConnectionState.Closed, true, "GameBoard_Connection_Replaced")]
-    [DataRow(GameplayConnectionState.Connected, true, "GameBoard_Status_InvalidSnapshot")]
-    [DataRow(GameplayConnectionState.Connected, false, "GameBoard_Status_OpponentTurn")]
-    public void ApplySessionUpdate_StatusAndSnapshot_PreservesPriority(
+    private static (
+        StoneColor ExpectedStone,
+        StoneColor Stone,
+        StoneColor ExpectedCurrentTurn,
+        StoneColor CurrentTurn,
+        string? ExpectedStatus,
+        string? Status)
+        RunApplySessionUpdateStatusAndSnapshot(
         GameplayConnectionState state, bool invalidSnapshot, string expectedMessageKey)
     {
-        // Arrange
         StubChatSession session = new StubChatSession();
         using GameBoardViewModel model = CreateChatModel(session);
         GameSessionSnapshot snapshot = Snapshot(2);
@@ -926,29 +2003,38 @@ public sealed partial class GameBoardViewModelTests
         ClientFailureReason failure = state == GameplayConnectionState.Closed
             ? ClientFailureReason.ConnectionReplaced : ClientFailureReason.None;
 
-        // Act
         session.PublishUpdate(new GameplaySessionUpdate(state, failure, false)
         {
             InvalidSnapshot = invalidSnapshot,
             ServerEvent = new GameSessionServerEvent { Snapshot = snapshot }
         });
 
-        // Assert
         bool snapshotApplied = state != GameplayConnectionState.Closed && !invalidSnapshot;
-        Assert.AreEqual(snapshotApplied ? StoneColor.Black : StoneColor.None,
-            model.Cells[0].Stone);
-        Assert.AreEqual(snapshotApplied ? StoneColor.White : StoneColor.Black, model.CurrentTurn);
-        Assert.AreEqual(Resources.ResourceManager.GetString(expectedMessageKey,
-            CultureInfo.CurrentUICulture), model.SessionStatusMessage);
+        StoneColor observedExpectedStone = snapshotApplied ? StoneColor.Black : StoneColor.None;
+        StoneColor observedStone = model.Cells[0].Stone;
+        StoneColor observedExpectedCurrentTurn =
+            snapshotApplied ? StoneColor.White : StoneColor.Black;
+        StoneColor observedCurrentTurn = model.CurrentTurn;
+        string? observedExpectedStatus = Resources.ResourceManager.GetString(expectedMessageKey,
+            CultureInfo.CurrentUICulture);
+        string? observedStatus = model.SessionStatusMessage;
+
+        return (
+            observedExpectedStone,
+            observedStone,
+            observedExpectedCurrentTurn,
+            observedCurrentTurn,
+            observedExpectedStatus,
+            observedStatus);
     }
 
-    [TestMethod]
-    [DataRow(false)]
-    [DataRow(true)]
-    public void ApplySessionUpdate_ChatMessageAndSendFailure_RespectsViewLifetime(
+    private static (
+        int MessageCount,
+        string? ExpectedStatus,
+        string? Status)
+        RunApplySessionUpdateChatMessageAndSendFailure(
         bool disposeOnMessage)
     {
-        // Arrange
         StubChatSession session = new StubChatSession();
         using GameBoardViewModel model = CreateChatModel(session);
         void HandleChatMessage(object? sender, NotifyCollectionChangedEventArgs args)
@@ -960,7 +2046,6 @@ public sealed partial class GameBoardViewModelTests
         }
         model.ChatMessages.CollectionChanged += HandleChatMessage;
 
-        // Act
         session.PublishUpdate(new GameplaySessionUpdate(GameplayConnectionState.Connected,
             ClientFailureReason.None, false)
         {
@@ -972,12 +2057,17 @@ public sealed partial class GameBoardViewModelTests
         });
         model.ChatMessages.CollectionChanged -= HandleChatMessage;
 
-        // Assert
-        Assert.AreEqual(1, model.ChatMessages.Count);
+        int observedMessageCount = model.ChatMessages.Count;
         string expectedMessage = disposeOnMessage ? string.Empty
             : Resources.ResourceManager.GetString("GameBoard_Chat_Err_SendFailed",
                 CultureInfo.CurrentUICulture)!;
-        Assert.AreEqual(expectedMessage, model.ChatStatusMessage);
+        string? observedExpectedStatus = expectedMessage;
+        string? observedStatus = model.ChatStatusMessage;
+
+        return (
+            observedMessageCount,
+            observedExpectedStatus,
+            observedStatus);
     }
 
     private static bool IsMenuNavigation(string method)
@@ -1095,10 +2185,10 @@ public sealed partial class GameBoardViewModelTests
     private static async Task WaitUntilAsync(Func<bool> predicate)
     {
         using CancellationTokenSource timeout = new CancellationTokenSource(
-            TimeSpan.FromSeconds(5));
+            TimeSpan.FromSeconds(BoardWaitTimeoutSeconds));
         while (!predicate())
         {
-            await Task.Delay(10, timeout.Token);
+            await Task.Delay(BoardPollIntervalMilliseconds, timeout.Token);
         }
     }
 

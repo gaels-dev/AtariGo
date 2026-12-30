@@ -17,11 +17,17 @@ public sealed class StubFriendClient : IFriendClient
     } =
         Task.FromResult(new SendFriendRequestResponse());
 
-    public string? LastSearchQuery { get; private set; }
+    public string? LastSearchQuery
+    {
+        get; private set;
+    }
 
     public List<string> SearchQueries { get; } = new List<string>();
 
-    public int? LastRecipientUserId { get; private set; }
+    public int? LastRecipientUserId
+    {
+        get; private set;
+    }
 
     public Task<GetIncomingFriendRequestsResponse> IncomingResponse
     {
@@ -35,7 +41,10 @@ public sealed class StubFriendClient : IFriendClient
     } =
         Task.FromResult(new ListFriendRequestsBySenderResponse());
 
-    public int SentRequestCalls { get; private set; }
+    public int SentRequestCalls
+    {
+        get; private set;
+    }
 
     public Task<CancelFriendRequestResponse>? CancelResponse
     {
@@ -52,9 +61,15 @@ public sealed class StubFriendClient : IFriendClient
         get; set;
     }
 
-    public long? LastRespondedRequestId { get; private set; }
+    public long? LastRespondedRequestId
+    {
+        get; private set;
+    }
 
-    public bool? LastAcceptDecision { get; private set; }
+    public bool? LastAcceptDecision
+    {
+        get; private set;
+    }
 
     public CancelFriendRequestStatus CancelStatus
     {
@@ -83,7 +98,6 @@ public sealed class StubFriendClient : IFriendClient
         return CancelResponse
             ?? Task.FromResult(new CancelFriendRequestResponse { Status = CancelStatus });
     }
-
 
     public Task<SearchUsersResponse> SearchUsersAsync(
         string query,
