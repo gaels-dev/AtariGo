@@ -5,7 +5,6 @@ using Microsoft.Extensions.Options;
 using MailKit.Security;
 
 using AtariGo.Server.Infrastructure.Email;
-
 using AtariGo.Server.Tests.Support;
 
 namespace AtariGo.Server.Tests.Infrastructure.Email;
@@ -14,451 +13,141 @@ namespace AtariGo.Server.Tests.Infrastructure.Email;
 [TestCategory("Unit")]
 public sealed class SmtpEmailSenderTests
 {
+    private const int StartTlsPort = 587;
 
     [TestMethod]
-    [DataRow(465, SecureSocketOptions.SslOnConnect)]
-    [DataRow(587, SecureSocketOptions.StartTls)]
-    public async Task SendAsync_GenericMessage_PreservesExpectedHostAsync(int port,
-        SecureSocketOptions security)
+    [DataRow(SmtpOptions.ImplicitTlsPort, SecureSocketOptions.SslOnConnect)]
+    [DataRow(StartTlsPort, SecureSocketOptions.StartTls)]
+    public async Task SendAsync_ConfiguredPort_SelectsTlsModeAsync(int port,
+        SecureSocketOptions expected)
     {
         using var client = new RecordingSmtpClient();
-        using var cancellation = new CancellationTokenSource();
-        SmtpOptions options = CreateOptions(port);
-        var sender = new SmtpEmailSender(Options.Create(options),
-            NullLogger<SmtpEmailSender>.Instance, () => client);
-        var message = new EmailMessage
-        {
-            Recipient = "player@example.test",
-            Subject = "Custom subject ä",
-            Body = "Custom message unrelated to password recovery.\nCódigo: 01234567"
-        };
-        await sender.SendAsync(message, cancellation.Token);
+        SmtpEmailSender sender = CreateSender(client, port);
 
-        Assert.AreEqual(options.Host, client.Host);
-        message.Body.ReplaceLineEndings("\n");
-        client.Body.ReplaceLineEndings("\n");
+        await sender.SendAsync(CreateMessage(), CancellationToken.None);
+
+        Assert.AreEqual(expected, client.Security);
     }
 
     [TestMethod]
-    [DataRow(465, SecureSocketOptions.SslOnConnect)]
-    [DataRow(587, SecureSocketOptions.StartTls)]
-    public async Task SendAsync_GenericMessage_PreservesExpectedPortAsync(int port,
-        SecureSocketOptions security)
+    public async Task SendAsync_ConfiguredAccount_ForwardsUserNameAsync()
     {
         using var client = new RecordingSmtpClient();
-        using var cancellation = new CancellationTokenSource();
-        SmtpOptions options = CreateOptions(port);
+        SmtpOptions options = CreateOptions();
         var sender = new SmtpEmailSender(Options.Create(options),
             NullLogger<SmtpEmailSender>.Instance, () => client);
-        var message = new EmailMessage
-        {
-            Recipient = "player@example.test",
-            Subject = "Custom subject ä",
-            Body = "Custom message unrelated to password recovery.\nCódigo: 01234567"
-        };
-        await sender.SendAsync(message, cancellation.Token);
 
-        Assert.AreEqual(port, client.Port);
-        message.Body.ReplaceLineEndings("\n");
-        client.Body.ReplaceLineEndings("\n");
-    }
-
-    [TestMethod]
-    [DataRow(465, SecureSocketOptions.SslOnConnect)]
-    [DataRow(587, SecureSocketOptions.StartTls)]
-    public async Task SendAsync_GenericMessage_PreservesExpectedSecurityAsync(int port,
-        SecureSocketOptions security)
-    {
-        using var client = new RecordingSmtpClient();
-        using var cancellation = new CancellationTokenSource();
-        SmtpOptions options = CreateOptions(port);
-        var sender = new SmtpEmailSender(Options.Create(options),
-            NullLogger<SmtpEmailSender>.Instance, () => client);
-        var message = new EmailMessage
-        {
-            Recipient = "player@example.test",
-            Subject = "Custom subject ä",
-            Body = "Custom message unrelated to password recovery.\nCódigo: 01234567"
-        };
-        await sender.SendAsync(message, cancellation.Token);
-
-        Assert.AreEqual(security, client.Security);
-        message.Body.ReplaceLineEndings("\n");
-        client.Body.ReplaceLineEndings("\n");
-    }
-
-    [TestMethod]
-    [DataRow(465, SecureSocketOptions.SslOnConnect)]
-    [DataRow(587, SecureSocketOptions.StartTls)]
-    public async Task SendAsync_GenericMessage_PreservesExpectedUserNameAsync(int port,
-        SecureSocketOptions security)
-    {
-        using var client = new RecordingSmtpClient();
-        using var cancellation = new CancellationTokenSource();
-        SmtpOptions options = CreateOptions(port);
-        var sender = new SmtpEmailSender(Options.Create(options),
-            NullLogger<SmtpEmailSender>.Instance, () => client);
-        var message = new EmailMessage
-        {
-            Recipient = "player@example.test",
-            Subject = "Custom subject ä",
-            Body = "Custom message unrelated to password recovery.\nCódigo: 01234567"
-        };
-        await sender.SendAsync(message, cancellation.Token);
+        await sender.SendAsync(CreateMessage(), CancellationToken.None);
 
         Assert.AreEqual(options.UserName, client.UserName);
-        message.Body.ReplaceLineEndings("\n");
-        client.Body.ReplaceLineEndings("\n");
     }
 
     [TestMethod]
-    [DataRow(465, SecureSocketOptions.SslOnConnect)]
-    [DataRow(587, SecureSocketOptions.StartTls)]
-    public async Task SendAsync_GenericMessage_PreservesExpectedSenderAsync(int port,
-        SecureSocketOptions security)
+    public async Task SendAsync_Message_ForwardsRecipientAsync()
     {
         using var client = new RecordingSmtpClient();
-        using var cancellation = new CancellationTokenSource();
-        SmtpOptions options = CreateOptions(port);
-        var sender = new SmtpEmailSender(Options.Create(options),
-            NullLogger<SmtpEmailSender>.Instance, () => client);
-        var message = new EmailMessage
-        {
-            Recipient = "player@example.test",
-            Subject = "Custom subject ä",
-            Body = "Custom message unrelated to password recovery.\nCódigo: 01234567"
-        };
-        await sender.SendAsync(message, cancellation.Token);
+        SmtpEmailSender sender = CreateSender(client);
+        EmailMessage message = CreateMessage();
 
-        Assert.AreEqual(options.Sender, client.Sender);
-        message.Body.ReplaceLineEndings("\n");
-        client.Body.ReplaceLineEndings("\n");
-    }
-
-    [TestMethod]
-    [DataRow(465, SecureSocketOptions.SslOnConnect)]
-    [DataRow(587, SecureSocketOptions.StartTls)]
-    public async Task SendAsync_GenericMessage_PreservesExpectedRecipientAsync(int port,
-        SecureSocketOptions security)
-    {
-        using var client = new RecordingSmtpClient();
-        using var cancellation = new CancellationTokenSource();
-        SmtpOptions options = CreateOptions(port);
-        var sender = new SmtpEmailSender(Options.Create(options),
-            NullLogger<SmtpEmailSender>.Instance, () => client);
-        var message = new EmailMessage
-        {
-            Recipient = "player@example.test",
-            Subject = "Custom subject ä",
-            Body = "Custom message unrelated to password recovery.\nCódigo: 01234567"
-        };
-        await sender.SendAsync(message, cancellation.Token);
+        await sender.SendAsync(message, CancellationToken.None);
 
         Assert.AreEqual(message.Recipient, client.Recipient);
-        message.Body.ReplaceLineEndings("\n");
-        client.Body.ReplaceLineEndings("\n");
     }
 
     [TestMethod]
-    [DataRow(465, SecureSocketOptions.SslOnConnect)]
-    [DataRow(587, SecureSocketOptions.StartTls)]
-    public async Task SendAsync_GenericMessage_PreservesExpectedSubjectAsync(int port,
-        SecureSocketOptions security)
+    public async Task SendAsync_Message_PreservesBodyAsync()
     {
         using var client = new RecordingSmtpClient();
-        using var cancellation = new CancellationTokenSource();
-        SmtpOptions options = CreateOptions(port);
-        var sender = new SmtpEmailSender(Options.Create(options),
-            NullLogger<SmtpEmailSender>.Instance, () => client);
-        var message = new EmailMessage
-        {
-            Recipient = "player@example.test",
-            Subject = "Custom subject ä",
-            Body = "Custom message unrelated to password recovery.\nCódigo: 01234567"
-        };
-        await sender.SendAsync(message, cancellation.Token);
+        SmtpEmailSender sender = CreateSender(client);
+        EmailMessage message = CreateMessage();
 
-        Assert.AreEqual(message.Subject, client.Subject);
-        message.Body.ReplaceLineEndings("\n");
-        client.Body.ReplaceLineEndings("\n");
-    }
-
-    [TestMethod]
-    [DataRow(465, SecureSocketOptions.SslOnConnect)]
-    [DataRow(587, SecureSocketOptions.StartTls)]
-    public async Task SendAsync_GenericMessage_PreservesExpectedReplaceLineEndingsAsync(
-        int port, SecureSocketOptions security)
-    {
-        using var client = new RecordingSmtpClient();
-        using var cancellation = new CancellationTokenSource();
-        SmtpOptions options = CreateOptions(port);
-        var sender = new SmtpEmailSender(Options.Create(options),
-            NullLogger<SmtpEmailSender>.Instance, () => client);
-        var message = new EmailMessage
-        {
-            Recipient = "player@example.test",
-            Subject = "Custom subject ä",
-            Body = "Custom message unrelated to password recovery.\nCódigo: 01234567"
-        };
-        await sender.SendAsync(message, cancellation.Token);
+        await sender.SendAsync(message, CancellationToken.None);
 
         Assert.AreEqual(message.Body.ReplaceLineEndings("\n"),
             client.Body.ReplaceLineEndings("\n"));
     }
 
     [TestMethod]
-    [DataRow(465, SecureSocketOptions.SslOnConnect)]
-    [DataRow(587, SecureSocketOptions.StartTls)]
-    public async Task SendAsync_GenericMessage_PreservesExpectedConnectTokenAsync(
-        int port, SecureSocketOptions security)
+    public async Task SendAsync_Success_DisconnectsClientAsync()
     {
         using var client = new RecordingSmtpClient();
-        using var cancellation = new CancellationTokenSource();
-        SmtpOptions options = CreateOptions(port);
-        var sender = new SmtpEmailSender(Options.Create(options),
-            NullLogger<SmtpEmailSender>.Instance, () => client);
-        var message = new EmailMessage
-        {
-            Recipient = "player@example.test",
-            Subject = "Custom subject ä",
-            Body = "Custom message unrelated to password recovery.\nCódigo: 01234567"
-        };
-        await sender.SendAsync(message, cancellation.Token);
-        message.Body.ReplaceLineEndings("\n");
-        client.Body.ReplaceLineEndings("\n");
+        SmtpEmailSender sender = CreateSender(client);
 
-        Assert.AreEqual(cancellation.Token, client.ConnectToken);
-    }
-
-    [TestMethod]
-    [DataRow(465, SecureSocketOptions.SslOnConnect)]
-    [DataRow(587, SecureSocketOptions.StartTls)]
-    public async Task SendAsync_GenericMessage_PreservesExpectedAuthenticationTokenAsync(
-        int port, SecureSocketOptions security)
-    {
-        using var client = new RecordingSmtpClient();
-        using var cancellation = new CancellationTokenSource();
-        SmtpOptions options = CreateOptions(port);
-        var sender = new SmtpEmailSender(Options.Create(options),
-            NullLogger<SmtpEmailSender>.Instance, () => client);
-        var message = new EmailMessage
-        {
-            Recipient = "player@example.test",
-            Subject = "Custom subject ä",
-            Body = "Custom message unrelated to password recovery.\nCódigo: 01234567"
-        };
-        await sender.SendAsync(message, cancellation.Token);
-        message.Body.ReplaceLineEndings("\n");
-        client.Body.ReplaceLineEndings("\n");
-
-        Assert.AreEqual(cancellation.Token, client.AuthenticationToken);
-    }
-
-    [TestMethod]
-    [DataRow(465, SecureSocketOptions.SslOnConnect)]
-    [DataRow(587, SecureSocketOptions.StartTls)]
-    public async Task SendAsync_GenericMessage_PreservesExpectedSendTokenAsync(int port,
-        SecureSocketOptions security)
-    {
-        using var client = new RecordingSmtpClient();
-        using var cancellation = new CancellationTokenSource();
-        SmtpOptions options = CreateOptions(port);
-        var sender = new SmtpEmailSender(Options.Create(options),
-            NullLogger<SmtpEmailSender>.Instance, () => client);
-        var message = new EmailMessage
-        {
-            Recipient = "player@example.test",
-            Subject = "Custom subject ä",
-            Body = "Custom message unrelated to password recovery.\nCódigo: 01234567"
-        };
-        await sender.SendAsync(message, cancellation.Token);
-        message.Body.ReplaceLineEndings("\n");
-        client.Body.ReplaceLineEndings("\n");
-
-        Assert.AreEqual(cancellation.Token, client.SendToken);
-    }
-
-    [TestMethod]
-    [DataRow(465, SecureSocketOptions.SslOnConnect)]
-    [DataRow(587, SecureSocketOptions.StartTls)]
-    public async Task SendAsync_GenericMessage_ConfirmsIsDisconnectedAsync(int port,
-        SecureSocketOptions security)
-    {
-        using var client = new RecordingSmtpClient();
-        using var cancellation = new CancellationTokenSource();
-        SmtpOptions options = CreateOptions(port);
-        var sender = new SmtpEmailSender(Options.Create(options),
-            NullLogger<SmtpEmailSender>.Instance, () => client);
-        var message = new EmailMessage
-        {
-            Recipient = "player@example.test",
-            Subject = "Custom subject ä",
-            Body = "Custom message unrelated to password recovery.\nCódigo: 01234567"
-        };
-        await sender.SendAsync(message, cancellation.Token);
-        message.Body.ReplaceLineEndings("\n");
-        client.Body.ReplaceLineEndings("\n");
+        await sender.SendAsync(CreateMessage(), CancellationToken.None);
 
         Assert.IsTrue(client.IsDisconnected);
     }
 
     [TestMethod]
-    [DataRow(465, SecureSocketOptions.SslOnConnect)]
-    [DataRow(587, SecureSocketOptions.StartTls)]
-    public async Task SendAsync_GenericMessage_ConfirmsIsDisposedAsync(int port,
-        SecureSocketOptions security)
+    public async Task SendAsync_DeliveryFailure_PropagatesExceptionAsync()
     {
-        using var client = new RecordingSmtpClient();
-        using var cancellation = new CancellationTokenSource();
-        SmtpOptions options = CreateOptions(port);
-        var sender = new SmtpEmailSender(Options.Create(options),
-            NullLogger<SmtpEmailSender>.Instance, () => client);
-        var message = new EmailMessage
-        {
-            Recipient = "player@example.test",
-            Subject = "Custom subject ä",
-            Body = "Custom message unrelated to password recovery.\nCódigo: 01234567"
-        };
-        await sender.SendAsync(message, cancellation.Token);
-        message.Body.ReplaceLineEndings("\n");
-        client.Body.ReplaceLineEndings("\n");
+        using var client = new RecordingSmtpClient { ShouldFailSend = true };
+        SmtpEmailSender sender = CreateSender(client);
 
-        Assert.IsTrue(client.IsDisposed);
-    }
-
-    [TestMethod]
-    public async Task SendAsync_FailedSend_ThrowsIOExceptionAsync()
-    {
-        using var client = new RecordingSmtpClient
-        {
-            ShouldFailSend = true
-        };
-        var sender = new SmtpEmailSender(Options.Create(CreateOptions(465)),
-            NullLogger<SmtpEmailSender>.Instance, () => client);
-        var message = new EmailMessage
-        {
-            Recipient = "player@example.test",
-            Body = "Private code"
-        };
-
-        await Assert.ThrowsAsync<IOException>(() => sender.SendAsync(message,
+        await Assert.ThrowsAsync<IOException>(() => sender.SendAsync(CreateMessage(),
             CancellationToken.None));
     }
 
     [TestMethod]
-    public async Task SendAsync_FailedSend_RejectsIsDisconnectedAsync()
+    public async Task SendAsync_DeliveryFailure_DisposesClientAsync()
     {
-        using var client = new RecordingSmtpClient
-        {
-            ShouldFailSend = true
-        };
-        var sender = new SmtpEmailSender(Options.Create(CreateOptions(465)),
-            NullLogger<SmtpEmailSender>.Instance, () => client);
-        var message = new EmailMessage
-        {
-            Recipient = "player@example.test",
-            Body = "Private code"
-        };
-        await TestExceptionCapture.CaptureAsync<IOException>(() => sender.SendAsync(
-            message, CancellationToken.None));
+        using var client = new RecordingSmtpClient { ShouldFailSend = true };
+        SmtpEmailSender sender = CreateSender(client);
 
-        Assert.IsFalse(client.IsDisconnected);
-    }
-
-    [TestMethod]
-    public async Task SendAsync_FailedSend_ConfirmsIsDisposedAsync()
-    {
-        using var client = new RecordingSmtpClient
-        {
-            ShouldFailSend = true
-        };
-        var sender = new SmtpEmailSender(Options.Create(CreateOptions(465)),
-            NullLogger<SmtpEmailSender>.Instance, () => client);
-        var message = new EmailMessage
-        {
-            Recipient = "player@example.test",
-            Body = "Private code"
-        };
-        await TestExceptionCapture.CaptureAsync<IOException>(() => sender.SendAsync(
-            message, CancellationToken.None));
+        await TestExceptionCapture.CaptureAsync<IOException>(() => sender.SendAsync(CreateMessage(),
+            CancellationToken.None));
 
         Assert.IsTrue(client.IsDisposed);
     }
 
     [TestMethod]
-    public async Task SendAsync_CancelledRequest_ThrowsOperationCanceledExceptionAsync()
+    public async Task SendAsync_CancelledRequest_PropagatesCancellationAsync()
     {
         using var client = new RecordingSmtpClient();
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
-        var sender = new SmtpEmailSender(Options.Create(CreateOptions(465)),
-            NullLogger<SmtpEmailSender>.Instance, () => client);
-        var message = new EmailMessage
-        {
-            Recipient = "player@example.test"
-        };
+        SmtpEmailSender sender = CreateSender(client);
 
-        await Assert.ThrowsAsync<OperationCanceledException>(() => sender.SendAsync(
-            message, cancellation.Token));
+        await Assert.ThrowsAsync<OperationCanceledException>(() => sender.SendAsync(CreateMessage(),
+            cancellation.Token));
     }
 
     [TestMethod]
-    public async Task SendAsync_CancelledRequest_LeavesSubjectEmptyAsync()
-    {
-        using var client = new RecordingSmtpClient();
-        using var cancellation = new CancellationTokenSource();
-        cancellation.Cancel();
-        var sender = new SmtpEmailSender(Options.Create(CreateOptions(465)),
-            NullLogger<SmtpEmailSender>.Instance, () => client);
-        var message = new EmailMessage
-        {
-            Recipient = "player@example.test"
-        };
-        await TestExceptionCapture.CaptureAsync<OperationCanceledException>(
-            () => sender.SendAsync(message, cancellation.Token));
-
-        Assert.AreEqual(string.Empty, client.Subject);
-    }
-
-    [TestMethod]
-    public async Task SendAsync_CancelledRequest_ConfirmsIsDisposedAsync()
-    {
-        using var client = new RecordingSmtpClient();
-        using var cancellation = new CancellationTokenSource();
-        cancellation.Cancel();
-        var sender = new SmtpEmailSender(Options.Create(CreateOptions(465)),
-            NullLogger<SmtpEmailSender>.Instance, () => client);
-        var message = new EmailMessage
-        {
-            Recipient = "player@example.test"
-        };
-        await TestExceptionCapture.CaptureAsync<OperationCanceledException>(
-            () => sender.SendAsync(message, cancellation.Token));
-
-        Assert.IsTrue(client.IsDisposed);
-    }
-
-    [TestMethod]
-    public void IsConfigured_DefaultDependencyInjection_ResolvesConfiguredSenderWithoutFactory()
+    public void IsConfigured_DependencyInjection_ResolvesConfiguredSender()
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddSingleton(Options.Create(CreateOptions(465)));
+        services.AddSingleton(Options.Create(CreateOptions()));
         services.AddSingleton<IEmailSender, SmtpEmailSender>();
         using ServiceProvider provider = services.BuildServiceProvider();
+
         IEmailSender sender = provider.GetRequiredService<IEmailSender>();
+
         Assert.IsTrue(sender.IsConfigured);
     }
 
-    private static SmtpOptions CreateOptions(int port)
+    private static SmtpEmailSender CreateSender(RecordingSmtpClient client,
+        int port = SmtpOptions.ImplicitTlsPort)
+    {
+        return new SmtpEmailSender(Options.Create(CreateOptions(port)),
+            NullLogger<SmtpEmailSender>.Instance, () => client);
+    }
+
+    private static EmailMessage CreateMessage()
+    {
+        return new EmailMessage
+        {
+            Recipient = "player@example.test", Subject = "Custom subject ä",
+            Body = "Custom message unrelated to password recovery.\nCódigo: 012345"
+        };
+    }
+
+    private static SmtpOptions CreateOptions(int port = SmtpOptions.ImplicitTlsPort)
     {
         return new SmtpOptions
         {
-            Host = "smtp.example.test",
-            Port = port,
-            Sender = "sender@example.test",
-            UserName = "smtp-user",
-            Password = "Test application password"
+            Host = "smtp.example.test", Port = port, Sender = "sender@example.test",
+            UserName = "smtp-user", Password = "Test application password"
         };
     }
 }

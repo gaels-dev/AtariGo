@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Net;
 using System.Security.Cryptography.X509Certificates;
 
 using Microsoft.AspNetCore.Builder;
@@ -12,64 +14,68 @@ namespace AtariGo.Server.Tests.Infrastructure.Configuration;
 [TestCategory("Unit")]
 public sealed class LanEndpointSettingsTests
 {
+    private const int LocalGrpcPort = 7061;
+    private const int DefaultLanPort = 7062;
 
     [TestMethod]
     public void Configure_LanDisabled_DoesNotRequireCertificate()
     {
-        WebApplicationBuilder builder = WebApplication.CreateBuilder();
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { [
-            LanEndpointSettings.EnabledKey] = "false", [
-            LanEndpointSettings.CertificateThumbprintKey] = null });
+        WebApplicationBuilder builder = CreateBuilder(false);
+
         X509Certificate2? certificate = LanEndpointSettings.Configure(builder);
+
         Assert.IsNull(certificate);
     }
 
     [TestMethod]
-    public void Configure_LanEnabledWithoutCertificate_ThrowsInvalidOperationException()
+    public void Configure_MissingCertificate_IdentifiesSetupScript()
     {
-        WebApplicationBuilder builder = WebApplication.CreateBuilder();
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { [
-            LanEndpointSettings.EnabledKey] = "true", [
-            LanEndpointSettings.CertificateThumbprintKey] = null, [
-            "Kestrel:Endpoints:Grpc:Url"] = "https://localhost:7061" });
-        Action configure = () => LanEndpointSettings.Configure(builder);
-        Assert.ThrowsExactly<InvalidOperationException>(configure);
-    }
+        WebApplicationBuilder builder = CreateBuilder(true);
 
-    [TestMethod]
-    public void Configure_LanEnabledWithoutCertificate_IdentifiesCertificateSetupScript()
-    {
-        WebApplicationBuilder builder = WebApplication.CreateBuilder();
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { [
-            LanEndpointSettings.EnabledKey] = "true", [
-            LanEndpointSettings.CertificateThumbprintKey] = null, [
-            "Kestrel:Endpoints:Grpc:Url"] = "https://localhost:7061" });
-        Action configure = () => LanEndpointSettings.Configure(builder);
         InvalidOperationException? failure =
-            TestExceptionCapture.Capture<InvalidOperationException>(configure);
+            TestExceptionCapture.Capture<InvalidOperationException>(() =>
+                LanEndpointSettings.Configure(builder));
+
         Assert.Contains("New-LanCertificate.ps1", failure?.Message ?? string.Empty);
     }
 
     [TestMethod]
-    [DataRow("7061")]
-    [DataRow("0")]
-    [DataRow("65536")]
-    public void GetPort_InvalidOrConflictingPort_RejectsConfiguration(string value)
+    [DataRow(LocalGrpcPort)]
+    [DataRow(IPEndPoint.MinPort)]
+    [DataRow(IPEndPoint.MaxPort + 1)]
+    public void GetPort_InvalidOrConflictingPort_RejectsConfiguration(int port)
     {
         IConfiguration configuration = new ConfigurationBuilder().AddInMemoryCollection(
-            new Dictionary<string, string?> { [LanEndpointSettings.PortKey] = value, [
-            "Kestrel:Endpoints:Grpc:Url"] = "https://localhost:7061" }).Build();
-        Action validate = () => LanEndpointSettings.GetPort(configuration);
-        Assert.ThrowsExactly<InvalidOperationException>(validate);
+            new Dictionary<string, string?>
+            {
+                [LanEndpointSettings.PortKey] = port.ToString(CultureInfo.InvariantCulture),
+                ["Kestrel:Endpoints:Grpc:Url"] = $"https://localhost:{LocalGrpcPort}"
+            }).Build();
+
+        Assert.ThrowsExactly<InvalidOperationException>(() =>
+            LanEndpointSettings.GetPort(configuration));
     }
 
     [TestMethod]
-    public void GetPort_NoOverride_UsesSeparateLanPort()
+    public void GetPort_NoOverride_UsesDefaultLanPort()
     {
-        IConfiguration configuration = new ConfigurationBuilder().AddInMemoryCollection(
-            new Dictionary<string, string?> { [
-            "Kestrel:Endpoints:Grpc:Url"] = "https://localhost:7061" }).Build();
-        int port = LanEndpointSettings.GetPort(configuration);
-        Assert.AreEqual(7062, port);
+        WebApplicationBuilder builder = CreateBuilder(false);
+
+        int port = LanEndpointSettings.GetPort(builder.Configuration);
+
+        Assert.AreEqual(DefaultLanPort, port);
+    }
+
+    private static WebApplicationBuilder CreateBuilder(bool enabled)
+    {
+        WebApplicationBuilder builder = WebApplication.CreateBuilder();
+        builder.Configuration.Sources.Clear();
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            [LanEndpointSettings.EnabledKey] = enabled.ToString(),
+            [LanEndpointSettings.CertificateThumbprintKey] = null,
+            ["Kestrel:Endpoints:Grpc:Url"] = $"https://localhost:{LocalGrpcPort}"
+        });
+        return builder;
     }
 }

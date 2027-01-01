@@ -24,7 +24,7 @@ namespace AtariGo.Client.Tests.Shared.Services.Navigation;
 [TestClass]
 [TestCategory("Integration")]
 [DoNotParallelize]
-public sealed class NavigationServiceTests
+public sealed partial class NavigationServiceTests
 {
     private const int FriendUserId = 17;
     private static readonly Lazy<Dispatcher> SharedDispatcher = new Lazy<Dispatcher>(
@@ -295,6 +295,7 @@ public sealed class NavigationServiceTests
                 ShutdownMode = ShutdownMode.OnExplicitShutdown
             };
             application.Resources["RoundedButtonStyle"] = new Style(typeof(Button));
+            application.Resources["AuthenticationButtonStyle"] = new Style(typeof(Button));
             ready.SetResult(application.Dispatcher);
             Dispatcher.Run();
         }
@@ -326,6 +327,7 @@ public sealed class NavigationServiceTests
         }
         finally
         {
+            CloseLoginWindows();
             window.DataContext = null;
             window.Close();
         }

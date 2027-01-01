@@ -9,9 +9,11 @@ namespace AtariGo.Client.Tests.Shared.Behaviors;
 
 [TestClass]
 [TestCategory("Integration")]
-public sealed class ModalFocusScopeTests
+[DoNotParallelize]
+public sealed partial class ModalFocusScopeTests
 {
     private const int VisibleWindowStyle = 0x10000000;
+    private const int TestWindowSize = 100;
 
     [STATestMethod]
     public void FindTopScope_NullChildBeforeModal_FindsActiveModal()
@@ -20,8 +22,8 @@ public sealed class ModalFocusScopeTests
         Window window = new Window();
         using HwndSource source = new HwndSource(new HwndSourceParameters("Modal scope test")
         {
-            Width = 100,
-            Height = 100,
+            Width = TestWindowSize,
+            Height = TestWindowSize,
             WindowStyle = VisibleWindowStyle
         });
         source.RootVisual = modal;
