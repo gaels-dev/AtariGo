@@ -12,19 +12,66 @@ namespace AtariGo.Server.Tests.Features.Matchmaking.Application;
 public sealed class PublicMatchmakingServiceTests
 {
     [TestMethod]
+    public async Task ReadEventsAsync_CancelledBeforeReadingCountdown_DeliversCancellationAsync()
+    {
+        InMemoryPublicMatchmakingQueue queue = new InMemoryPublicMatchmakingQueue(_time);
+        PublicMatchmakingService service = new PublicMatchmakingService(queue, _lifecycle, _time);
+        MatchmakingTicket remaining = Join(service, "Remaining");
+        MatchmakingTicket leaving = Join(service, "Leaving");
+        queue.Disconnect(leaving);
+        using CancellationTokenSource timeout = new CancellationTokenSource(completionTimeout);
+        await using IAsyncEnumerator<MatchmakingNotification> reader =
+            service.ReadEventsAsync(remaining, timeout.Token).GetAsyncEnumerator();
+
+        await ReadCountdownAsync(reader);
+        await reader.MoveNextAsync().AsTask().WaitAsync(completionTimeout);
+
+        Assert.IsInstanceOfType<MatchCountdownCancelledNotification>(reader.Current);
+    }
+
+    [TestMethod]
+    public async Task ReadEventsAsync_GameStarted_CompletesCountdownSignalAsync()
+    {
+        await using MatchReaders readers = await PrepareCountdownAsync();
+        _time.Advance(TimeSpan.FromSeconds(PublicGameRules.CountdownSeconds));
+        _lifecycle.Completion.SetResult(PreparedGameId);
+        PublicGamePreparedNotification preparation =
+            await ReadNextAsync<PublicGamePreparedNotification>(readers.Black);
+        await ReadNextAsync<PublicGamePreparedNotification>(readers.White);
+
+        ConfirmBothPlayers();
+        await ReadNextAsync<PublicGameStartedNotification>(readers.Black);
+
+        Assert.IsTrue(preparation.Match.CountdownCompletion.IsCompletedSuccessfully);
+    }
+
+    [TestMethod]
+    public async Task ReadEventsAsync_EntryRejected_CompletesCountdownSignalAsync()
+    {
+        await using MatchReaders readers = await PrepareCountdownAsync();
+        _time.Advance(TimeSpan.FromSeconds(PublicGameRules.CountdownSeconds));
+        _lifecycle.Completion.SetResult(PreparedGameId);
+        PublicGamePreparedNotification preparation =
+            await ReadNextAsync<PublicGamePreparedNotification>(readers.Black);
+        await ReadNextAsync<PublicGamePreparedNotification>(readers.White);
+
+        preparation.Match.Entry.Complete(new PublicGameEntryResult(false,
+            new GameConnectionPresence(true, false)));
+        await ReadNextAsync<MatchCountdownCancelledNotification>(readers.Black);
+
+        Assert.IsTrue(preparation.Match.CountdownCompletion.IsCompletedSuccessfully);
+    }
+
+    [TestMethod]
     [DataRow(1)]
     [DataRow(2)]
-    public async Task ReadEventsAsync_SuspendedParticipant_KeepsEligibleStreamAsync(int suspendedId)
+    public async Task
+    ReadEventsAsync_SuspendedParticipant_ThrowsAccountSuspendedExceptionAsync(int suspendedId)
     {
-        // Arrange
-        MatchmakingTicket black = _service.Join(new MatchmakingPlayer
-        {
-            PlayerKey = "black", DisplayName = "Black", UserId = 1
-        })!;
-        MatchmakingTicket white = _service.Join(new MatchmakingPlayer
-        {
-            PlayerKey = "white", DisplayName = "White", UserId = 2
-        })!;
+        MatchmakingTicket black = _service.Join(
+            new MatchmakingPlayer { PlayerKey = "black", DisplayName = "Black", UserId = 1 })!;
+        MatchmakingTicket white = _service.Join(
+            new MatchmakingPlayer { PlayerKey = "white", DisplayName = "White", UserId = 2 })!;
         await using var readers = new MatchReaders(CreateReader(black), CreateReader(white));
         await ReadCountdownAsync(readers.Black);
         await ReadCountdownAsync(readers.White);
@@ -42,18 +89,51 @@ public sealed class PublicMatchmakingServiceTests
             eligibleReader = readers.Black;
         }
 
-        // Act
         _lifecycle.Completion.SetException(new AccountSuspendedException(new[] { suspendedId }));
         await eligibleReading.WaitAsync(completionTimeout);
 
-        // Assert
         await Assert.ThrowsExactlyAsync<AccountSuspendedException>(
             () => suspendedReading.WaitAsync(completionTimeout));
-        Assert.IsTrue(eligibleReader.Current is MatchCountdownCancelledNotification
-            { ParticipantSuspended: true });
+    }
+
+    [TestMethod]
+    [DataRow(1)]
+    [DataRow(2)]
+    public async Task ReadEventsAsync_SuspendedParticipant_ConfirmsOutcomeAsync(int suspendedId)
+    {
+        MatchmakingTicket black = _service.Join(
+            new MatchmakingPlayer { PlayerKey = "black", DisplayName = "Black", UserId = 1 })!;
+        MatchmakingTicket white = _service.Join(
+            new MatchmakingPlayer { PlayerKey = "white", DisplayName = "White", UserId = 2 })!;
+        await using var readers = new MatchReaders(CreateReader(black), CreateReader(white));
+        await ReadCountdownAsync(readers.Black);
+        await ReadCountdownAsync(readers.White);
+        _time.Advance(TimeSpan.FromSeconds(PublicGameRules.CountdownSeconds));
+        Task<bool> blackReading = readers.Black.MoveNextAsync().AsTask();
+        await _lifecycle.Started.Task.WaitAsync(completionTimeout);
+        Task<bool> whiteReading = readers.White.MoveNextAsync().AsTask();
+        Task<bool> suspendedReading = blackReading;
+        Task<bool> eligibleReading = whiteReading;
+        IAsyncEnumerator<MatchmakingNotification> eligibleReader = readers.White;
+        if (suspendedId == 2)
+        {
+            suspendedReading = whiteReading;
+            eligibleReading = blackReading;
+            eligibleReader = readers.Black;
+        }
+
+        _lifecycle.Completion.SetException(new AccountSuspendedException(new[] { suspendedId }));
+        await eligibleReading.WaitAsync(completionTimeout);
+        await TestExceptionCapture.CaptureAsync<AccountSuspendedException>(
+            () => suspendedReading.WaitAsync(completionTimeout));
+
+        Assert.IsTrue(
+            eligibleReader
+                .Current is MatchCountdownCancelledNotification { ParticipantSuspended: true });
     }
 
     private const long PreparedGameId = 42;
+    private const int MinimumEarlyWakeTimers = 2;
     private static readonly TimeSpan completionTimeout = TimeSpan.FromSeconds(5);
 
     private readonly ManualTimeProvider _time = new ManualTimeProvider();
@@ -76,27 +156,21 @@ public sealed class PublicMatchmakingServiceTests
         MatchmakingTicket blackTicket = Join(service, "Black");
         Join(service, "White");
         using CancellationTokenSource timeout = new CancellationTokenSource(completionTimeout);
-        await using IAsyncEnumerator<MatchmakingNotification> reader = service.ReadEventsAsync(
-            blackTicket,
-            timeout.Token).GetAsyncEnumerator();
+        await using IAsyncEnumerator<MatchmakingNotification> reader =
+            service.ReadEventsAsync(blackTicket, timeout.Token).GetAsyncEnumerator();
         await ReadCountdownAsync(reader);
         _lifecycle.Completion.SetResult(PreparedGameId);
         await ReadNextAsync<PublicGamePreparedNotification>(reader);
 
-        Assert.IsGreaterThanOrEqualTo(
-            2,
-            time.TimerCount,
+        Assert.IsGreaterThanOrEqualTo(MinimumEarlyWakeTimers, time.TimerCount,
             "An early timer wake must schedule another wait before preparing the game.");
     }
 
     [TestMethod]
-    public async Task ReadEventsAsync_CreationPending_BothReadersWaitAsync()
+    public async Task ReadEventsAsync_CreationPending_ConfirmsBlackWaitedAsync()
     {
-        // Arrange
         await using MatchReaders readers = await PrepareCountdownAsync();
         _time.Advance(TimeSpan.FromSeconds(PublicGameRules.CountdownSeconds));
-
-        // Act
         Task<bool> blackReading = readers.Black.MoveNextAsync().AsTask();
         await _lifecycle.Started.Task.WaitAsync(completionTimeout);
         Task<bool> whiteReading = readers.White.MoveNextAsync().AsTask();
@@ -105,18 +179,29 @@ public sealed class PublicMatchmakingServiceTests
         _lifecycle.Completion.SetResult(PreparedGameId);
         await Task.WhenAll(blackReading, whiteReading).WaitAsync(completionTimeout);
 
-        // Assert
         Assert.IsTrue(blackWaited);
+    }
+
+    [TestMethod]
+    public async Task ReadEventsAsync_CreationPending_ConfirmsWhiteWaitedAsync()
+    {
+        await using MatchReaders readers = await PrepareCountdownAsync();
+        _time.Advance(TimeSpan.FromSeconds(PublicGameRules.CountdownSeconds));
+        Task<bool> blackReading = readers.Black.MoveNextAsync().AsTask();
+        await _lifecycle.Started.Task.WaitAsync(completionTimeout);
+        Task<bool> whiteReading = readers.White.MoveNextAsync().AsTask();
+        bool blackWaited = !blackReading.IsCompleted;
+        bool whiteWaited = !whiteReading.IsCompleted;
+        _lifecycle.Completion.SetResult(PreparedGameId);
+        await Task.WhenAll(blackReading, whiteReading).WaitAsync(completionTimeout);
+
         Assert.IsTrue(whiteWaited);
     }
 
     [TestMethod]
-    public async Task ReadEventsAsync_TwoReadersAfterCountdown_CreatesOneGameForBothAsync()
+    public async Task ReadEventsAsync_TwoReadersAfterCountdown_CreatesGameOnceAsync()
     {
-        // Arrange
         await using MatchReaders readers = await PrepareCountdownAsync();
-
-        // Act
         await PrepareGameAsync(readers);
         ConfirmBothPlayers();
         PublicGameStartedNotification blackStarted =
@@ -124,24 +209,47 @@ public sealed class PublicMatchmakingServiceTests
         PublicGameStartedNotification whiteStarted =
             await ReadNextAsync<PublicGameStartedNotification>(readers.White);
 
-        // Assert
         Assert.AreEqual(1, _lifecycle.CreationCount);
+    }
+
+    [TestMethod]
+    public async Task
+    ReadEventsAsync_TwoReadersAfterCountdown_PreservesExpectedBlackStartedGameIdAsync()
+    {
+        await using MatchReaders readers = await PrepareCountdownAsync();
+        await PrepareGameAsync(readers);
+        ConfirmBothPlayers();
+        PublicGameStartedNotification blackStarted =
+            await ReadNextAsync<PublicGameStartedNotification>(readers.Black);
+        PublicGameStartedNotification whiteStarted =
+            await ReadNextAsync<PublicGameStartedNotification>(readers.White);
+
         Assert.AreEqual(PreparedGameId, blackStarted.GameId);
+    }
+
+    [TestMethod]
+    public async Task
+    ReadEventsAsync_TwoReadersAfterCountdown_PreservesExpectedWhiteStartedGameIdAsync()
+    {
+        await using MatchReaders readers = await PrepareCountdownAsync();
+        await PrepareGameAsync(readers);
+        ConfirmBothPlayers();
+        PublicGameStartedNotification blackStarted =
+            await ReadNextAsync<PublicGameStartedNotification>(readers.Black);
+        PublicGameStartedNotification whiteStarted =
+            await ReadNextAsync<PublicGameStartedNotification>(readers.White);
+
         Assert.AreEqual(blackStarted.GameId, whiteStarted.GameId);
     }
 
     [TestMethod]
     public async Task ReadEventsAsync_PreparingPublicGame_UsesPublicConfigurationAsync()
     {
-        // Arrange
         await using MatchReaders readers = await PrepareCountdownAsync();
         LobbyConfiguration expected = new LobbyConfiguration(PublicGameRules.CaptureGoal,
             PublicGameRules.GameTimeSeconds, PublicGameRules.TurnTimeSeconds);
-
-        // Act
         await PrepareGameAsync(readers);
 
-        // Assert
         Assert.AreEqual(expected, _lifecycle.Request!.Configuration);
     }
 
@@ -151,7 +259,6 @@ public sealed class PublicMatchmakingServiceTests
     public async Task ReadEventsAsync_GameStarted_AssignsColorByQueuePositionAsync(
         bool firstPlayer, string expectedColor)
     {
-        // Arrange
         await using MatchReaders readers = await PrepareCountdownAsync();
         await PrepareGameAsync(readers);
         IAsyncEnumerator<MatchmakingNotification> reader = readers.White;
@@ -160,73 +267,86 @@ public sealed class PublicMatchmakingServiceTests
             reader = readers.Black;
         }
 
-        // Act
         ConfirmBothPlayers();
         PublicGameStartedNotification started =
             await ReadNextAsync<PublicGameStartedNotification>(reader);
 
-        // Assert
         Assert.AreEqual(expectedColor, started.StoneColor);
     }
 
     [TestMethod]
-    public async Task ReadEventsAsync_GameStarted_ClosesBothSearchesAsync()
+    public async Task ReadEventsAsync_GameStarted_RejectsBlackHasMoreAsync()
     {
-        // Arrange
         await using MatchReaders readers = await PrepareCountdownAsync();
         await PrepareGameAsync(readers);
         ConfirmBothPlayers();
         await ReadNextAsync<PublicGameStartedNotification>(readers.Black);
         await ReadNextAsync<PublicGameStartedNotification>(readers.White);
+        bool blackHasMore = await readers.Black.MoveNextAsync().AsTask().WaitAsync(
+            completionTimeout);
+        bool whiteHasMore = await readers.White.MoveNextAsync().AsTask().WaitAsync(
+            completionTimeout);
 
-        // Act
-        bool blackHasMore = await readers.Black.MoveNextAsync().AsTask()
-            .WaitAsync(completionTimeout);
-        bool whiteHasMore = await readers.White.MoveNextAsync().AsTask()
-            .WaitAsync(completionTimeout);
-
-        // Assert
         Assert.IsFalse(blackHasMore);
+    }
+
+    [TestMethod]
+    public async Task ReadEventsAsync_GameStarted_RejectsWhiteHasMoreAsync()
+    {
+        await using MatchReaders readers = await PrepareCountdownAsync();
+        await PrepareGameAsync(readers);
+        ConfirmBothPlayers();
+        await ReadNextAsync<PublicGameStartedNotification>(readers.Black);
+        await ReadNextAsync<PublicGameStartedNotification>(readers.White);
+        bool blackHasMore = await readers.Black.MoveNextAsync().AsTask().WaitAsync(
+            completionTimeout);
+        bool whiteHasMore = await readers.White.MoveNextAsync().AsTask().WaitAsync(
+            completionTimeout);
+
         Assert.IsFalse(whiteHasMore);
     }
 
     [TestMethod]
-    public async Task ReadEventsAsync_CancelledDuringCountdown_RequeuesWithoutCreatingGameAsync()
+    public async Task ReadEventsAsync_CancelledDuringCountdown_ProvidesFailureAsync()
     {
-        // Arrange
         using CancellationTokenSource cancellation = new CancellationTokenSource();
         await using MatchReaders readers = await PrepareCountdownAsync(cancellation.Token);
         Task<bool> leaving = readers.Black.MoveNextAsync().AsTask();
-
-        // Act
         cancellation.Cancel();
         OperationCanceledException? failure = await ObserveCancellationAsync(leaving);
         await ReadNextAsync<MatchCountdownCancelledNotification>(readers.White);
         await ReadNextAsync<SearchQueuedNotification>(readers.White);
 
-        // Assert
         Assert.IsNotNull(failure);
+    }
+
+    [TestMethod]
+    public async Task ReadEventsAsync_CancelledDuringCountdown_DoesNotCreateGameAsync()
+    {
+        using CancellationTokenSource cancellation = new CancellationTokenSource();
+        await using MatchReaders readers = await PrepareCountdownAsync(cancellation.Token);
+        Task<bool> leaving = readers.Black.MoveNextAsync().AsTask();
+        cancellation.Cancel();
+        OperationCanceledException? failure = await ObserveCancellationAsync(leaving);
+        await ReadNextAsync<MatchCountdownCancelledNotification>(readers.White);
+        await ReadNextAsync<SearchQueuedNotification>(readers.White);
+
         Assert.AreEqual(0, _lifecycle.CreationCount);
     }
 
     [TestMethod]
     public async Task ReadEventsAsync_CancelledCountdown_RequeuedPlayerStartsNextMatchAsync()
     {
-        // Arrange
         MatchmakingTicket remainingTicket = Join(_service, "Remaining");
         MatchmakingTicket leavingTicket = Join(_service, "Leaving");
         MatchmakingTicket waitingTicket = Join(_service, "Waiting");
-        await using IAsyncEnumerator<MatchmakingNotification> remaining =
-            CreateReader(remainingTicket);
-        await using IAsyncEnumerator<MatchmakingNotification> leaving =
-            CreateReader(leavingTicket);
-        await using IAsyncEnumerator<MatchmakingNotification> waiting =
-            CreateReader(waitingTicket);
+        await using IAsyncEnumerator<MatchmakingNotification> remaining = CreateReader(
+            remainingTicket);
+        await using IAsyncEnumerator<MatchmakingNotification> leaving = CreateReader(leavingTicket);
+        await using IAsyncEnumerator<MatchmakingNotification> waiting = CreateReader(waitingTicket);
         await ReadCountdownAsync(remaining);
         await ReadCountdownAsync(leaving);
         await ReadNextAsync<SearchQueuedNotification>(waiting);
-
-        // Act
         await leaving.DisposeAsync();
         await ReadNextAsync<MatchCountdownCancelledNotification>(remaining);
         await ReadNextAsync<SearchQueuedNotification>(remaining);
@@ -240,33 +360,66 @@ public sealed class PublicMatchmakingServiceTests
         PublicGameStartedNotification started =
             await ReadNextAsync<PublicGameStartedNotification>(remaining);
 
-        // Assert
         Assert.AreEqual("Black", started.StoneColor);
     }
 
     [TestMethod]
-    public async Task ReadEventsAsync_CreationFails_ReportsSameFailureToBothPlayersAsync()
+    public async Task ReadEventsAsync_CreationFails_PreservesBlackFailureInstanceAsync()
     {
-        // Arrange
         await using MatchReaders readers = await PrepareCountdownAsync();
         _time.Advance(TimeSpan.FromSeconds(PublicGameRules.CountdownSeconds));
         InvalidOperationException expected = new InvalidOperationException("Creation failed.");
-
-        // Act
         Task<bool> blackReading = readers.Black.MoveNextAsync().AsTask();
         await _lifecycle.Started.Task.WaitAsync(completionTimeout);
         Task<bool> whiteReading = readers.White.MoveNextAsync().AsTask();
         _lifecycle.Completion.SetException(expected);
-
-        // Assert
-        InvalidOperationException blackFailure =
-            await Assert.ThrowsAsync<InvalidOperationException>(
+        InvalidOperationException? blackFailure =
+            await TestExceptionCapture.CaptureAsync<InvalidOperationException>(
                 () => blackReading.WaitAsync(completionTimeout));
-        InvalidOperationException whiteFailure =
-            await Assert.ThrowsAsync<InvalidOperationException>(
+        InvalidOperationException? whiteFailure =
+            await TestExceptionCapture.CaptureAsync<InvalidOperationException>(
                 () => whiteReading.WaitAsync(completionTimeout));
+
         Assert.AreSame(expected, blackFailure);
+    }
+
+    [TestMethod]
+    public async Task ReadEventsAsync_CreationFails_PreservesWhiteFailureInstanceAsync()
+    {
+        await using MatchReaders readers = await PrepareCountdownAsync();
+        _time.Advance(TimeSpan.FromSeconds(PublicGameRules.CountdownSeconds));
+        InvalidOperationException expected = new InvalidOperationException("Creation failed.");
+        Task<bool> blackReading = readers.Black.MoveNextAsync().AsTask();
+        await _lifecycle.Started.Task.WaitAsync(completionTimeout);
+        Task<bool> whiteReading = readers.White.MoveNextAsync().AsTask();
+        _lifecycle.Completion.SetException(expected);
+        InvalidOperationException? blackFailure =
+            await TestExceptionCapture.CaptureAsync<InvalidOperationException>(
+                () => blackReading.WaitAsync(completionTimeout));
+        InvalidOperationException? whiteFailure =
+            await TestExceptionCapture.CaptureAsync<InvalidOperationException>(
+                () => whiteReading.WaitAsync(completionTimeout));
+
         Assert.AreSame(expected, whiteFailure);
+    }
+
+    [TestMethod]
+    public async Task ReadEventsAsync_CreationFails_CreatesGameOnceAsync()
+    {
+        await using MatchReaders readers = await PrepareCountdownAsync();
+        _time.Advance(TimeSpan.FromSeconds(PublicGameRules.CountdownSeconds));
+        InvalidOperationException expected = new InvalidOperationException("Creation failed.");
+        Task<bool> blackReading = readers.Black.MoveNextAsync().AsTask();
+        await _lifecycle.Started.Task.WaitAsync(completionTimeout);
+        Task<bool> whiteReading = readers.White.MoveNextAsync().AsTask();
+        _lifecycle.Completion.SetException(expected);
+        InvalidOperationException? blackFailure =
+            await TestExceptionCapture.CaptureAsync<InvalidOperationException>(
+                () => blackReading.WaitAsync(completionTimeout));
+        InvalidOperationException? whiteFailure =
+            await TestExceptionCapture.CaptureAsync<InvalidOperationException>(
+                () => whiteReading.WaitAsync(completionTimeout));
+
         Assert.AreEqual(1, _lifecycle.CreationCount);
     }
 
@@ -276,7 +429,6 @@ public sealed class PublicMatchmakingServiceTests
     public async Task ReadEventsAsync_CreationFails_ReleasesPlayerForNewSearchAsync(
         string playerName)
     {
-        // Arrange
         await using MatchReaders readers = await PrepareCountdownAsync();
         _time.Advance(TimeSpan.FromSeconds(PublicGameRules.CountdownSeconds));
         Task<bool> blackReading = readers.Black.MoveNextAsync().AsTask();
@@ -285,26 +437,20 @@ public sealed class PublicMatchmakingServiceTests
         _lifecycle.Completion.SetException(new InvalidOperationException("Creation failed."));
         await ObserveCreationFailureAsync(blackReading);
         await ObserveCreationFailureAsync(whiteReading);
-
-        // Act
         MatchmakingTicket? replacement = _service.Join(CreatePlayer(playerName));
 
-        // Assert
         Assert.IsNotNull(replacement);
     }
 
     [TestMethod]
-    public async Task ReadEventsAsync_CancelledDuringPreparation_FinishesCreationAndRequeuesAsync()
+    public async Task ReadEventsAsync_CancelledDuringPreparation_ConfirmsCreationContinuedAsync()
     {
-        // Arrange
         using CancellationTokenSource cancellation = new CancellationTokenSource();
         await using MatchReaders readers = await PrepareCountdownAsync(cancellation.Token);
         _time.Advance(TimeSpan.FromSeconds(PublicGameRules.CountdownSeconds));
         Task<bool> blackReading = readers.Black.MoveNextAsync().AsTask();
         await _lifecycle.Started.Task.WaitAsync(completionTimeout);
         Task<bool> whiteReading = readers.White.MoveNextAsync().AsTask();
-
-        // Act
         cancellation.Cancel();
         bool creationContinued = !blackReading.IsCompleted;
         _lifecycle.Completion.SetResult(PreparedGameId);
@@ -315,72 +461,205 @@ public sealed class PublicMatchmakingServiceTests
         await ReadNextAsync<MatchCountdownCancelledNotification>(readers.White);
         await ReadNextAsync<SearchQueuedNotification>(readers.White);
 
-        // Assert
         Assert.IsTrue(creationContinued);
+    }
+
+    [TestMethod]
+    public async Task ReadEventsAsync_CancelledDuringPreparation_ProvidesFailureAsync()
+    {
+        using CancellationTokenSource cancellation = new CancellationTokenSource();
+        await using MatchReaders readers = await PrepareCountdownAsync(cancellation.Token);
+        _time.Advance(TimeSpan.FromSeconds(PublicGameRules.CountdownSeconds));
+        Task<bool> blackReading = readers.Black.MoveNextAsync().AsTask();
+        await _lifecycle.Started.Task.WaitAsync(completionTimeout);
+        Task<bool> whiteReading = readers.White.MoveNextAsync().AsTask();
+        cancellation.Cancel();
+        bool creationContinued = !blackReading.IsCompleted;
+        _lifecycle.Completion.SetResult(PreparedGameId);
+        OperationCanceledException? failure = await ObserveCancellationAsync(blackReading);
+        await whiteReading.WaitAsync(completionTimeout);
+        bool entryCancelled = _lifecycle.Request!.Entry!.IsCancelled;
+        _lifecycle.Request.Entry.Complete(new PublicGameEntryResult(false, default));
+        await ReadNextAsync<MatchCountdownCancelledNotification>(readers.White);
+        await ReadNextAsync<SearchQueuedNotification>(readers.White);
+
         Assert.IsNotNull(failure);
+    }
+
+    [TestMethod]
+    public async Task ReadEventsAsync_CancelledDuringPreparation_ConfirmsEntryCancelledAsync()
+    {
+        using CancellationTokenSource cancellation = new CancellationTokenSource();
+        await using MatchReaders readers = await PrepareCountdownAsync(cancellation.Token);
+        _time.Advance(TimeSpan.FromSeconds(PublicGameRules.CountdownSeconds));
+        Task<bool> blackReading = readers.Black.MoveNextAsync().AsTask();
+        await _lifecycle.Started.Task.WaitAsync(completionTimeout);
+        Task<bool> whiteReading = readers.White.MoveNextAsync().AsTask();
+        cancellation.Cancel();
+        bool creationContinued = !blackReading.IsCompleted;
+        _lifecycle.Completion.SetResult(PreparedGameId);
+        OperationCanceledException? failure = await ObserveCancellationAsync(blackReading);
+        await whiteReading.WaitAsync(completionTimeout);
+        bool entryCancelled = _lifecycle.Request!.Entry!.IsCancelled;
+        _lifecycle.Request.Entry.Complete(new PublicGameEntryResult(false, default));
+        await ReadNextAsync<MatchCountdownCancelledNotification>(readers.White);
+        await ReadNextAsync<SearchQueuedNotification>(readers.White);
+
         Assert.IsTrue(entryCancelled);
+    }
+
+    [TestMethod]
+    public async Task
+    ReadEventsAsync_CancelledDuringPreparation_KeepsCreationIndependentOfReaderCancellationAsync()
+    {
+        using CancellationTokenSource cancellation = new CancellationTokenSource();
+        await using MatchReaders readers = await PrepareCountdownAsync(cancellation.Token);
+        _time.Advance(TimeSpan.FromSeconds(PublicGameRules.CountdownSeconds));
+        Task<bool> blackReading = readers.Black.MoveNextAsync().AsTask();
+        await _lifecycle.Started.Task.WaitAsync(completionTimeout);
+        Task<bool> whiteReading = readers.White.MoveNextAsync().AsTask();
+        cancellation.Cancel();
+        bool creationContinued = !blackReading.IsCompleted;
+        _lifecycle.Completion.SetResult(PreparedGameId);
+        OperationCanceledException? failure = await ObserveCancellationAsync(blackReading);
+        await whiteReading.WaitAsync(completionTimeout);
+        bool entryCancelled = _lifecycle.Request!.Entry!.IsCancelled;
+        _lifecycle.Request.Entry.Complete(new PublicGameEntryResult(false, default));
+        await ReadNextAsync<MatchCountdownCancelledNotification>(readers.White);
+        await ReadNextAsync<SearchQueuedNotification>(readers.White);
+
         Assert.IsFalse(_lifecycle.CreationCancellation.CanBeCanceled);
+    }
+
+    [TestMethod]
+    public async Task
+    ReadEventsAsync_CancelledDuringPreparation_CreatesGameOnceAsync()
+    {
+        using CancellationTokenSource cancellation = new CancellationTokenSource();
+        await using MatchReaders readers = await PrepareCountdownAsync(cancellation.Token);
+        _time.Advance(TimeSpan.FromSeconds(PublicGameRules.CountdownSeconds));
+        Task<bool> blackReading = readers.Black.MoveNextAsync().AsTask();
+        await _lifecycle.Started.Task.WaitAsync(completionTimeout);
+        Task<bool> whiteReading = readers.White.MoveNextAsync().AsTask();
+        cancellation.Cancel();
+        bool creationContinued = !blackReading.IsCompleted;
+        _lifecycle.Completion.SetResult(PreparedGameId);
+        OperationCanceledException? failure = await ObserveCancellationAsync(blackReading);
+        await whiteReading.WaitAsync(completionTimeout);
+        bool entryCancelled = _lifecycle.Request!.Entry!.IsCancelled;
+        _lifecycle.Request.Entry.Complete(new PublicGameEntryResult(false, default));
+        await ReadNextAsync<MatchCountdownCancelledNotification>(readers.White);
+        await ReadNextAsync<SearchQueuedNotification>(readers.White);
+
         Assert.AreEqual(1, _lifecycle.CreationCount);
     }
 
     [TestMethod]
-    public async Task ReadEventsAsync_EntryTimeout_RequeuesOnlyConfirmedPlayerAsync()
+    public async Task ReadEventsAsync_EntryTimeout_PairsRemainingPlayerWithNextOpponentAsync()
     {
-        // Arrange
         await using MatchReaders readers = await PrepareCountdownAsync();
         await PrepareGameAsync(readers);
         Join(_service, "Next");
-
-        // Act
         _lifecycle.Request!.Entry!.Complete(new PublicGameEntryResult(false,
             new GameConnectionPresence(true, false)));
         await ReadNextAsync<MatchCountdownCancelledNotification>(readers.Black);
         await ReadNextAsync<SearchQueuedNotification>(readers.Black);
         MatchCountdownStartedNotification next =
             await ReadNextAsync<MatchCountdownStartedNotification>(readers.Black);
-        bool whiteHasMore = await readers.White.MoveNextAsync().AsTask()
-            .WaitAsync(completionTimeout);
+        bool whiteHasMore = await readers.White.MoveNextAsync().AsTask().WaitAsync(
+            completionTimeout);
         MatchmakingTicket? whiteReplacement = _service.Join(CreatePlayer("White"));
 
-        // Assert
         Assert.AreEqual("Next", next.OpponentName);
+    }
+
+    [TestMethod]
+    public async Task ReadEventsAsync_EntryTimeout_RejectsWhiteHasMoreAsync()
+    {
+        await using MatchReaders readers = await PrepareCountdownAsync();
+        await PrepareGameAsync(readers);
+        Join(_service, "Next");
+        _lifecycle.Request!.Entry!.Complete(new PublicGameEntryResult(false,
+            new GameConnectionPresence(true, false)));
+        await ReadNextAsync<MatchCountdownCancelledNotification>(readers.Black);
+        await ReadNextAsync<SearchQueuedNotification>(readers.Black);
+        MatchCountdownStartedNotification next =
+            await ReadNextAsync<MatchCountdownStartedNotification>(readers.Black);
+        bool whiteHasMore = await readers.White.MoveNextAsync().AsTask().WaitAsync(
+            completionTimeout);
+        MatchmakingTicket? whiteReplacement = _service.Join(CreatePlayer("White"));
+
         Assert.IsFalse(whiteHasMore);
+    }
+
+    [TestMethod]
+    public async Task ReadEventsAsync_EntryTimeout_ProvidesWhiteReplacementAsync()
+    {
+        await using MatchReaders readers = await PrepareCountdownAsync();
+        await PrepareGameAsync(readers);
+        Join(_service, "Next");
+        _lifecycle.Request!.Entry!.Complete(new PublicGameEntryResult(false,
+            new GameConnectionPresence(true, false)));
+        await ReadNextAsync<MatchCountdownCancelledNotification>(readers.Black);
+        await ReadNextAsync<SearchQueuedNotification>(readers.Black);
+        MatchCountdownStartedNotification next =
+            await ReadNextAsync<MatchCountdownStartedNotification>(readers.Black);
+        bool whiteHasMore = await readers.White.MoveNextAsync().AsTask().WaitAsync(
+            completionTimeout);
+        MatchmakingTicket? whiteReplacement = _service.Join(CreatePlayer("White"));
+
         Assert.IsNotNull(whiteReplacement);
     }
 
     [TestMethod]
-    public async Task ReadEventsAsync_CancelledBeforeClaim_DoesNotCreateGameAfterDeadlineAsync()
+    public async Task ReadEventsAsync_CancelledBeforeClaim_ProvidesFailureAsync()
     {
-        // Arrange
         using CancellationTokenSource cancellation = new CancellationTokenSource();
         await using MatchReaders readers = await PrepareCountdownAsync(cancellation.Token);
         _time.Advance(TimeSpan.FromSeconds(PublicGameRules.CountdownSeconds));
+        cancellation.Cancel();
+        OperationCanceledException? failure = await ObserveCancellationAsync(
+            readers.Black.MoveNextAsync().AsTask());
 
-        // Act
+        Assert.IsNotNull(failure);
+    }
+
+    [TestMethod]
+    public async Task ReadEventsAsync_CancelledBeforeClaim_DoesNotCreateGameAsync()
+    {
+        using CancellationTokenSource cancellation = new CancellationTokenSource();
+        await using MatchReaders readers = await PrepareCountdownAsync(cancellation.Token);
+        _time.Advance(TimeSpan.FromSeconds(PublicGameRules.CountdownSeconds));
+        cancellation.Cancel();
+        OperationCanceledException? failure = await ObserveCancellationAsync(
+            readers.Black.MoveNextAsync().AsTask());
+
+        Assert.AreEqual(0, _lifecycle.CreationCount);
+    }
+
+    [TestMethod]
+    public async Task ReadEventsAsync_CancelledBeforeClaim_ProvidesReplacementAsync()
+    {
+        using CancellationTokenSource cancellation = new CancellationTokenSource();
+        await using MatchReaders readers = await PrepareCountdownAsync(cancellation.Token);
+        _time.Advance(TimeSpan.FromSeconds(PublicGameRules.CountdownSeconds));
         cancellation.Cancel();
         OperationCanceledException? failure = await ObserveCancellationAsync(
             readers.Black.MoveNextAsync().AsTask());
         MatchmakingTicket? replacement = _service.Join(CreatePlayer("Black"));
 
-        // Assert
-        Assert.IsNotNull(failure);
-        Assert.AreEqual(0, _lifecycle.CreationCount);
         Assert.IsNotNull(replacement);
     }
 
     [TestMethod]
     public async Task ReadEventsAsync_ReaderDisposed_ReleasesQueuedPlayerAsync()
     {
-        // Arrange
         MatchmakingTicket ticket = Join(_service, "Black");
         await using IAsyncEnumerator<MatchmakingNotification> reader = CreateReader(ticket);
         await ReadNextAsync<SearchQueuedNotification>(reader);
-
-        // Act
         await reader.DisposeAsync();
         MatchmakingTicket? replacement = _service.Join(CreatePlayer("Black"));
 
-        // Assert
         Assert.IsNotNull(replacement);
     }
 
@@ -472,7 +751,8 @@ public sealed class PublicMatchmakingServiceTests
             $"Expected {typeof(TNotification).Name}; received {received}.");
     }
 
-    private static async Task<OperationCanceledException?> ObserveCancellationAsync(Task<bool> reading)
+    private static async Task<OperationCanceledException?> ObserveCancellationAsync(
+        Task<bool> reading)
     {
         OperationCanceledException? cancellation = null;
         try

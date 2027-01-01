@@ -6,66 +6,152 @@ namespace AtariGo.Server.Tests.Features.Sessions.Application;
 [TestCategory("Unit")]
 public sealed class SessionConnectionRegistryTests
 {
+    private const int PlayerId = 1;
+    private const long OriginalSessionId = 10;
+    private const long OtherSessionId = 20;
+
     [TestMethod]
-    public void Register_DifferentSessionForConnectedUser_PreservesFirstConnection()
+    public void Register_DifferentSessionForConnectedUser_ReturnsNull()
     {
-        // Arrange
-        using var registry = new SessionConnectionRegistry();
-        using SessionConnectionLease first = registry.Register(
-            new SessionConnectionInfo(10, 1, "Player"))!;
+        using SessionConnectionRegistry registry = new SessionConnectionRegistry();
+        using SessionConnectionLease first = registry.Register(CreateInfo(OriginalSessionId))!;
 
-        // Act
-        using SessionConnectionLease? second = registry.Register(
-            new SessionConnectionInfo(20, 1, "Player"));
+        using SessionConnectionLease? second = registry.Register(CreateInfo(OtherSessionId));
 
-        // Assert
         Assert.IsNull(second);
-        Assert.IsFalse(first.CancellationToken.IsCancellationRequested);
-        Assert.IsTrue(registry.IsSessionConnected(10));
-        Assert.IsFalse(registry.IsSessionConnected(20));
         registry.Remove(first);
     }
 
     [TestMethod]
-    public void Remove_DisconnectedClient_AllowsAnotherSessionImmediately()
+    public void Register_DifferentSessionForConnectedUser_KeepsExistingConnectionActive()
     {
-        // Arrange
-        using var registry = new SessionConnectionRegistry();
-        using SessionConnectionLease first = registry.Register(
-            new SessionConnectionInfo(10, 1, "Player"))!;
+        using SessionConnectionRegistry registry = new SessionConnectionRegistry();
+        using SessionConnectionLease first = registry.Register(CreateInfo(OriginalSessionId))!;
 
-        // Act
+        using SessionConnectionLease? second = registry.Register(CreateInfo(OtherSessionId));
+
+        Assert.IsFalse(first.CancellationToken.IsCancellationRequested);
         registry.Remove(first);
-        using SessionConnectionLease? second = registry.Register(
-            new SessionConnectionInfo(20, 1, "Player"));
+    }
 
-        // Assert
-        Assert.IsNotNull(second);
-        Assert.IsTrue(registry.IsSessionConnected(20));
-        Assert.IsFalse(registry.Remove(first));
-        Assert.IsTrue(registry.IsSessionConnected(20));
+    [TestMethod]
+    public void Register_DifferentSessionForConnectedUser_PreservesExistingSession()
+    {
+        using SessionConnectionRegistry registry = new SessionConnectionRegistry();
+        using SessionConnectionLease first = registry.Register(CreateInfo(OriginalSessionId))!;
+
+        using SessionConnectionLease? second = registry.Register(CreateInfo(OtherSessionId));
+
+        Assert.IsTrue(registry.IsSessionConnected(OriginalSessionId));
+        registry.Remove(first);
+    }
+
+    [TestMethod]
+    public void Register_DifferentSessionForConnectedUser_DoesNotRegisterNewSession()
+    {
+        using SessionConnectionRegistry registry = new SessionConnectionRegistry();
+        using SessionConnectionLease first = registry.Register(CreateInfo(OriginalSessionId))!;
+
+        using SessionConnectionLease? second = registry.Register(CreateInfo(OtherSessionId));
+
+        Assert.IsFalse(registry.IsSessionConnected(OtherSessionId));
+        registry.Remove(first);
+    }
+
+    [TestMethod]
+    public void Register_PreviousConnectionRemoved_RegistersNewSession()
+    {
+        using SessionConnectionRegistry registry = new SessionConnectionRegistry();
+        using SessionConnectionLease first = registry.Register(CreateInfo(OriginalSessionId))!;
+        registry.Remove(first);
+
+        using SessionConnectionLease second = registry.Register(CreateInfo(OtherSessionId))!;
+
+        Assert.IsTrue(registry.IsSessionConnected(OtherSessionId));
         registry.Remove(second);
     }
 
     [TestMethod]
-    public void Register_SameSessionReconnects_OldCleanupPreservesCurrentConnection()
+    public void Remove_OldConnection_ReturnsFalse()
     {
-        // Arrange
-        using var registry = new SessionConnectionRegistry();
-        using SessionConnectionLease first = registry.Register(
-            new SessionConnectionInfo(10, 1, "Player"))!;
+        using SessionConnectionRegistry registry = new SessionConnectionRegistry();
+        using SessionConnectionLease first = registry.Register(CreateInfo(OriginalSessionId))!;
+        registry.Remove(first);
+        using SessionConnectionLease second = registry.Register(CreateInfo(OtherSessionId))!;
 
-        // Act
-        using SessionConnectionLease? current = registry.Register(
-            new SessionConnectionInfo(10, 1, "Player"));
         bool removed = registry.Remove(first);
 
-        // Assert
-        Assert.IsNotNull(current);
-        Assert.IsTrue(first.CancellationToken.IsCancellationRequested);
         Assert.IsFalse(removed);
-        Assert.IsTrue(registry.IsSessionConnected(10));
+        registry.Remove(second);
+    }
+
+    [TestMethod]
+    public void Remove_OldConnection_PreservesNewSession()
+    {
+        using SessionConnectionRegistry registry = new SessionConnectionRegistry();
+        using SessionConnectionLease first = registry.Register(CreateInfo(OriginalSessionId))!;
+        registry.Remove(first);
+        using SessionConnectionLease second = registry.Register(CreateInfo(OtherSessionId))!;
+
+        registry.Remove(first);
+
+        Assert.IsTrue(registry.IsSessionConnected(OtherSessionId));
+        registry.Remove(second);
+    }
+
+    [TestMethod]
+    public void Register_SameSessionReconnects_CancelsPreviousConnection()
+    {
+        using SessionConnectionRegistry registry = new SessionConnectionRegistry();
+        using SessionConnectionLease first = registry.Register(CreateInfo(OriginalSessionId))!;
+
+        using SessionConnectionLease current = registry.Register(CreateInfo(OriginalSessionId))!;
+
+        Assert.IsTrue(first.CancellationToken.IsCancellationRequested);
+        registry.Remove(current);
+    }
+
+    [TestMethod]
+    public void Remove_ReplacedConnection_ReturnsFalse()
+    {
+        using SessionConnectionRegistry registry = new SessionConnectionRegistry();
+        using SessionConnectionLease first = registry.Register(CreateInfo(OriginalSessionId))!;
+        using SessionConnectionLease current = registry.Register(CreateInfo(OriginalSessionId))!;
+
+        bool removed = registry.Remove(first);
+
+        Assert.IsFalse(removed);
+        registry.Remove(current);
+    }
+
+    [TestMethod]
+    public void Remove_ReplacedConnection_PreservesCurrentSession()
+    {
+        using SessionConnectionRegistry registry = new SessionConnectionRegistry();
+        using SessionConnectionLease first = registry.Register(CreateInfo(OriginalSessionId))!;
+        using SessionConnectionLease current = registry.Register(CreateInfo(OriginalSessionId))!;
+
+        registry.Remove(first);
+
+        Assert.IsTrue(registry.IsSessionConnected(OriginalSessionId));
+        registry.Remove(current);
+    }
+
+    [TestMethod]
+    public void Remove_ReplacedConnection_KeepsCurrentConnectionActive()
+    {
+        using SessionConnectionRegistry registry = new SessionConnectionRegistry();
+        using SessionConnectionLease first = registry.Register(CreateInfo(OriginalSessionId))!;
+        using SessionConnectionLease current = registry.Register(CreateInfo(OriginalSessionId))!;
+
+        registry.Remove(first);
+
         Assert.IsFalse(current.CancellationToken.IsCancellationRequested);
         registry.Remove(current);
+    }
+
+    private static SessionConnectionInfo CreateInfo(long sessionId)
+    {
+        return new SessionConnectionInfo(sessionId, PlayerId, "Player");
     }
 }

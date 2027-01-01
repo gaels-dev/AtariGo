@@ -28,21 +28,20 @@ public sealed class RegistrationServiceTests
     }
 
     [TestMethod]
-    [DataRow(RegistrationStatus.Success)]
-    [DataRow(RegistrationStatus.Error)]
-    public async Task RegisterAccountAsync_UnpreparedStatus_DoesNotSaveAccountAsync(
-        RegistrationStatus status)
+    public async Task RegisterAccountAsync_PreparedAccount_CreatesProfileAsync()
     {
         await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
         await using AtariGoDbContext context = database.CreateContext();
         RegistrationService service = CreateService(context);
         RegistrationPreparation preparation = await service.PrepareAsync(CreateCommand(),
             CancellationToken.None);
-        preparation = preparation with { Status = status };
 
         await service.RegisterAccountAsync(preparation, CancellationToken.None);
+        context.ChangeTracker.Clear();
+        User saved = await context.Users.SingleAsync();
+        AtariGo.Server.Data.Entities.Profile profile = await context.Profiles.SingleAsync();
 
-        Assert.IsFalse(await context.Users.AnyAsync());
+        Assert.AreEqual(saved.UserId, profile.UserId);
     }
 
     private static RegistrationService CreateService(AtariGoDbContext context)

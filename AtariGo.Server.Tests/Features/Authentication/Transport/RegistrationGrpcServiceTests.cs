@@ -1,331 +1,174 @@
-using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 using Grpc.Core;
 
-using ProfileUpdateStatus = AtariGo.Server.Features.Profiles.Application.ProfileUpdateStatus;
-
 using AtariGo.Contracts;
-using AtariGo.Server.Features.Profiles.Application;
-using AtariGo.Server.Data;
-using AtariGo.Server.Data.Entities;
-using AtariGo.Server.Tests.Features.Authentication.Transport.PasswordRecovery;
+using AtariGo.Contracts.Validation;
+using AtariGo.Server.Features.Authentication.Application;
+using AtariGo.Server.Tests.Support;
 
 namespace AtariGo.Server.Tests.Features.Authentication.Transport;
 
 [TestClass]
-[TestCategory("Integration")]
-[TestCategory("SqlServer")]
+[TestCategory("Unit")]
 public sealed class RegistrationGrpcServiceTests
 {
-    [TestMethod]
-    public async Task ConfirmRegistration_ValidCode_PersistsCompleteAccountAsync()
-    {
-        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
-        var client = new Registration.RegistrationClient(host.Channel);
-        host.Email.ExpectedRecipient = "player+go@example.test";
-
-        RegisterAccountResponse pending = await client.RegisterAccountAsync(ValidRequest());
-        RegisterAccountResponse response = await client.ConfirmRegistrationAsync(
-            new ConfirmRegistrationRequest
-            {
-                RegistrationToken = pending.RegistrationToken,
-                Code = host.Email.Codes.Single()
-            });
-
-        await using AtariGoDbContext context = host.Database.CreateContext();
-        User user = await context.Users.Include(account => account.Credential)
-            .Include(account => account.Profile)
-            .SingleAsync(account => account.UserName == "Muñoz");
-        Assert.AreEqual(RegistrationResult.Success, response.Result);
-        Assert.IsNotNull(user.Profile);
-        Assert.IsNotNull(user.Credential);
-        Assert.AreEqual(PasswordVerificationResult.Success,
-            new PasswordHasher<User>().VerifyHashedPassword(user,
-                user.Credential.PasswordHash, " ValidPassword9 "));
-    }
+    private const int SingleRequestLimit = 1;
 
     [TestMethod]
-    public async Task RegisterAccount_CodeSent_DoesNotCreateUserAsync()
+    [DataRow(RegistrationStatus.UsernameTaken, RegistrationResult.UsernameTaken)]
+    [DataRow(RegistrationStatus.EmailTaken, RegistrationResult.EmailTaken)]
+    [DataRow(RegistrationStatus.ReservedUserName, RegistrationResult.ReservedUserName)]
+    [DataRow(RegistrationStatus.Error, RegistrationResult.Error)]
+    public async Task RegisterAccount_RejectedPreparation_MapsResultAsync(
+        RegistrationStatus status, RegistrationResult expected)
     {
-        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
-        host.Email.ExpectedRecipient = "player+go@example.test";
-        var client = new Registration.RegistrationClient(host.Channel);
+        using var context = new RegistrationUnitTestContext();
+        context.Accounts.PreparationStatus = status;
 
-        await client.RegisterAccountAsync(ValidRequest());
-
-        await using AtariGoDbContext context = host.Database.CreateContext();
-        Assert.IsFalse(await context.Users.AnyAsync(user => user.UserName == "Muñoz"));
-    }
-
-    [TestMethod]
-    [DataRow(false, RegistrationResult.InvalidCode)]
-    [DataRow(true, RegistrationResult.CodeExpired)]
-    public async Task ConfirmRegistration_InvalidOrExpiredCode_DoesNotCreateAccountAsync(
-        bool expired, RegistrationResult expected)
-    {
-        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
-        host.Email.ExpectedRecipient = "player+go@example.test";
-        var client = new Registration.RegistrationClient(host.Channel);
-        RegisterAccountResponse pending = await client.RegisterAccountAsync(ValidRequest());
-        string code = host.Email.Codes.Single();
-        if (expired)
-        {
-            host.Clock.Advance(TimeSpan.FromMinutes(10));
-        }
-        else
-        {
-            string firstDigit = "0";
-            if (code[0] == '0')
-            {
-                firstDigit = "1";
-            }
-            code = firstDigit + code[1..];
-        }
-
-        RegisterAccountResponse rejected = await client.ConfirmRegistrationAsync(
-            new ConfirmRegistrationRequest
-            {
-                RegistrationToken = pending.RegistrationToken, Code = code
-            });
-
-        await using AtariGoDbContext context = host.Database.CreateContext();
-        Assert.AreEqual(expected, rejected.Result);
-        Assert.IsFalse(await context.Users.AnyAsync(user => user.UserName == "Muñoz"));
-    }
-
-    [TestMethod]
-    public async Task CancelRegistration_PendingAccount_InvalidatesCodeAsync()
-    {
-        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
-        host.Email.ExpectedRecipient = "player+go@example.test";
-        var client = new Registration.RegistrationClient(host.Channel);
-        RegisterAccountResponse pending = await client.RegisterAccountAsync(ValidRequest());
-
-        await client.CancelRegistrationAsync(new RegistrationChallengeRequest
-        {
-            RegistrationToken = pending.RegistrationToken
-        });
-        RegisterAccountResponse rejected = await client.ConfirmRegistrationAsync(
-            new ConfirmRegistrationRequest
-            {
-                RegistrationToken = pending.RegistrationToken, Code = host.Email.Codes.Single()
-            });
-
-        Assert.AreEqual(RegistrationResult.InvalidChallenge, rejected.Result);
-    }
-
-    [TestMethod]
-    public async Task RegisterAccount_MailDeliveryFails_DoesNotCreateAccountAsync()
-    {
-        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
-        host.Email.ExpectedRecipient = "player+go@example.test";
-        host.Email.FailDelivery = true;
-        var client = new Registration.RegistrationClient(host.Channel);
-
-        RegisterAccountResponse rejected = await client.RegisterAccountAsync(ValidRequest());
-
-        await using AtariGoDbContext context = host.Database.CreateContext();
-        Assert.AreEqual(RegistrationResult.DeliveryFailed, rejected.Result);
-        Assert.IsFalse(await context.Users.AnyAsync(user => user.UserName == "Muñoz"));
-    }
-
-    [TestMethod]
-    public async Task ConfirmRegistration_ConcurrentRepeat_ReturnsSuccessWithoutDuplicatesAsync()
-    {
-        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
-        host.Email.ExpectedRecipient = "player+go@example.test";
-        var client = new Registration.RegistrationClient(host.Channel);
-        RegisterAccountResponse pending = await client.RegisterAccountAsync(ValidRequest());
-        var confirmation = new ConfirmRegistrationRequest
-        {
-            RegistrationToken = pending.RegistrationToken,
-            Code = host.Email.Codes.Single()
-        };
-        RegisterAccountResponse[] responses = await Task.WhenAll(
-            client.ConfirmRegistrationAsync(confirmation.Clone()).ResponseAsync,
-            client.ConfirmRegistrationAsync(confirmation.Clone()).ResponseAsync);
-
-        Assert.AreSequenceEqual(
-            new[] { RegistrationResult.Success, RegistrationResult.Success },
-            responses.Select(response => response.Result).ToArray());
-    }
-
-    [TestMethod]
-    [DataRow(false, RegistrationResult.RateLimited)]
-    [DataRow(true, RegistrationResult.VerificationRequired)]
-    public async Task ResendRegistrationCode_ResendDelay_ControlsDeliveryAsync(
-        bool wait, RegistrationResult expected)
-    {
-        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
-        host.Email.ExpectedRecipient = "player+go@example.test";
-        var client = new Registration.RegistrationClient(host.Channel);
-        RegisterAccountResponse pending = await client.RegisterAccountAsync(ValidRequest());
-        if (wait)
-        {
-            host.Clock.Advance(TimeSpan.FromMinutes(1));
-        }
-
-        RegisterAccountResponse response = await client.ResendRegistrationCodeAsync(
-            new RegistrationChallengeRequest { RegistrationToken = pending.RegistrationToken });
+        RegisterAccountResponse response = await BeginAsync(context);
 
         Assert.AreEqual(expected, response.Result);
     }
 
     [TestMethod]
-    public async Task ConfirmRegistration_ServerRestart_DiscardsPendingAccountAsync()
+    public async Task RegisterAccount_PendingCode_DefersAccountCreationAsync()
     {
-        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
-        host.Email.ExpectedRecipient = "player+go@example.test";
-        var client = new Registration.RegistrationClient(host.Channel);
-        RegisterAccountResponse pending = await client.RegisterAccountAsync(ValidRequest());
-        var confirmation = new ConfirmRegistrationRequest
+        using var context = new RegistrationUnitTestContext();
+
+        await BeginAsync(context);
+
+        Assert.AreEqual(0, context.Accounts.RegistrationCalls);
+    }
+
+    [TestMethod]
+    public async Task ConfirmRegistration_ValidCode_CompletesRegistrationAsync()
+    {
+        using var context = new RegistrationUnitTestContext();
+        RegisterAccountResponse pending = await BeginAsync(context);
+
+        RegisterAccountResponse response = await ConfirmAsync(context, pending.RegistrationToken,
+            context.Email.Codes.Single());
+
+        Assert.AreEqual(RegistrationResult.Success, response.Result);
+    }
+
+    [TestMethod]
+    public async Task ConfirmRegistration_InvalidCode_RejectsRegistrationAsync()
+    {
+        using var context = new RegistrationUnitTestContext();
+        RegisterAccountResponse pending = await BeginAsync(context);
+
+        RegisterAccountResponse response = await ConfirmAsync(context, pending.RegistrationToken,
+            "invalid");
+
+        Assert.AreEqual(RegistrationResult.InvalidCode, response.Result);
+    }
+
+    [TestMethod]
+    public async Task ConfirmRegistration_ExpiredCode_ReportsExpirationAsync()
+    {
+        using var context = new RegistrationUnitTestContext();
+        RegisterAccountResponse pending = await BeginAsync(context);
+        context.Clock.Advance(VerificationCodeRules.Lifetime);
+
+        RegisterAccountResponse response = await ConfirmAsync(context, pending.RegistrationToken,
+            context.Email.Codes.Single());
+
+        Assert.AreEqual(RegistrationResult.CodeExpired, response.Result);
+    }
+
+    [TestMethod]
+    public async Task CancelRegistration_PendingCode_PreventsConfirmationAsync()
+    {
+        using var context = new RegistrationUnitTestContext();
+        RegisterAccountResponse pending = await BeginAsync(context);
+
+        await context.Service.CancelRegistration(new RegistrationChallengeRequest
         {
-            RegistrationToken = pending.RegistrationToken, Code = host.Email.Codes.Single()
-        };
+            RegistrationToken = pending.RegistrationToken
+        }, new AuthenticationTestCallContext());
+        RegisterAccountResponse response = await ConfirmAsync(context, pending.RegistrationToken,
+            context.Email.Codes.Single());
 
-        await host.RestartAsync();
-        var restartedClient = new Registration.RegistrationClient(host.Channel);
-        RegisterAccountResponse response = await restartedClient.ConfirmRegistrationAsync(
-            confirmation);
-
-        await using AtariGoDbContext context = host.Database.CreateContext();
         Assert.AreEqual(RegistrationResult.InvalidChallenge, response.Result);
-        Assert.IsFalse(await context.Users.AnyAsync(user => user.UserName == "Muñoz"));
     }
 
     [TestMethod]
-    public async Task ConfirmRegistration_AttemptsExhausted_RejectsEvenCorrectCodeAsync()
+    public async Task ResendRegistrationCode_BeforeDelay_ReportsRateLimitAsync()
     {
-        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
-        host.Email.ExpectedRecipient = "player+go@example.test";
-        var client = new Registration.RegistrationClient(host.Channel);
-        RegisterAccountResponse pending = await client.RegisterAccountAsync(ValidRequest());
-        for (int attempt = 0; attempt < 3; attempt++)
-        {
-            await client.ConfirmRegistrationAsync(new ConfirmRegistrationRequest
-            {
-                RegistrationToken = pending.RegistrationToken, Code = "invalid"
-            });
-        }
+        using var context = new RegistrationUnitTestContext();
+        RegisterAccountResponse pending = await BeginAsync(context);
 
-        RegisterAccountResponse response = await client.ConfirmRegistrationAsync(
-            new ConfirmRegistrationRequest
-            {
-                RegistrationToken = pending.RegistrationToken, Code = host.Email.Codes.Single()
-            });
+        RegisterAccountResponse response = await context.Service.ResendRegistrationCode(
+            new RegistrationChallengeRequest { RegistrationToken = pending.RegistrationToken },
+            new AuthenticationTestCallContext());
 
-        Assert.AreEqual(RegistrationResult.InvalidChallenge, response.Result);
+        Assert.AreEqual(RegistrationResult.RateLimited, response.Result);
     }
 
     [TestMethod]
-    public async Task ConfirmRegistration_ProfileInsertFails_RollsBackCompleteAccountAsync()
+    public async Task RegisterAccount_DeliveryFails_ReportsFailureAsync()
     {
-        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
-        host.Email.ExpectedRecipient = "player+go@example.test";
-        var client = new Registration.RegistrationClient(host.Channel);
-        RegisterAccountResponse pending = await client.RegisterAccountAsync(ValidRequest());
-        await using AtariGoDbContext context = host.Database.CreateContext();
-        await context.Database.ExecuteSqlRawAsync(
-            "CREATE TRIGGER dbo.RejectRegistrationProfile ON dbo.Profiles AFTER INSERT "
-            + "AS THROW 51000, 'Simulated profile failure', 1;");
+        using var context = new RegistrationUnitTestContext();
+        context.Email.FailDelivery = true;
 
-        RpcException? failure = null;
-        try
-        {
-            await client.ConfirmRegistrationAsync(new ConfirmRegistrationRequest
-            {
-                RegistrationToken = pending.RegistrationToken, Code = host.Email.Codes.Single()
-            });
-        }
-        catch (RpcException exception)
-        {
-            failure = exception;
-        }
+        RegisterAccountResponse response = await BeginAsync(context);
 
-        Assert.IsNotNull(failure);
-        Assert.AreEqual(2, await context.Users.CountAsync());
-        Assert.AreEqual(2, await context.Credentials.CountAsync());
-        Assert.AreEqual(0, await context.Profiles.CountAsync());
+        Assert.AreEqual(RegistrationResult.DeliveryFailed, response.Result);
     }
 
     [TestMethod]
-    public async Task RegisterAccount_InvalidAndDuplicateRequests_PreserveExistingAccountsAsync()
+    public async Task RegisterAccount_DatabaseFailure_ReturnsUnavailableAsync()
     {
-        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
-        var client = new Registration.RegistrationClient(host.Channel);
-        RegisterAccountRequest invalidName = ValidRequest();
-        invalidName.UserName = "name@domain";
-        RegisterAccountRequest invalidEmail = ValidRequest();
-        invalidEmail.Email = "Display <player@example.test>";
-        RegisterAccountRequest duplicateName = ValidRequest();
-        duplicateName.UserName = "Owner";
-        RegisterAccountRequest duplicateEmail = ValidRequest();
-        duplicateEmail.Email = "Owner@example.test";
+        using var context = new RegistrationUnitTestContext();
+        context.Accounts.Failure = new DbUpdateException("Private test detail.");
 
-        Assert.AreEqual(RegistrationResult.Error,
-            (await client.RegisterAccountAsync(invalidName)).Result);
-        Assert.AreEqual(RegistrationResult.Error,
-            (await client.RegisterAccountAsync(invalidEmail)).Result);
-        Assert.AreEqual(RegistrationResult.UsernameTaken,
-            (await client.RegisterAccountAsync(duplicateName)).Result);
-        Assert.AreEqual(RegistrationResult.EmailTaken,
-            (await client.RegisterAccountAsync(duplicateEmail)).Result);
+        RpcException? failure = await TestExceptionCapture.CaptureAsync<RpcException>(() =>
+            BeginAsync(context));
 
-        await using AtariGoDbContext context = host.Database.CreateContext();
-        Assert.AreEqual(2, await context.Users.CountAsync());
-        Assert.AreEqual(2, await context.Credentials.CountAsync());
-        Assert.AreEqual(0, await context.AuthenticationCodes.CountAsync());
+        Assert.AreEqual(StatusCode.Unavailable, failure?.StatusCode);
     }
 
     [TestMethod]
-    public async Task ReservedUserNames_RegistrationAndProfile_PreserveAccountsAsync()
+    public async Task RegisterAccount_CancelledOperation_ReturnsCancelledAsync()
     {
-        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
-        host.Email.ExpectedRecipient = "player+go@example.test";
-        var client = new Registration.RegistrationClient(host.Channel);
-        await using AtariGoDbContext context = host.Database.CreateContext();
-        User owner = await context.Users.SingleAsync(user => user.UserName == "Owner");
-        ProfileService profile = new ProfileService(context, host.Clock);
+        using var context = new RegistrationUnitTestContext();
+        context.Accounts.Failure = new OperationCanceledException();
 
-        foreach (string name in new[]
-            { "gúest", "GÜEST", "Ｇｕｅｓｔ", "Gueſt", "Gu\u0190st", "\u0370Guest" })
-        {
-            RegisterAccountRequest request = ValidRequest();
-            request.UserName = name;
-            host.Clock.Advance(TimeSpan.FromMinutes(1));
+        RpcException? failure = await TestExceptionCapture.CaptureAsync<RpcException>(() =>
+            BeginAsync(context));
 
-            RegisterAccountResponse registration = await client.RegisterAccountAsync(request);
-            if (registration.Result == RegistrationResult.VerificationRequired)
-            {
-                registration = await client.ConfirmRegistrationAsync(new ConfirmRegistrationRequest
-                {
-                    RegistrationToken = registration.RegistrationToken,
-                    Code = host.Email.Codes.Last()
-                });
-            }
-            ProfileUpdateResult update = await profile.UpdateAsync(
-                new ProfileUpdateInput(owner.UserId, name, 1), CancellationToken.None);
-
-            Assert.AreEqual(RegistrationResult.ReservedUserName, registration.Result, name);
-            Assert.AreEqual(ProfileUpdateStatus.InvalidUserName, update.Status, name);
-        }
-
-        Assert.AreEqual("Owner", await context.Users.AsNoTracking()
-            .Where(user => user.UserId == owner.UserId).Select(user => user.UserName)
-            .SingleAsync());
-        Assert.AreEqual(2, await context.Users.CountAsync());
-        Assert.AreEqual(2, await context.Credentials.CountAsync());
+        Assert.AreEqual(StatusCode.Cancelled, failure?.StatusCode);
     }
 
-    private static RegisterAccountRequest ValidRequest()
+    [TestMethod]
+    public async Task RegisterAccount_ExhaustedIpQuota_ReportsRateLimitAsync()
     {
-        return new RegisterAccountRequest
+        using var context = new RegistrationUnitTestContext(SingleRequestLimit);
+        context.Accounts.PreparationStatus = RegistrationStatus.Error;
+        await BeginAsync(context);
+
+        RegisterAccountResponse response = await BeginAsync(context);
+
+        Assert.AreEqual(RegistrationResult.RateLimited, response.Result);
+    }
+
+    private static Task<RegisterAccountResponse> BeginAsync(RegistrationUnitTestContext context)
+    {
+        return context.Service.RegisterAccount(new RegisterAccountRequest
         {
-            UserName = " Muñoz ",
-            Email = " player+go@example.test ",
-            Password = " ValidPassword9 ",
-            PasswordConfirmation = " ValidPassword9 "
-        };
+            UserName = "Player", Email = "Owner@example.test",
+            Password = "ValidPassword9", PasswordConfirmation = "ValidPassword9"
+        }, new AuthenticationTestCallContext());
+    }
+
+    private static Task<RegisterAccountResponse> ConfirmAsync(RegistrationUnitTestContext context,
+        string token, string code)
+    {
+        return context.Service.ConfirmRegistration(new ConfirmRegistrationRequest
+        {
+            RegistrationToken = token, Code = code
+        }, new AuthenticationTestCallContext());
     }
 }

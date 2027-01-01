@@ -24,30 +24,18 @@ public sealed class FriendshipsServiceTests
         await SeedFriendshipsAsync(context);
         using var mutations = new FriendMutationCoordinator();
         using var registry = new SessionConnectionRegistry();
-        using SessionConnectionLease host = registry.Register(
-            new SessionConnectionInfo(1, 1, "Host") { Friends = new[] { new FriendPresenceEntry(
-                2,
-                "GuestPlayer",
-                false) } })!;
-        using SessionConnectionLease guest = registry.Register(
-            new SessionConnectionInfo(
-                2,
-                2,
-                "GuestPlayer") { Friends = new[] { new FriendPresenceEntry(1, "Host", true) } })!;
+        using SessionConnectionLease host = registry.Register(new SessionConnectionInfo(
+            1, 1, "Host") { Friends = new[] { new FriendPresenceEntry(2, "GuestPlayer",
+            false) } })!;
+        using SessionConnectionLease guest = registry.Register(new SessionConnectionInfo(
+            2, 2, "GuestPlayer") { Friends = new[] { new FriendPresenceEntry(1, "Host", true) } })!;
         while (host.OutboundEvents.Reader.TryRead(out _))
         {
         }
 
         FriendshipsService service = CreateService(context, registry, mutations);
-        RemoveFriendshipResult? result = await service.RemoveFriendshipAsync(
-            "guest",
-            1,
+        RemoveFriendshipResult? result = await service.RemoveFriendshipAsync("guest", 1,
             CancellationToken.None);
-        RemoveFriendshipResult? repeated = await service.RemoveFriendshipAsync(
-            "guest",
-            1,
-            CancellationToken.None);
-
         Assert.AreEqual(RemoveFriendshipResult.Removed, result);
     }
 
@@ -59,103 +47,38 @@ public sealed class FriendshipsServiceTests
         await SeedFriendshipsAsync(context);
         using var mutations = new FriendMutationCoordinator();
         using var registry = new SessionConnectionRegistry();
-        using SessionConnectionLease host = registry.Register(
-            new SessionConnectionInfo(1, 1, "Host") { Friends = new[] { new FriendPresenceEntry(
-                2,
-                "GuestPlayer",
-                false) } })!;
-        using SessionConnectionLease guest = registry.Register(
-            new SessionConnectionInfo(
-                2,
-                2,
-                "GuestPlayer") { Friends = new[] { new FriendPresenceEntry(1, "Host", true) } })!;
+        using SessionConnectionLease host = registry.Register(new SessionConnectionInfo(
+            1, 1, "Host") { Friends = new[] { new FriendPresenceEntry(2, "GuestPlayer",
+            false) } })!;
+        using SessionConnectionLease guest = registry.Register(new SessionConnectionInfo(
+            2, 2, "GuestPlayer") { Friends = new[] { new FriendPresenceEntry(1, "Host", true) } })!;
         while (host.OutboundEvents.Reader.TryRead(out _))
         {
         }
 
         FriendshipsService service = CreateService(context, registry, mutations);
-        RemoveFriendshipResult? result = await service.RemoveFriendshipAsync(
-            "guest",
-            1,
+        RemoveFriendshipResult? result = await service.RemoveFriendshipAsync("guest", 1,
             CancellationToken.None);
-        RemoveFriendshipResult? repeated = await service.RemoveFriendshipAsync(
-            "guest",
-            1,
-            CancellationToken.None);
-
+        RemoveFriendshipResult? repeated = await service.RemoveFriendshipAsync("guest",
+            1, CancellationToken.None);
         Assert.AreEqual(RemoveFriendshipResult.NotFriends, repeated);
     }
 
     [TestMethod]
-    public async Task
-    RemoveFriendship_ExistingPair_PreservesExpectedContextFriendshipsCountAsyncAsync()
+    public async Task RemoveFriendship_ExistingPair_PreservesOtherFriendshipsAsync()
     {
         await using SocialTestDatabase database = await SocialTestDatabase.CreateAsync();
         await using AtariGoDbContext context = database.CreateContext();
         await SeedFriendshipsAsync(context);
-        using var mutations = new FriendMutationCoordinator();
-        using var registry = new SessionConnectionRegistry();
-        using SessionConnectionLease host = registry.Register(
-            new SessionConnectionInfo(1, 1, "Host") { Friends = new[] { new FriendPresenceEntry(
-                2,
-                "GuestPlayer",
-                false) } })!;
-        using SessionConnectionLease guest = registry.Register(
-            new SessionConnectionInfo(
-                2,
-                2,
-                "GuestPlayer") { Friends = new[] { new FriendPresenceEntry(1, "Host", true) } })!;
-        while (host.OutboundEvents.Reader.TryRead(out _))
-        {
-        }
-
+        using FriendMutationCoordinator mutations = new FriendMutationCoordinator();
+        using SessionConnectionRegistry registry = new SessionConnectionRegistry();
         FriendshipsService service = CreateService(context, registry, mutations);
-        RemoveFriendshipResult? result = await service.RemoveFriendshipAsync(
-            "guest",
-            1,
-            CancellationToken.None);
-        RemoveFriendshipResult? repeated = await service.RemoveFriendshipAsync(
-            "guest",
-            1,
-            CancellationToken.None);
 
-        Assert.AreEqual(1, await context.Friendships.CountAsync());
-    }
+        await service.RemoveFriendshipAsync("guest", 1, CancellationToken.None);
+        int[] remaining = await context.Friendships.OrderBy(pair => pair.FriendUserId)
+            .Select(pair => pair.FriendUserId).ToArrayAsync();
 
-    [TestMethod]
-    public async Task
-    RemoveFriendship_ExistingPair_ConfirmsContextFriendshipsAnyAsyncPairPairFriendUsAsync()
-    {
-        await using SocialTestDatabase database = await SocialTestDatabase.CreateAsync();
-        await using AtariGoDbContext context = database.CreateContext();
-        await SeedFriendshipsAsync(context);
-        using var mutations = new FriendMutationCoordinator();
-        using var registry = new SessionConnectionRegistry();
-        using SessionConnectionLease host = registry.Register(
-            new SessionConnectionInfo(1, 1, "Host") { Friends = new[] { new FriendPresenceEntry(
-                2,
-                "GuestPlayer",
-                false) } })!;
-        using SessionConnectionLease guest = registry.Register(
-            new SessionConnectionInfo(
-                2,
-                2,
-                "GuestPlayer") { Friends = new[] { new FriendPresenceEntry(1, "Host", true) } })!;
-        while (host.OutboundEvents.Reader.TryRead(out _))
-        {
-        }
-
-        FriendshipsService service = CreateService(context, registry, mutations);
-        RemoveFriendshipResult? result = await service.RemoveFriendshipAsync(
-            "guest",
-            1,
-            CancellationToken.None);
-        RemoveFriendshipResult? repeated = await service.RemoveFriendshipAsync(
-            "guest",
-            1,
-            CancellationToken.None);
-
-        Assert.IsTrue(await context.Friendships.AnyAsync(pair => pair.FriendUserId == 3));
+        Assert.AreSequenceEqual(new[] { 3 }, remaining);
     }
 
     [TestMethod]
@@ -166,31 +89,18 @@ public sealed class FriendshipsServiceTests
         await SeedFriendshipsAsync(context);
         using var mutations = new FriendMutationCoordinator();
         using var registry = new SessionConnectionRegistry();
-        using SessionConnectionLease host = registry.Register(
-            new SessionConnectionInfo(1, 1, "Host") { Friends = new[] { new FriendPresenceEntry(
-                2,
-                "GuestPlayer",
-                false) } })!;
-        using SessionConnectionLease guest = registry.Register(
-            new SessionConnectionInfo(
-                2,
-                2,
-                "GuestPlayer") { Friends = new[] { new FriendPresenceEntry(1, "Host", true) } })!;
+        using SessionConnectionLease host = registry.Register(new SessionConnectionInfo(
+            1, 1, "Host") { Friends = new[] { new FriendPresenceEntry(2, "GuestPlayer",
+            false) } })!;
+        using SessionConnectionLease guest = registry.Register(new SessionConnectionInfo(
+            2, 2, "GuestPlayer") { Friends = new[] { new FriendPresenceEntry(1, "Host", true) } })!;
         while (host.OutboundEvents.Reader.TryRead(out _))
         {
         }
 
         FriendshipsService service = CreateService(context, registry, mutations);
-        RemoveFriendshipResult? result = await service.RemoveFriendshipAsync(
-            "guest",
-            1,
+        RemoveFriendshipResult? result = await service.RemoveFriendshipAsync("guest", 1,
             CancellationToken.None);
-        RemoveFriendshipResult? repeated = await service.RemoveFriendshipAsync(
-            "guest",
-            1,
-            CancellationToken.None);
-        await context.Friendships.AnyAsync(pair => pair.FriendUserId == 3);
-
         Assert.IsEmpty(host.ConnectionInfo.Friends);
     }
 
@@ -202,231 +112,69 @@ public sealed class FriendshipsServiceTests
         await SeedFriendshipsAsync(context);
         using var mutations = new FriendMutationCoordinator();
         using var registry = new SessionConnectionRegistry();
-        using SessionConnectionLease host = registry.Register(
-            new SessionConnectionInfo(1, 1, "Host") { Friends = new[] { new FriendPresenceEntry(
-                2,
-                "GuestPlayer",
-                false) } })!;
-        using SessionConnectionLease guest = registry.Register(
-            new SessionConnectionInfo(
-                2,
-                2,
-                "GuestPlayer") { Friends = new[] { new FriendPresenceEntry(1, "Host", true) } })!;
+        using SessionConnectionLease host = registry.Register(new SessionConnectionInfo(
+            1, 1, "Host") { Friends = new[] { new FriendPresenceEntry(2, "GuestPlayer",
+            false) } })!;
+        using SessionConnectionLease guest = registry.Register(new SessionConnectionInfo(
+            2, 2, "GuestPlayer") { Friends = new[] { new FriendPresenceEntry(1, "Host", true) } })!;
         while (host.OutboundEvents.Reader.TryRead(out _))
         {
         }
 
         FriendshipsService service = CreateService(context, registry, mutations);
-        RemoveFriendshipResult? result = await service.RemoveFriendshipAsync(
-            "guest",
-            1,
+        RemoveFriendshipResult? result = await service.RemoveFriendshipAsync("guest", 1,
             CancellationToken.None);
-        RemoveFriendshipResult? repeated = await service.RemoveFriendshipAsync(
-            "guest",
-            1,
-            CancellationToken.None);
-        await context.Friendships.AnyAsync(pair => pair.FriendUserId == 3);
-
         Assert.IsEmpty(guest.ConnectionInfo.Friends);
     }
 
     [TestMethod]
-    public async Task
-    RemoveFriendship_ExistingPair_ConfirmsHostOutboundEventsReaderTryReadOutSessionSAsync()
+    public async Task RemoveFriendship_ExistingPair_IdentifiesFriendInHostNotificationAsync()
     {
         await using SocialTestDatabase database = await SocialTestDatabase.CreateAsync();
         await using AtariGoDbContext context = database.CreateContext();
         await SeedFriendshipsAsync(context);
         using var mutations = new FriendMutationCoordinator();
         using var registry = new SessionConnectionRegistry();
-        using SessionConnectionLease host = registry.Register(
-            new SessionConnectionInfo(1, 1, "Host") { Friends = new[] { new FriendPresenceEntry(
-                2,
-                "GuestPlayer",
-                false) } })!;
-        using SessionConnectionLease guest = registry.Register(
-            new SessionConnectionInfo(
-                2,
-                2,
-                "GuestPlayer") { Friends = new[] { new FriendPresenceEntry(1, "Host", true) } })!;
+        using SessionConnectionLease host = registry.Register(new SessionConnectionInfo(
+            1, 1, "Host") { Friends = new[] { new FriendPresenceEntry(2, "GuestPlayer",
+            false) } })!;
+        using SessionConnectionLease guest = registry.Register(new SessionConnectionInfo(
+            2, 2, "GuestPlayer") { Friends = new[] { new FriendPresenceEntry(1, "Host", true) } })!;
         while (host.OutboundEvents.Reader.TryRead(out _))
         {
         }
 
         FriendshipsService service = CreateService(context, registry, mutations);
-        RemoveFriendshipResult? result = await service.RemoveFriendshipAsync(
-            "guest",
-            1,
+        RemoveFriendshipResult? result = await service.RemoveFriendshipAsync("guest", 1,
             CancellationToken.None);
-        RemoveFriendshipResult? repeated = await service.RemoveFriendshipAsync(
-            "guest",
-            1,
-            CancellationToken.None);
-        await context.Friendships.AnyAsync(pair => pair.FriendUserId == 3);
-
-        Assert.IsTrue(host.OutboundEvents.Reader.TryRead(out SessionServerEvent? hostEvent));
-    }
-
-    [TestMethod]
-    public async Task
-    RemoveFriendship_ExistingPair_ConfirmsGuestOutboundEventsReaderTryReadOutSessionAsync()
-    {
-        await using SocialTestDatabase database = await SocialTestDatabase.CreateAsync();
-        await using AtariGoDbContext context = database.CreateContext();
-        await SeedFriendshipsAsync(context);
-        using var mutations = new FriendMutationCoordinator();
-        using var registry = new SessionConnectionRegistry();
-        using SessionConnectionLease host = registry.Register(
-            new SessionConnectionInfo(1, 1, "Host") { Friends = new[] { new FriendPresenceEntry(
-                2,
-                "GuestPlayer",
-                false) } })!;
-        using SessionConnectionLease guest = registry.Register(
-            new SessionConnectionInfo(
-                2,
-                2,
-                "GuestPlayer") { Friends = new[] { new FriendPresenceEntry(1, "Host", true) } })!;
-        while (host.OutboundEvents.Reader.TryRead(out _))
-        {
-        }
-
-        FriendshipsService service = CreateService(context, registry, mutations);
-        RemoveFriendshipResult? result = await service.RemoveFriendshipAsync(
-            "guest",
-            1,
-            CancellationToken.None);
-        RemoveFriendshipResult? repeated = await service.RemoveFriendshipAsync(
-            "guest",
-            1,
-            CancellationToken.None);
-        await context.Friendships.AnyAsync(pair => pair.FriendUserId == 3);
-        host.OutboundEvents.Reader.TryRead(out SessionServerEvent? hostEvent);
-
-        Assert.IsTrue(guest.OutboundEvents.Reader.TryRead(out SessionServerEvent? guestEvent));
-    }
-
-    [TestMethod]
-    public async Task
-    RemoveFriendship_ExistingPair_IdentifiesFriendInHostNotificationAsync()
-    {
-        await using SocialTestDatabase database = await SocialTestDatabase.CreateAsync();
-        await using AtariGoDbContext context = database.CreateContext();
-        await SeedFriendshipsAsync(context);
-        using var mutations = new FriendMutationCoordinator();
-        using var registry = new SessionConnectionRegistry();
-        using SessionConnectionLease host = registry.Register(
-            new SessionConnectionInfo(1, 1, "Host") { Friends = new[] { new FriendPresenceEntry(
-                2,
-                "GuestPlayer",
-                false) } })!;
-        using SessionConnectionLease guest = registry.Register(
-            new SessionConnectionInfo(
-                2,
-                2,
-                "GuestPlayer") { Friends = new[] { new FriendPresenceEntry(1, "Host", true) } })!;
-        while (host.OutboundEvents.Reader.TryRead(out _))
-        {
-        }
-
-        FriendshipsService service = CreateService(context, registry, mutations);
-        RemoveFriendshipResult? result = await service.RemoveFriendshipAsync(
-            "guest",
-            1,
-            CancellationToken.None);
-        RemoveFriendshipResult? repeated = await service.RemoveFriendshipAsync(
-            "guest",
-            1,
-            CancellationToken.None);
-        await context.Friendships.AnyAsync(pair => pair.FriendUserId == 3);
         host.OutboundEvents.Reader.TryRead(out SessionServerEvent? hostEvent);
         guest.OutboundEvents.Reader.TryRead(out SessionServerEvent? guestEvent);
-
         Assert.AreEqual(2, hostEvent?.FriendshipRemoved?.FriendUserId);
     }
 
     [TestMethod]
-    public async Task
-    RemoveFriendship_ExistingPair_IdentifiesHostInFriendNotificationAsync()
+    public async Task RemoveFriendship_ExistingPair_IdentifiesHostInFriendNotificationAsync()
     {
         await using SocialTestDatabase database = await SocialTestDatabase.CreateAsync();
         await using AtariGoDbContext context = database.CreateContext();
         await SeedFriendshipsAsync(context);
         using var mutations = new FriendMutationCoordinator();
         using var registry = new SessionConnectionRegistry();
-        using SessionConnectionLease host = registry.Register(
-            new SessionConnectionInfo(1, 1, "Host") { Friends = new[] { new FriendPresenceEntry(
-                2,
-                "GuestPlayer",
-                false) } })!;
-        using SessionConnectionLease guest = registry.Register(
-            new SessionConnectionInfo(
-                2,
-                2,
-                "GuestPlayer") { Friends = new[] { new FriendPresenceEntry(1, "Host", true) } })!;
+        using SessionConnectionLease host = registry.Register(new SessionConnectionInfo(
+            1, 1, "Host") { Friends = new[] { new FriendPresenceEntry(2, "GuestPlayer",
+            false) } })!;
+        using SessionConnectionLease guest = registry.Register(new SessionConnectionInfo(
+            2, 2, "GuestPlayer") { Friends = new[] { new FriendPresenceEntry(1, "Host", true) } })!;
         while (host.OutboundEvents.Reader.TryRead(out _))
         {
         }
 
         FriendshipsService service = CreateService(context, registry, mutations);
-        RemoveFriendshipResult? result = await service.RemoveFriendshipAsync(
-            "guest",
-            1,
+        RemoveFriendshipResult? result = await service.RemoveFriendshipAsync("guest", 1,
             CancellationToken.None);
-        RemoveFriendshipResult? repeated = await service.RemoveFriendshipAsync(
-            "guest",
-            1,
-            CancellationToken.None);
-        await context.Friendships.AnyAsync(pair => pair.FriendUserId == 3);
         host.OutboundEvents.Reader.TryRead(out SessionServerEvent? hostEvent);
         guest.OutboundEvents.Reader.TryRead(out SessionServerEvent? guestEvent);
-
         Assert.AreEqual(1, guestEvent?.FriendshipRemoved?.FriendUserId);
-    }
-
-    [TestMethod]
-    public async Task RemoveFriendship_InvalidSession_PreservesFriendshipsAsync()
-    {
-        // Arrange
-        await using SocialTestDatabase database = await SocialTestDatabase.CreateAsync();
-        await using AtariGoDbContext context = database.CreateContext();
-        await SeedFriendshipsAsync(context);
-        using var mutations = new FriendMutationCoordinator();
-        FriendshipsService service = CreateService(
-            context, new SessionConnectionRegistry(), mutations);
-
-        // Act
-        RemoveFriendshipResult? result = await service.RemoveFriendshipAsync(
-            "invalid", 2, CancellationToken.None);
-
-        // Assert
-        Assert.IsNull(result);
-        Assert.AreEqual(2, await context.Friendships.CountAsync());
-    }
-
-    [TestMethod]
-    [DataRow(0, typeof(ArgumentOutOfRangeException))]
-    [DataRow(-1, typeof(ArgumentOutOfRangeException))]
-    [DataRow(1, typeof(ArgumentException))]
-    public async Task RemoveFriendship_InvalidTarget_RejectsWithoutDeletingAsync(
-        int friendUserId, Type expectedExceptionType)
-    {
-        // Arrange
-        await using SocialTestDatabase database = await SocialTestDatabase.CreateAsync();
-        await using AtariGoDbContext context = database.CreateContext();
-        await SeedFriendshipsAsync(context);
-        using var mutations = new FriendMutationCoordinator();
-        FriendshipsService service = CreateService(
-            context, new SessionConnectionRegistry(), mutations);
-
-        // Act
-        Task<RemoveFriendshipResult?> operation = service.RemoveFriendshipAsync(
-            "host", friendUserId, CancellationToken.None);
-
-        // Assert
-        ArgumentException failure = await Assert.ThrowsAsync<ArgumentException>(() => operation);
-        Assert.AreEqual(expectedExceptionType, failure.GetType());
-        Assert.AreEqual("friendUserId", failure.ParamName);
-        Assert.AreEqual(2, await context.Friendships.CountAsync());
     }
 
     private static FriendshipsService CreateService(

@@ -7,36 +7,69 @@ namespace AtariGo.Server.Tests.Features.Profiles.Application;
 [TestCategory("Unit")]
 public sealed class SessionNameUpdateTests
 {
+    private const int PlayerId = 1;
+    private const int FriendId = 2;
+    private const long PlayerSessionId = 10;
+    private const long FriendSessionId = 20;
+    private const string UpdatedName = "Renamed";
+
     [TestMethod]
-    public void UpdateUserName_ConnectedFriend_NotifiesAndUpdatesSnapshot()
+    public void UpdateUserName_ConnectedPlayer_UpdatesOwnConnection()
     {
-        // Arrange
-        using var registry = new SessionConnectionRegistry();
-        using SessionConnectionLease first = registry.Register(
-            new SessionConnectionInfo(10, 1, "First")
-            {
-                Friends = new[] { new FriendPresenceEntry(2, "Second", false) }
-            })!;
-        using SessionConnectionLease second = registry.Register(
-            new SessionConnectionInfo(20, 2, "Second")
-            {
-                Friends = new[] { new FriendPresenceEntry(1, "First", true) }
-            })!;
-        while (second.OutboundEvents.Reader.TryRead(out _))
+        using SessionConnectionRegistry registry = new SessionConnectionRegistry();
+        using SessionConnectionLease player = registry.Register(CreatePlayer())!;
+
+        registry.UpdateUserName(PlayerId, UpdatedName);
+
+        Assert.AreEqual(UpdatedName, player.ConnectionInfo.UserName);
+        registry.Remove(player);
+    }
+
+    [TestMethod]
+    public void UpdateUserName_ConnectedFriend_UpdatesCachedFriendName()
+    {
+        using SessionConnectionRegistry registry = new SessionConnectionRegistry();
+        using SessionConnectionLease player = registry.Register(CreatePlayer())!;
+        using SessionConnectionLease friend = registry.Register(CreateFriend())!;
+
+        registry.UpdateUserName(PlayerId, UpdatedName);
+
+        Assert.AreEqual(UpdatedName, friend.ConnectionInfo.Friends[0].UserName);
+        registry.Remove(player);
+        registry.Remove(friend);
+    }
+
+    [TestMethod]
+    public void UpdateUserName_ConnectedFriend_SendsUpdatedName()
+    {
+        using SessionConnectionRegistry registry = new SessionConnectionRegistry();
+        using SessionConnectionLease player = registry.Register(CreatePlayer())!;
+        using SessionConnectionLease friend = registry.Register(CreateFriend())!;
+        while (friend.OutboundEvents.Reader.TryRead(out _))
         {
         }
 
-        // Act
-        registry.UpdateUserName(1, "Renamed");
-        bool received = second.OutboundEvents.Reader.TryRead(out SessionServerEvent? message);
+        registry.UpdateUserName(PlayerId, UpdatedName);
+        friend.OutboundEvents.Reader.TryRead(out SessionServerEvent? message);
 
-        // Assert
-        Assert.IsTrue(received);
-        Assert.IsNotNull(message);
-        Assert.AreEqual("Renamed", first.ConnectionInfo.UserName);
-        Assert.AreEqual("Renamed", second.ConnectionInfo.Friends[0].UserName);
-        Assert.AreEqual("Renamed", message.FriendPresenceChanged.Friend.UserName);
-        registry.Remove(first);
-        registry.Remove(second);
+        Assert.AreEqual(UpdatedName, message?.FriendPresenceChanged?.Friend?.UserName);
+        registry.Remove(player);
+        registry.Remove(friend);
+    }
+
+    private static SessionConnectionInfo CreatePlayer()
+    {
+        return new SessionConnectionInfo(PlayerSessionId, PlayerId, "First")
+        {
+            Friends = new[] { new FriendPresenceEntry(FriendId, "Second", false) }
+        };
+    }
+
+    private static SessionConnectionInfo CreateFriend()
+    {
+        return new SessionConnectionInfo(FriendSessionId, FriendId, "Second")
+        {
+            Friends = new[] { new FriendPresenceEntry(PlayerId, "First", true) }
+        };
     }
 }

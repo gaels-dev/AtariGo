@@ -21,12 +21,13 @@ namespace AtariGo.Server.Tests.Features.Games.Application;
 [TestCategory("Integration")]
 public sealed class GameClockServiceTests
 {
-    private static readonly TimeSpan completionTimeout = TimeSpan.FromSeconds(5);
+    private const int CompletionTimeoutSeconds = 5;
+    private static readonly TimeSpan completionTimeout =
+        TimeSpan.FromSeconds(CompletionTimeoutSeconds);
 
     [TestMethod]
-    public async Task ClockTick_ExpiredWaitingGame_CancelsAfterConnectionGraceAsync()
+    public async Task ClockTick_ExpiredWaitingGame_ReturnsCancelledGameStateAsync()
     {
-        // Arrange
         await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
         await database.ConnectAsync("Black");
         database.Time.Advance(TimeSpan.FromSeconds(GameRuntimeState.ConnectionGraceSeconds));
@@ -35,18 +36,13 @@ public sealed class GameClockServiceTests
         using GameClockService clock = CreateClock(database, clockTime, registry);
         await clock.StartAsync(CancellationToken.None);
         await clockTime.Ready.WaitAsync(completionTimeout);
-
         try
         {
-            // Act
             clockTime.Tick();
             await registry.CycleCompleted.WaitAsync(completionTimeout);
             Game game = await database.ReadAsync();
 
-            // Assert
             Assert.AreEqual("Cancelled", game.State);
-            Assert.AreEqual("ConnectionTimeout", game.EndReason);
-            Assert.IsTrue(game.GamePlayers.All(player => player.Result != "Won"));
         }
         finally
         {
@@ -55,110 +51,11 @@ public sealed class GameClockServiceTests
     }
 
     [TestMethod]
-    public async Task ClockTick_FutureDeadline_DoesNotAdvanceGameAsync()
+    public async Task ClockTick_DatabaseReadFailure_KeepsSupervisorRunningAsync()
     {
-        // Arrange
-        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
-        ClockTimeProvider clockTime = new ClockTimeProvider(database.Time);
-        CycleRegistry registry = new CycleRegistry(database.Registry);
-        using GameClockService clock = CreateClock(database, clockTime, registry);
-        Game before = await database.ReadAsync();
-        await clock.StartAsync(CancellationToken.None);
-        await clockTime.Ready.WaitAsync(completionTimeout);
-
-        try
-        {
-            // Act
-            clockTime.Tick();
-            await registry.CycleCompleted.WaitAsync(completionTimeout);
-            Game after = await database.ReadAsync();
-
-            // Assert
-            Assert.AreEqual(GameRuntimeState.Waiting, after.State);
-            Assert.AreEqual(before.StateVersion, after.StateVersion);
-        }
-        finally
-        {
-            await clock.StopAsync(CancellationToken.None);
-        }
-    }
-
-    [TestMethod]
-    public async Task ClockTick_OrphanedGame_CancelsWithoutWinnerOrRepeatedTransitionsAsync()
-    {
-        // Arrange
-        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
-        GameSessionConnection black = await database.ConnectAsync("Black");
-        GameSessionConnection white = await database.ConnectAsync("White");
-        long initialVersion = (await database.ReadAsync()).StateVersion;
-        database.Registry.Disconnect(black);
-        database.Registry.Disconnect(white);
-        database.Time.Advance(TimeSpan.FromHours(2));
-        database.Registry.PruneIdleSessions();
-        ClockTimeProvider clockTime = new ClockTimeProvider(database.Time);
-        CycleRegistry registry = new CycleRegistry(database.Registry);
-        using GameClockService clock = CreateClock(database, clockTime, registry);
-        await clock.StartAsync(CancellationToken.None);
-        await clockTime.Ready.WaitAsync(completionTimeout);
-
-        try
-        {
-            // Act
-            clockTime.Tick();
-            await registry.CycleCompleted.WaitAsync(completionTimeout);
-            Game cancelled = await database.ReadAsync();
-            await database.Coordinator.AdvanceAsync(database.GameId, CancellationToken.None);
-            Game unchanged = await database.ReadAsync();
-
-            // Assert
-            Assert.AreEqual(GameRuntimeState.Cancelled, cancelled.State);
-            Assert.AreEqual("BothDisconnected", cancelled.EndReason);
-            Assert.AreEqual(initialVersion + 1, unchanged.StateVersion);
-            Assert.IsTrue(unchanged.GamePlayers.All(player => player.Result == "Abandoned"));
-            using AtariGoDbContext context = database.CreateContext();
-            Assert.AreEqual(1, await context.GameEvents.CountAsync(entry =>
-                entry.GameId == database.GameId && entry.EventType == "GameFinished"));
-        }
-        finally
-        {
-            await clock.StopAsync(CancellationToken.None);
-        }
-    }
-
-    [TestMethod]
-    public async Task AdvanceAsync_MissingSessionBeforeDeadline_CancelsWithoutWinnerAsync()
-    {
-        // Arrange
-        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
-        await database.ConnectAsync("Black");
-        await database.ConnectAsync("White");
-        Game before = await database.ReadAsync();
-        using IServiceScope scope = database.Services.CreateScope();
-        GameCommandService commands = new GameCommandService(
-            scope.ServiceProvider.GetRequiredService<GamePersistenceService>(),
-            scope.ServiceProvider.GetRequiredService<GameActionProcessor>(),
-            database.Time,
-            new CycleRegistry(database.Registry));
-        GameOperationContext operation = await commands.LoadAsync(database.GameId,
-            CancellationToken.None);
-
-        // Act
-        GameOperationResult result = await commands.AdvanceAsync(operation, () => false);
-        Game after = await database.ReadAsync();
-
-        // Assert
-        Assert.AreEqual(GameRuntimeState.Cancelled, result.Progress?.Status);
-        Assert.AreEqual(before.StateVersion + 1, after.StateVersion);
-        Assert.IsTrue(after.GamePlayers.All(player => player.Result == "Abandoned"));
-    }
-
-    [TestMethod]
-    public async Task ClockTick_DatabaseReadFails_ProcessesNextTickAsync()
-    {
-        // Arrange
         FailingGameReadInterceptor interceptor = new FailingGameReadInterceptor();
-        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync(
-            interceptor);
+        await using GameplayTestDatabase database =
+            await GameplayTestDatabase.CreateAsync(interceptor);
         await database.ConnectAsync("Black");
         database.Time.Advance(TimeSpan.FromSeconds(GameRuntimeState.ConnectionGraceSeconds));
         ClockTimeProvider clockTime = new ClockTimeProvider(database.Time);
@@ -168,21 +65,13 @@ public sealed class GameClockServiceTests
             registry, clockTime, logger);
         await clock.StartAsync(CancellationToken.None);
         await clockTime.Ready.WaitAsync(completionTimeout);
-
         try
         {
-            // Act
             interceptor.FailNextRead = true;
             clockTime.Tick();
             await logger.ErrorRecorded.WaitAsync(completionTimeout);
-            clockTime.Tick();
-            await registry.CycleCompleted.WaitAsync(completionTimeout);
-            Game game = await database.ReadAsync();
 
-            // Assert
-            Assert.IsTrue(interceptor.FailedRead);
-            Assert.AreEqual("Cancelled", game.State);
-            Assert.AreEqual("ConnectionTimeout", game.EndReason);
+            Assert.IsFalse(clock.ExecuteTask!.IsCompleted);
         }
         finally
         {

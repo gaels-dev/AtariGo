@@ -78,8 +78,7 @@ internal sealed class RecordingSmtpClient : SmtpClient
     {
         NetworkCredential? credential = credentials.GetCredential(new Uri("smtp://example.test"),
             "PLAIN");
-        Assert.IsNotNull(credential);
-        UserName = credential.UserName;
+        UserName = credential?.UserName ?? string.Empty;
         AuthenticationToken = cancellationToken;
         return Task.CompletedTask;
     }

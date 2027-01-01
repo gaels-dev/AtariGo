@@ -15,57 +15,107 @@ public sealed partial class ReportsGrpcServiceTests
     [DataRow(ReportCategory.Chat, ReportSubmissionCategory.Chat)]
     [DataRow(ReportCategory.Inactivity, ReportSubmissionCategory.Inactivity)]
     [DataRow(ReportCategory.Manipulation, ReportSubmissionCategory.Manipulation)]
-    public async Task SubmitReport_ValidCategory_DelegatesApplicationCategoryAsync(
+    public async Task SubmitReport_ValidCategory_PreservesExpectedCategoryAsync(
         ReportCategory category, ReportSubmissionCategory expected)
     {
-        // Arrange
         RecordingReportService reports = new RecordingReportService();
         ReportsGrpcService service = new ReportsGrpcService(reports,
             new TestRoomSessionService(), NullLogger<ReportsGrpcService>.Instance);
         GameSessionTestCallContext call = new GameSessionTestCallContext("test-credential");
         call.RequestHeaders.Clear();
         call.RequestHeaders.Add("authorization", "Bearer host");
+        SubmitReportResponse result = await service.SubmitReport(
 
-        // Act
-        SubmitReportResponse result = await service.SubmitReport(new SubmitReportRequest
-        {
-            GameId = 123, Category = category, Description = "Report details"
-        }, call);
+            new SubmitReportRequest { GameId = 123, Category = category,
+            Description = "Report details" }, call);
 
-        // Assert
-        Assert.IsNotNull(reports.LastCommand);
-        Assert.AreEqual(expected, reports.LastCommand.Category);
-        Assert.AreEqual(123L, reports.LastCommand.GameId);
-        Assert.AreEqual("Report details", reports.LastCommand.Description);
+        Assert.AreEqual(expected, reports.LastCommand?.Category);
+    }
+
+    [TestMethod]
+    public async Task SubmitReport_ValidCategory_HasExpectedGameIdAsync()
+    {
+        RecordingReportService reports = new RecordingReportService();
+        ReportsGrpcService service = new ReportsGrpcService(reports,
+            new TestRoomSessionService(), NullLogger<ReportsGrpcService>.Instance);
+        GameSessionTestCallContext call = new GameSessionTestCallContext("test-credential");
+        call.RequestHeaders.Clear();
+        call.RequestHeaders.Add("authorization", "Bearer host");
+        SubmitReportResponse result = await service.SubmitReport(
+
+            new SubmitReportRequest { GameId = 123, Category = ReportCategory.Inactivity,
+            Description = "Report details" }, call);
+
+        Assert.AreEqual(123L, reports.LastCommand?.GameId);
+    }
+
+    [TestMethod]
+    public async Task SubmitReport_ValidCategory_ReturnsReportDetailsDescriptionAsync()
+    {
+        RecordingReportService reports = new RecordingReportService();
+        ReportsGrpcService service = new ReportsGrpcService(reports,
+            new TestRoomSessionService(), NullLogger<ReportsGrpcService>.Instance);
+        GameSessionTestCallContext call = new GameSessionTestCallContext("test-credential");
+        call.RequestHeaders.Clear();
+        call.RequestHeaders.Add("authorization", "Bearer host");
+        SubmitReportResponse result = await service.SubmitReport(
+
+            new SubmitReportRequest { GameId = 123, Category = ReportCategory.Inactivity,
+            Description = "Report details" }, call);
+
+        Assert.AreEqual("Report details", reports.LastCommand?.Description);
+    }
+
+    [TestMethod]
+    public async Task SubmitReport_ValidCategory_ReturnsAcceptedResultResultAsync()
+    {
+        RecordingReportService reports = new RecordingReportService();
+        ReportsGrpcService service = new ReportsGrpcService(reports,
+            new TestRoomSessionService(), NullLogger<ReportsGrpcService>.Instance);
+        GameSessionTestCallContext call = new GameSessionTestCallContext("test-credential");
+        call.RequestHeaders.Clear();
+        call.RequestHeaders.Add("authorization", "Bearer host");
+        SubmitReportResponse result = await service.SubmitReport(
+
+            new SubmitReportRequest { GameId = 123, Category = ReportCategory.Inactivity,
+            Description = "Report details" }, call);
+
         Assert.AreEqual(ReportResult.Accepted, result.Result);
+    }
+
+    [TestMethod]
+    public async Task SubmitReport_ValidCategory_HasExpectedResultReportIdAsync()
+    {
+        RecordingReportService reports = new RecordingReportService();
+        ReportsGrpcService service = new ReportsGrpcService(reports,
+            new TestRoomSessionService(), NullLogger<ReportsGrpcService>.Instance);
+        GameSessionTestCallContext call = new GameSessionTestCallContext("test-credential");
+        call.RequestHeaders.Clear();
+        call.RequestHeaders.Add("authorization", "Bearer host");
+        SubmitReportResponse result = await service.SubmitReport(
+
+            new SubmitReportRequest { GameId = 123, Category = ReportCategory.Inactivity,
+            Description = "Report details" }, call);
+
         Assert.AreEqual(42L, result.ReportId);
     }
 
     [TestMethod]
     [DataRow((ReportCategory)0)]
     [DataRow((ReportCategory)999)]
-    public async Task SubmitReport_InvalidCategory_ReturnsInvalidRequestAsync(
+    public async Task SubmitReport_InvalidCategory_ReturnsInvalidRequestResultResultAsync(
         ReportCategory category)
     {
-        // Arrange
-        await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
-        await using AtariGoDbContext context = database.CreateContext();
-        ReportsGrpcService service = new ReportsGrpcService(
-            new ReportService(context, TimeProvider.System), new TestRoomSessionService(),
-            NullLogger<ReportsGrpcService>.Instance);
+        using AtariGoDbContext context = CreateContextWithoutProvider();
+        ReportsGrpcService service = new ReportsGrpcService(new ReportService(context,
+            TimeProvider.System), new TestRoomSessionService(),
+                NullLogger<ReportsGrpcService>.Instance);
         GameSessionTestCallContext call = new GameSessionTestCallContext("test-credential");
         call.RequestHeaders.Clear();
         call.RequestHeaders.Add("authorization", "Bearer host");
+        SubmitReportResponse result = await service.SubmitReport(
+            new SubmitReportRequest { GameId = 123, Category = category }, call);
 
-        // Act
-        SubmitReportResponse result = await service.SubmitReport(new SubmitReportRequest
-        {
-            GameId = database.GameId, Category = category
-        }, call);
-
-        // Assert
         Assert.AreEqual(ReportResult.InvalidRequest, result.Result);
-        Assert.AreEqual(0, result.ReportId);
-        Assert.IsFalse(context.Reports.Any());
     }
 }

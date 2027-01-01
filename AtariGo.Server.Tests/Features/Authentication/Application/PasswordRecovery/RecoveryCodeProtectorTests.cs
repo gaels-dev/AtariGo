@@ -8,18 +8,47 @@ namespace AtariGo.Server.Tests.Features.Authentication.Application.PasswordRecov
 [TestCategory("Unit")]
 public sealed class RecoveryCodeProtectorTests
 {
+    private const int TestKeyLength = 64;
+    private const string PreviousHash =
+        "9C21EEE35502E4CBF0C2DFBA1870C282A043C1B23AE366B2A129D415E59C1782";
+
     [TestMethod]
-    public void Matches_PreviouslyIssuedCode_UsesExistingRecoveryKeyAndHashFormat()
+    public void Matches_PreviouslyIssuedCode_AcceptsCode()
     {
-        var options = new PasswordRecoveryOptions { HmacKey = new string('K', 64) };
-        var protector = new RecoveryCodeProtector(Options.Create(options));
-        const string previousHash =
-            "9C21EEE35502E4CBF0C2DFBA1870C282A043C1B23AE366B2A129D415E59C1782";
-        bool matches = protector.Matches(1, "012345", previousHash);
-        string currentHash = protector.Protect(1, "012345");
+        RecoveryCodeProtector protector = CreateProtector();
+
+        bool matches = protector.Matches(1, "012345", PreviousHash);
+
         Assert.IsTrue(matches);
-        Assert.AreEqual(previousHash, currentHash);
-        Assert.AreEqual(TimeSpan.FromMinutes(10), RecoveryCodeProtector.Lifetime);
-        Assert.AreEqual(5, RecoveryCodeProtector.MaximumAttempts);
+    }
+
+    [TestMethod]
+    public void Protect_PreviouslyIssuedCode_PreservesStoredFormat()
+    {
+        RecoveryCodeProtector protector = CreateProtector();
+
+        string protectedCode = protector.Protect(1, "012345");
+
+        Assert.AreEqual(PreviousHash, protectedCode);
+    }
+
+    [TestMethod]
+    [DataRow(1, "654321")]
+    [DataRow(2, "012345")]
+    public void Matches_DifferentCodeOrAccount_RejectsCode(int userId, string code)
+    {
+        RecoveryCodeProtector protector = CreateProtector();
+
+        bool matches = protector.Matches(userId, code, PreviousHash);
+
+        Assert.IsFalse(matches);
+    }
+
+    private static RecoveryCodeProtector CreateProtector()
+    {
+        return new RecoveryCodeProtector(Options.Create(new PasswordRecoveryOptions
+        {
+            HmacKey = new string('K', TestKeyLength)
+        }));
     }
 }

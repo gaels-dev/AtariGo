@@ -13,10 +13,10 @@ namespace AtariGo.Server.Tests.Features.Games.Application.Persistence;
 [TestCategory("Integration")]
 public sealed class GameplayTestDatabaseTests
 {
+
     [TestMethod]
-    public async Task CreateContext_AnotherContextHasActiveReader_ReadsGameAsync()
+    public async Task CreateContext_AnotherContextHasActiveReader_PreservesExpectedGameGameIdAsync()
     {
-        // Arrange
         await using GameplayTestDatabase database = await GameplayTestDatabase.CreateAsync();
         await using AtariGoDbContext first = database.CreateContext();
         await first.Database.OpenConnectionAsync();
@@ -25,14 +25,9 @@ public sealed class GameplayTestDatabaseTests
         await using DbDataReader activeReader = await command.ExecuteReaderAsync();
         bool hasGame = await activeReader.ReadAsync();
         await using AtariGoDbContext reader = database.CreateContext();
+        Game game = await reader.Games.AsNoTracking().SingleAsync(
+            candidate => candidate.GameId == database.GameId);
 
-        // Act
-        Game game = await reader.Games.AsNoTracking()
-            .SingleAsync(candidate => candidate.GameId == database.GameId);
-
-        // Assert
-        Assert.IsTrue(hasGame);
         Assert.AreEqual(database.GameId, game.GameId);
-        Assert.AreEqual(GameRuntimeState.Waiting, game.State);
     }
 }

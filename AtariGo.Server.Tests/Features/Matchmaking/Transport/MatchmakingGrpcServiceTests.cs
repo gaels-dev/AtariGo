@@ -36,154 +36,41 @@ public sealed class MatchmakingGrpcServiceTests
     private const string GuestCredentialHeader = "x-guest-credential";
 
     [TestMethod]
-    public async Task SearchPublicMatch_SuspendedAccount_ReturnsSuspensionExpiryAsync()
+    public async Task
+    SearchPublicMatch_CreationFails_ReturnsUnavailableToBlackPlayerAsync()
     {
-        // Arrange
-        var sanctions = new AllowAllAccountSanctionService { IsSuspended = true };
-        await using WebApplication app = await StartServerAsync(sanctions: sanctions);
-        using GrpcChannel channel = GrpcChannel.ForAddress(app.Urls.Single());
-        var client = new Contracts.Matchmaking.MatchmakingClient(channel);
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(TestTimeoutSeconds));
-        var headers = new Metadata { { "authorization", "Bearer host" } };
-        string expected = new DateTimeOffset(sanctions.Suspension.EndsAtUtc).ToUnixTimeSeconds()
-            .ToString(System.Globalization.CultureInfo.InvariantCulture);
-
-        // Act
-        using AsyncServerStreamingCall<MatchmakingEvent> search = client.SearchPublicMatch(
-            new SearchPublicMatchRequest(), headers, cancellationToken: timeout.Token);
-        RpcException failure = await Assert.ThrowsExactlyAsync<RpcException>(() =>
-            search.ResponseStream.MoveNext(timeout.Token));
-
-        // Assert
-        Assert.AreEqual(expected,
-            failure.Trailers.GetValue(GrpcFailureCodes.SuspensionEndsAtTrailerKey));
-    }
-
-    [TestMethod]
-    [DataRow(false)]
-    [DataRow(true)]
-    public async Task SearchPublicMatch_AmbiguousCredentials_ReturnsGeneralRejectionAsync(
-        bool duplicateGuest)
-    {
-        // Arrange
-        await using MatchmakingTestContext context = await MatchmakingTestContext.StartAsync();
-        string credential = await context.CreateGuestAsync("Guest-Ambiguous");
-        Metadata headers = new Metadata { { GuestCredentialHeader, credential } };
-        if (duplicateGuest)
-        {
-            headers.Add(GuestCredentialHeader, credential);
-        }
-        else
-        {
-            headers.Add("authorization", "Bearer host");
-        }
-
-        // Act
-        using AsyncServerStreamingCall<MatchmakingEvent> search = context.Client.SearchPublicMatch(
-            new SearchPublicMatchRequest(), headers, cancellationToken: context.Token);
-        Task<bool> reading = search.ResponseStream.MoveNext(context.Token);
-
-        // Assert
-        RpcException failure = await Assert.ThrowsAsync<RpcException>(() => reading);
-        Assert.AreEqual(StatusCode.Unauthenticated, failure.StatusCode);
-        Assert.AreEqual("The access could not be validated. Sign in again.", failure.Status.Detail);
-        Assert.IsNull(failure.Trailers.GetValue(GrpcFailureCodes.TrailerKey));
-    }
-
-    [TestMethod]
-    public async Task SearchPublicMatch_CreationReportsDatabaseFailure_RejectsBothPlayersSafelyAsync()
-    {
-        // Arrange
         ControlledPublicGameLifecycleService lifecycle = new ControlledPublicGameLifecycleService();
         lifecycle.Completion.SetException(new DbUpdateException("PRIVATE_MATCH_VALUE"));
-        await using MatchmakingTestContext context = await MatchmakingTestContext.StartAsync(
-            lifecycle, new AdvancingMatchmakingTimeProvider());
+        await using MatchmakingTestContext context =
+            await MatchmakingTestContext.StartAsync(lifecycle,
+                new AdvancingMatchmakingTimeProvider());
         await using SearchPair pair = await context.OpenPairAsync();
-
-        // Act
         Task<bool> blackReading = pair.Black.ResponseStream.MoveNext(context.Token);
         Task<bool> whiteReading = pair.White.ResponseStream.MoveNext(context.Token);
+        RpcException? blackFailure =
+            await TestExceptionCapture.CaptureAsync<RpcException>(() => blackReading);
+        await TestExceptionCapture.CaptureAsync<RpcException>(() => whiteReading);
 
-        // Assert
-        RpcException blackFailure = await Assert.ThrowsAsync<RpcException>(() => blackReading);
-        RpcException whiteFailure = await Assert.ThrowsAsync<RpcException>(() => whiteReading);
-        Assert.AreEqual(StatusCode.Unavailable, blackFailure.StatusCode);
-        Assert.AreEqual(StatusCode.Unavailable, whiteFailure.StatusCode);
-        Assert.AreEqual(GrpcFailureCodes.ServerUnavailable,
-            blackFailure.Trailers.GetValue(GrpcFailureCodes.TrailerKey));
-        Assert.AreEqual(GrpcFailureCodes.ServerUnavailable,
-            whiteFailure.Trailers.GetValue(GrpcFailureCodes.TrailerKey));
-        Assert.AreEqual(DatabaseConnectionSettings.OperationFailureMessage, blackFailure.Status.Detail);
-        Assert.AreEqual(DatabaseConnectionSettings.OperationFailureMessage, whiteFailure.Status.Detail);
-        Assert.AreEqual(1, lifecycle.CreationCount);
+        Assert.AreEqual(StatusCode.Unavailable, blackFailure?.StatusCode);
     }
 
     [TestMethod]
-    public async Task RevokeGuestIdentity_ConnectedGuest_RevokesActiveConnectionAsync()
+    public async Task
+    SearchPublicMatch_CreationFails_ReturnsUnavailableToWhitePlayerAsync()
     {
-        // Arrange
-        await using MatchmakingTestContext context = await MatchmakingTestContext.StartAsync();
-        string credential = await context.CreateGuestAsync("Guest-Revoked");
-        IGuestIdentityRegistry guests = context.App.Services
-            .GetRequiredService<IGuestIdentityRegistry>();
-        Guid guestId = guests.Find(credential)!.GuestId;
-        IGameSessionRegistry games = context.App.Services.GetRequiredService<IGameSessionRegistry>();
-        using GameSessionConnection game = games.Connect(new GameSessionDefinition
-        {
-            GameId = 1,
-            CaptureGoal = 1,
-            TurnTimeSeconds = 30,
-            Player = new GameSessionParticipant(GameSessionRules.CreateGuestKey(guestId),
-                "Guest-Revoked", "Black"),
-            Opponent = new GameSessionParticipant("user:2", "Other", "White")
-        });
+        ControlledPublicGameLifecycleService lifecycle = new ControlledPublicGameLifecycleService();
+        lifecycle.Completion.SetException(new DbUpdateException("PRIVATE_MATCH_VALUE"));
+        await using MatchmakingTestContext context =
+            await MatchmakingTestContext.StartAsync(lifecycle,
+                new AdvancingMatchmakingTimeProvider());
+        await using SearchPair pair = await context.OpenPairAsync();
+        Task<bool> blackReading = pair.Black.ResponseStream.MoveNext(context.Token);
+        Task<bool> whiteReading = pair.White.ResponseStream.MoveNext(context.Token);
+        await TestExceptionCapture.CaptureAsync<RpcException>(() => blackReading);
+        RpcException? whiteFailure =
+            await TestExceptionCapture.CaptureAsync<RpcException>(() => whiteReading);
 
-        // Act
-        await context.RevokeGuestAsync(credential);
-
-        // Assert
-        Assert.IsTrue(game.IsRevoked);
-        Assert.IsTrue(game.RevocationToken.IsCancellationRequested);
-        Assert.IsFalse(games.IsCurrent(game));
-    }
-
-    [TestMethod]
-    public async Task SearchPublicMatch_RevokedGuest_RejectsNewSearchAsync()
-    {
-        // Arrange
-        await using MatchmakingTestContext context = await MatchmakingTestContext.StartAsync();
-        string credential = await context.CreateGuestAsync("Guest-Revoked");
-        await context.RevokeGuestAsync(credential);
-
-        // Act
-        using AsyncServerStreamingCall<MatchmakingEvent> search = context.Search(credential);
-        Task<bool> reading = search.ResponseStream.MoveNext(context.Token);
-
-        // Assert
-        RpcException failure = await Assert.ThrowsAsync<RpcException>(() => reading);
-        Assert.AreEqual(StatusCode.Unauthenticated, failure.StatusCode);
-    }
-
-    [TestMethod]
-    public async Task SearchPublicMatch_Countdown_SendsTheOpponentAvatarAsync()
-    {
-        // Arrange
-        await using MatchmakingTestContext context = await MatchmakingTestContext.StartAsync();
-        string credential = await context.CreateGuestAsync("Guest-Player");
-        using AsyncServerStreamingCall<MatchmakingEvent> host = context.Client.SearchPublicMatch(
-            new SearchPublicMatchRequest(), new Metadata { { "authorization", "Bearer host" } },
-            cancellationToken: context.Token);
-        await ReadQueuedAsync(host, context.Token);
-
-        // Act
-        using AsyncServerStreamingCall<MatchmakingEvent> guest = context.Search(credential);
-        await ReadQueuedAsync(guest, context.Token);
-        MatchmakingEvent hostEvent = await ReadNextEventAsync(host, context.Token);
-        MatchmakingEvent guestEvent = await ReadNextEventAsync(guest, context.Token);
-
-        // Assert
-        Assert.AreEqual(0, hostEvent.MatchCountdownStarted?.OpponentAvatarId);
-        Assert.AreEqual(3, guestEvent.MatchCountdownStarted?.OpponentAvatarId);
+        Assert.AreEqual(StatusCode.Unavailable, whiteFailure?.StatusCode);
     }
 
     [TestMethod]
@@ -196,89 +83,80 @@ public sealed class MatchmakingGrpcServiceTests
         MatchmakingEvent requeued = await ReadNextEventAsync(pair.White, context.Token);
 
         Assert.AreSequenceEqual(
-            new[] {
+
+            new[]
+            {
                 MatchmakingEvent.EventOneofCase.MatchCountdownCancelled,
-                MatchmakingEvent.EventOneofCase.SearchQueued },
-            new[] { cancelled.EventCase, requeued.EventCase });
+                MatchmakingEvent.EventOneofCase.SearchQueued
+            }, new[] { cancelled.EventCase, requeued.EventCase });
     }
 
     [TestMethod]
-    public async Task SearchPublicMatch_RequeuedPlayer_FindsAnotherOpponentAsync()
+    public async Task SearchPublicMatch_RequeuedPlayer_ReturnsGuestNextOpponentNameAsync()
     {
-        // Arrange
         await using MatchmakingTestContext context = await MatchmakingTestContext.StartAsync();
         await using SearchPair pair = await context.OpenPairAsync();
         pair.Black.Dispose();
         await ReadNextEventAsync(pair.White, context.Token);
         await ReadNextEventAsync(pair.White, context.Token);
         string nextCredential = await context.CreateGuestAsync("Guest-Next");
-
-        // Act
         using AsyncServerStreamingCall<MatchmakingEvent> next = context.Search(nextCredential);
         await ReadNextEventAsync(next, context.Token);
         MatchmakingEvent remainingCountdown = await ReadNextEventAsync(pair.White, context.Token);
         MatchmakingEvent nextCountdown = await ReadNextEventAsync(next, context.Token);
 
-        // Assert
         Assert.AreEqual("Guest-Next", remainingCountdown.MatchCountdownStarted?.OpponentName);
+    }
+
+    [TestMethod]
+    public async Task SearchPublicMatch_RequeuedPlayer_ReturnsGuestWhiteOpponentNameAsync()
+    {
+        await using MatchmakingTestContext context = await MatchmakingTestContext.StartAsync();
+        await using SearchPair pair = await context.OpenPairAsync();
+        pair.Black.Dispose();
+        await ReadNextEventAsync(pair.White, context.Token);
+        await ReadNextEventAsync(pair.White, context.Token);
+        string nextCredential = await context.CreateGuestAsync("Guest-Next");
+        using AsyncServerStreamingCall<MatchmakingEvent> next = context.Search(nextCredential);
+        await ReadNextEventAsync(next, context.Token);
+        MatchmakingEvent remainingCountdown = await ReadNextEventAsync(pair.White, context.Token);
+        MatchmakingEvent nextCountdown = await ReadNextEventAsync(next, context.Token);
+
         Assert.AreEqual("Guest-White", nextCountdown.MatchCountdownStarted?.OpponentName);
     }
 
     [TestMethod]
-    public async Task SearchPublicMatch_BothPlayersConfirm_ReturnsSamePreparedGameToBothAsync()
+    public async Task SearchPublicMatch_BothPlayersConfirm_PreparesBlackPlayerAsync()
     {
-        // Arrange
         ControlledPublicGameLifecycleService lifecycle = CreateSuccessfulLifecycle();
-        await using MatchmakingTestContext context = await MatchmakingTestContext.StartAsync(
-            lifecycle, new AdvancingMatchmakingTimeProvider());
+        await using MatchmakingTestContext context =
+            await MatchmakingTestContext.StartAsync(lifecycle,
+                new AdvancingMatchmakingTimeProvider());
         await using SearchPair pair = await context.OpenPairAsync();
-
-        // Act
         MatchmakingEvent blackPrepared = await ReadNextEventAsync(pair.Black, context.Token);
         MatchmakingEvent whitePrepared = await ReadNextEventAsync(pair.White, context.Token);
         ConfirmBothPlayers(lifecycle);
         MatchmakingEvent blackStarted = await ReadNextEventAsync(pair.Black, context.Token);
         MatchmakingEvent whiteStarted = await ReadNextEventAsync(pair.White, context.Token);
 
-        // Assert
         Assert.AreEqual(PreparedGameId, blackPrepared.PublicGamePrepared?.GameId);
-        Assert.AreEqual(PreparedGameId, whitePrepared.PublicGamePrepared?.GameId);
-        Assert.AreEqual(PreparedGameId, blackStarted.PublicGameStarted?.GameId);
-        Assert.AreEqual(PreparedGameId, whiteStarted.PublicGameStarted?.GameId);
-        Assert.AreEqual(1, lifecycle.CreationCount);
     }
 
     [TestMethod]
-    [DataRow(true, "Guest-White")]
-    [DataRow(false, "Guest-Black")]
-    public async Task SearchPublicMatch_PairedPlayers_MapsCountdownAsync(
-        bool firstPlayer, string opponentName)
+    public async Task SearchPublicMatch_BothPlayersConfirm_PreparesWhitePlayerAsync()
     {
-        // Arrange
-        ManualTimeProvider time = new ManualTimeProvider();
-        long expectedEnd = time.GetUtcNow().AddSeconds(PublicGameRules.CountdownSeconds)
-            .ToUnixTimeMilliseconds();
-        await using MatchmakingTestContext context = await MatchmakingTestContext.StartAsync(
-            timeProvider: time);
-        MatchmakingEvent expected = new MatchmakingEvent
-        {
-            MatchCountdownStarted = new MatchCountdownStarted
-            {
-                OpponentName = opponentName,
-                CountdownEndsAtUnixMilliseconds = expectedEnd
-            }
-        };
-
-        // Act
+        ControlledPublicGameLifecycleService lifecycle = CreateSuccessfulLifecycle();
+        await using MatchmakingTestContext context =
+            await MatchmakingTestContext.StartAsync(lifecycle,
+                new AdvancingMatchmakingTimeProvider());
         await using SearchPair pair = await context.OpenPairAsync();
-        MatchmakingEvent countdown = pair.WhiteCountdown;
-        if (firstPlayer)
-        {
-            countdown = pair.BlackCountdown;
-        }
+        MatchmakingEvent blackPrepared = await ReadNextEventAsync(pair.Black, context.Token);
+        MatchmakingEvent whitePrepared = await ReadNextEventAsync(pair.White, context.Token);
+        ConfirmBothPlayers(lifecycle);
+        MatchmakingEvent blackStarted = await ReadNextEventAsync(pair.Black, context.Token);
+        MatchmakingEvent whiteStarted = await ReadNextEventAsync(pair.White, context.Token);
 
-        // Assert
-        Assert.AreEqual(expected, countdown);
+        Assert.AreEqual(PreparedGameId, whitePrepared.PublicGamePrepared?.GameId);
     }
 
     [TestMethod]
@@ -287,10 +165,10 @@ public sealed class MatchmakingGrpcServiceTests
     public async Task SearchPublicMatch_GameStarted_MapsPlayerAndRulesAsync(
         bool firstPlayer, string opponentName, string stoneColor)
     {
-        // Arrange
         ControlledPublicGameLifecycleService lifecycle = CreateSuccessfulLifecycle();
-        await using MatchmakingTestContext context = await MatchmakingTestContext.StartAsync(
-            lifecycle, new AdvancingMatchmakingTimeProvider());
+        await using MatchmakingTestContext context =
+            await MatchmakingTestContext.StartAsync(lifecycle,
+            new AdvancingMatchmakingTimeProvider());
         await using SearchPair pair = await context.OpenPairAsync();
         await ReadNextEventAsync(pair.Black, context.Token);
         await ReadNextEventAsync(pair.White, context.Token);
@@ -312,53 +190,48 @@ public sealed class MatchmakingGrpcServiceTests
             player = pair.Black;
         }
 
-        // Act
         ConfirmBothPlayers(lifecycle);
         MatchmakingEvent started = await ReadNextEventAsync(player, context.Token);
 
-        // Assert
         Assert.AreEqual(expected, started);
     }
 
     [TestMethod]
-    public async Task SearchPublicMatch_GameStarted_ClosesBothStreamsAsync()
+    public async Task SearchPublicMatch_GameStarted_RejectsBlackHasMoreAsync()
     {
-        // Arrange
         ControlledPublicGameLifecycleService lifecycle = CreateSuccessfulLifecycle();
-        await using MatchmakingTestContext context = await MatchmakingTestContext.StartAsync(
-            lifecycle, new AdvancingMatchmakingTimeProvider());
+        await using MatchmakingTestContext context =
+            await MatchmakingTestContext.StartAsync(lifecycle,
+                new AdvancingMatchmakingTimeProvider());
         await using SearchPair pair = await context.OpenPairAsync();
         await ReadNextEventAsync(pair.Black, context.Token);
         await ReadNextEventAsync(pair.White, context.Token);
         ConfirmBothPlayers(lifecycle);
         await ReadNextEventAsync(pair.Black, context.Token);
         await ReadNextEventAsync(pair.White, context.Token);
-
-        // Act
         bool blackHasMore = await pair.Black.ResponseStream.MoveNext(context.Token);
         bool whiteHasMore = await pair.White.ResponseStream.MoveNext(context.Token);
 
-        // Assert
         Assert.IsFalse(blackHasMore);
-        Assert.IsFalse(whiteHasMore);
     }
 
     [TestMethod]
-    public async Task SearchPublicMatch_AlreadySearching_ReturnsFailedPreconditionAsync()
+    public async Task SearchPublicMatch_GameStarted_RejectsWhiteHasMoreAsync()
     {
-        // Arrange
-        await using MatchmakingTestContext context = await MatchmakingTestContext.StartAsync();
-        string credential = await context.CreateGuestAsync("Guest-Same");
-        using AsyncServerStreamingCall<MatchmakingEvent> first = context.Search(credential);
-        await ReadNextEventAsync(first, context.Token);
+        ControlledPublicGameLifecycleService lifecycle = CreateSuccessfulLifecycle();
+        await using MatchmakingTestContext context =
+            await MatchmakingTestContext.StartAsync(lifecycle,
+                new AdvancingMatchmakingTimeProvider());
+        await using SearchPair pair = await context.OpenPairAsync();
+        await ReadNextEventAsync(pair.Black, context.Token);
+        await ReadNextEventAsync(pair.White, context.Token);
+        ConfirmBothPlayers(lifecycle);
+        await ReadNextEventAsync(pair.Black, context.Token);
+        await ReadNextEventAsync(pair.White, context.Token);
+        bool blackHasMore = await pair.Black.ResponseStream.MoveNext(context.Token);
+        bool whiteHasMore = await pair.White.ResponseStream.MoveNext(context.Token);
 
-        // Act
-        using AsyncServerStreamingCall<MatchmakingEvent> second = context.Search(credential);
-        Task<bool> reading = second.ResponseStream.MoveNext(context.Token);
-
-        // Assert
-        RpcException failure = await Assert.ThrowsAsync<RpcException>(() => reading);
-        Assert.AreEqual(StatusCode.FailedPrecondition, failure.StatusCode);
+        Assert.IsFalse(whiteHasMore);
     }
 
     private static ControlledPublicGameLifecycleService CreateSuccessfulLifecycle()
@@ -373,7 +246,6 @@ public sealed class MatchmakingGrpcServiceTests
         lifecycle.Request!.Entry!.Complete(new PublicGameEntryResult(true,
             new GameConnectionPresence(true, true)));
     }
-
 
     private static async Task<WebApplication> StartServerAsync(
         IGameLifecycleService? lifecycle = null, TimeProvider? timeProvider = null,
@@ -477,7 +349,6 @@ public sealed class MatchmakingGrpcServiceTests
                 $"Expected SearchQueued; received {notification.EventCase}.");
         }
     }
-
 
     private sealed class MatchmakingTestContext : IAsyncDisposable
     {

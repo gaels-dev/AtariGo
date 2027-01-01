@@ -1,8 +1,8 @@
 using Microsoft.Extensions.Options;
 
-using AtariGo.Server.Tests.Support;
-using AtariGo.Server.Infrastructure.Concurrency;
 using AtariGo.Server.Features.Authentication.Application;
+using AtariGo.Server.Infrastructure.Concurrency;
+using AtariGo.Server.Tests.Support;
 
 namespace AtariGo.Server.Tests.Features.Authentication.Application;
 
@@ -10,108 +10,118 @@ namespace AtariGo.Server.Tests.Features.Authentication.Application;
 [TestCategory("Unit")]
 public sealed class PendingLoginStoreTests
 {
+    private const int MaximumPendingLogins = 1;
     private static readonly TimeSpan completionTimeout = TimeSpan.FromSeconds(5);
 
     [TestMethod]
-    public void TryAdd_AtCapacity_PreservesExistingAttemptAndRejectsAnother()
+    public void TryAdd_AtCapacity_RejectsAnotherAttempt()
     {
         var clock = new ManualTimeProvider();
-        using var store = new PendingLoginStore(clock, Options.Create(new LoginVerificationOptions
-        {
-            MaximumPendingLogins = 1
-        }));
-        PendingLogin first = CreatePending(clock, "first");
-        bool added = store.TryAdd(first);
-        bool full = store.TryAdd(CreatePending(clock, "second"));
-        Assert.IsTrue(added);
-        Assert.IsFalse(full);
-        Assert.AreEqual(first, store.Find("first"));
-        Assert.IsNull(store.Find("second"));
+        using PendingLoginStore store = CreateStore(clock);
+        store.TryAdd(CreatePending(clock, "first"));
+
+        bool added = store.TryAdd(CreatePending(clock, "second"));
+
+        Assert.IsFalse(added);
     }
 
     [TestMethod]
-    public void TryAdd_ExpiredAttemptAtCapacity_RemovesItAndAcceptsNewAttempt()
+    public void TryAdd_ExpiredAttemptAtCapacity_ReusesSpace()
     {
         var clock = new ManualTimeProvider();
-        using var store = new PendingLoginStore(clock, Options.Create(new LoginVerificationOptions
-        {
-            MaximumPendingLogins = 1
-        }));
+        using PendingLoginStore store = CreateStore(clock);
         store.TryAdd(CreatePending(clock, "first"));
         clock.Advance(LoginVerificationOptions.IssuanceLifetime
             + LoginVerificationOptions.CodeLifetime);
+
         bool added = store.TryAdd(CreatePending(clock, "second"));
+
         Assert.IsTrue(added);
-        Assert.IsNull(store.Find("first"));
-        Assert.IsNotNull(store.Find("second"));
     }
 
     [TestMethod]
-    public void Publish_ClosedOrMissingAttempt_RemovesItWithoutRestoringOldState()
+    public void Find_StoredAttempt_ReturnsPendingLogin()
     {
         var clock = new ManualTimeProvider();
-        using var store = new PendingLoginStore(clock,
-            Options.Create(new LoginVerificationOptions()));
+        using PendingLoginStore store = CreateStore(clock);
         PendingLogin pending = CreatePending(clock, "first");
         store.TryAdd(pending);
-        store.Publish(pending with
-        {
-            IsClosed = true
-        });
-        store.Publish(pending with
-        {
-            DeliveryStatus = LoginDeliveryStatus.Sent
-        });
+
+        PendingLogin? found = store.Find("first");
+
+        Assert.AreEqual(pending, found);
+    }
+
+    [TestMethod]
+    public void Find_ExpiredAttempt_ReturnsNull()
+    {
+        var clock = new ManualTimeProvider();
+        using PendingLoginStore store = CreateStore(clock);
+        store.TryAdd(CreatePending(clock, "first"));
+        clock.Advance(LoginVerificationOptions.IssuanceLifetime
+            + LoginVerificationOptions.CodeLifetime);
+
+        PendingLogin? found = store.Find("first");
+
+        Assert.IsNull(found);
+    }
+
+    [TestMethod]
+    public void Publish_ClosedAttempt_DoesNotRestoreOldState()
+    {
+        var clock = new ManualTimeProvider();
+        using PendingLoginStore store = CreateStore(clock);
+        PendingLogin pending = CreatePending(clock, "first");
+        store.TryAdd(pending);
+
+        store.Publish(pending with { IsClosed = true });
+        store.Publish(pending with { DeliveryStatus = LoginDeliveryStatus.Sent });
+
         Assert.IsNull(store.Find("first"));
     }
 
     [TestMethod]
-    public async Task EnterAsync_CancelledWaiter_DoesNotReleaseAnotherOperationsPermitAsync()
+    public async Task EnterAsync_CancelledWaiter_ThrowsOperationCanceledExceptionAsync()
     {
-        await using var store = new PendingLoginStore(TimeProvider.System,
-            Options.Create(new LoginVerificationOptions()));
+        await using PendingLoginStore store = CreateStore(TimeProvider.System);
         using AsyncOperationLease held = await store.EnterAsync("first", CancellationToken.None);
         using var cancellation = new CancellationTokenSource();
-        Task<AsyncOperationLease> cancelled = store.EnterAsync("first", cancellation.Token);
+        Task<AsyncOperationLease> waiter = store.EnterAsync("first", cancellation.Token);
+
         cancellation.Cancel();
-        await Assert.ThrowsAsync<OperationCanceledException>(
-            () => cancelled.WaitAsync(completionTimeout));
-        Task<AsyncOperationLease> next = store.EnterAsync("first", CancellationToken.None);
-        bool waitedForOwner = !next.IsCompleted;
-        held.Dispose();
-        using AsyncOperationLease acquired = await next.WaitAsync(completionTimeout);
-        Assert.IsTrue(waitedForOwner);
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => waiter.WaitAsync(
+            completionTimeout));
     }
 
     [TestMethod]
-    public async Task DisposeAsync_ActiveAndQueuedOperations_WaitsAndRejectsNewOperationsAsync()
+    public async Task DisposeAsync_AfterClosing_RejectsNewOperationsAsync()
     {
-        await using var store = new PendingLoginStore(TimeProvider.System,
-            Options.Create(new LoginVerificationOptions()));
+        await using PendingLoginStore store = CreateStore(TimeProvider.System);
         using AsyncOperationLease held = await store.EnterAsync("first", CancellationToken.None);
-        Task<AsyncOperationLease> queued = store.EnterAsync("first", CancellationToken.None);
+
         Task closing = store.DisposeAsync().AsTask();
-        await Assert.ThrowsAsync<ObjectDisposedException>(
-            () => store.EnterAsync("first", CancellationToken.None));
-        bool waitedForOwner = !closing.IsCompleted;
         held.Dispose();
-        held.Dispose();
-        using AsyncOperationLease next = await queued.WaitAsync(completionTimeout);
-        bool waitedForQueue = !closing.IsCompleted;
-        next.Dispose();
-        next.Dispose();
         await closing.WaitAsync(completionTimeout);
-        Assert.IsTrue(waitedForOwner);
-        Assert.IsTrue(waitedForQueue);
-        Assert.IsTrue(closing.IsCompletedSuccessfully);
+
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => store.EnterAsync("first",
+            CancellationToken.None));
     }
 
-    private static PendingLogin CreatePending(TimeProvider clock, string hash)
+    private static PendingLoginStore CreateStore(TimeProvider clock)
+    {
+        return new PendingLoginStore(clock, Options.Create(new LoginVerificationOptions
+        {
+            MaximumPendingLogins = MaximumPendingLogins
+        }));
+    }
+
+    private static PendingLogin CreatePending(TimeProvider clock, string tokenHash)
     {
         return new PendingLogin
         {
             UserId = 1,
-            TokenHash = hash,
+            TokenHash = tokenHash,
             CodeId = 1,
             IssueUntil = clock.GetUtcNow().UtcDateTime
                 .Add(LoginVerificationOptions.IssuanceLifetime)

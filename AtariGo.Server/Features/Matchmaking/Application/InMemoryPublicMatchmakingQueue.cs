@@ -219,7 +219,7 @@ public sealed class InMemoryPublicMatchmakingQueue
         Exception? failure = null)
     {
         match.IsCompleted = true;
-        match.CountdownCancellation.Cancel();
+        match.CompleteCountdown();
         MatchmakingTicket remainingTicket = GetOtherTicket(match, cancellingTicket);
         cancellingTicket.Match = null;
         _activeTickets.Remove(cancellingTicket.Player.PlayerKey);
@@ -266,6 +266,7 @@ public sealed class InMemoryPublicMatchmakingQueue
     private void FinishMatch(PublicMatchState match, Exception? failure = null)
     {
         match.IsCompleted = true;
+        match.CompleteCountdown();
         match.PreparationFinished.TrySetResult();
         RemovePlayer(match.BlackTicket);
         RemovePlayer(match.WhiteTicket);

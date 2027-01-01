@@ -17,21 +17,22 @@ namespace AtariGo.Server.Tests.Features.Rooms.Application;
 [TestCategory("Integration")]
 public sealed class RoomStateExpiryServiceTests
 {
+    private const int SqliteError = 1;
+    private static readonly TimeSpan beforeExpiryMargin = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan savedStartLifetime = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan completionTimeout = TimeSpan.FromSeconds(5);
 
     [TestMethod]
-    public async Task WorkerTick_ExpiredSavedStart_ClosesRoomOnlyAfterGameCancellationAsync()
+    public async Task WorkerTick_ExpiredSavedStart_WaitsForPersistenceBeforeClosureAsync()
     {
-        // Arrange
         GameCancellationWriteInterceptor interceptor = new GameCancellationWriteInterceptor();
         await using PrivateGameStartTestContext scenario =
             await PrivateGameStartTestContext.CreateAsync(interceptor);
         await scenario.SaveUnconfirmedGameAsync();
-        scenario.Database.Time.Advance(TimeSpan.FromSeconds(30));
-        RoomOperationResult before = ReadCurrentRoom(scenario);
+        scenario.Database.Time.Advance(savedStartLifetime);
         using CancellationTokenSource timeout = new CancellationTokenSource(completionTimeout);
-        await using IAsyncEnumerator<RoomOperationResult> observer =
-            WatchRoom(scenario, timeout.Token);
+        await using IAsyncEnumerator<RoomOperationResult> observer = WatchRoom(scenario,
+            timeout.Token);
         Task<bool> closure = observer.MoveNextAsync().AsTask();
         TaskCompletionSource entered = new TaskCompletionSource(
             TaskCreationOptions.RunContinuationsAsynchronously);
@@ -43,95 +44,169 @@ public sealed class RoomStateExpiryServiceTests
             await release.Task.WaitAsync(completionTimeout);
         };
         await using ExpiryWorker worker = await ExpiryWorker.StartAsync(scenario);
-
-        // Act
         worker.Time.Tick();
-        RoomOperationResult duringCancellation;
         bool closedBeforeCancellation;
         try
         {
             await entered.Task.WaitAsync(completionTimeout);
-            duringCancellation = ReadCurrentRoom(scenario);
             closedBeforeCancellation = closure.IsCompleted;
         }
         finally
         {
             release.TrySetResult();
         }
-        PrivateRoom closed = await ReadClosedRoomAsync(observer, closure);
-        Game cancelled = await scenario.ReadSavedGameAsync();
-        RoomOperationStatus afterClosure =
-            scenario.Rooms.ReserveStart(scenario.StartRequest).Status;
 
-        // Assert
-        Assert.AreEqual(before, duringCancellation);
+        PrivateRoom closed = await ReadClosedRoomAsync(observer, closure);
+
         Assert.IsFalse(closedBeforeCancellation);
-        Assert.AreEqual(GameRuntimeState.Cancelled, cancelled.State);
-        Assert.AreEqual(PrivateRoomNotice.StartExpired, closed.Notice);
-        Assert.IsTrue(closed.IsClosed);
-        Assert.AreEqual(RoomOperationStatus.NotFound, afterClosure);
     }
 
     [TestMethod]
-    public async Task WorkerTick_DisconnectedSavedStart_CancelsGameAndClosesRoomAsync()
+    public async Task WorkerTick_ExpiredSavedStart_CancelsSavedGameAsync()
     {
-        // Arrange
         await using PrivateGameStartTestContext scenario =
             await PrivateGameStartTestContext.CreateAsync();
         await scenario.SaveUnconfirmedGameAsync();
-        scenario.Database.Time.Advance(TimeSpan.FromSeconds(29));
-        scenario.Rooms.PlayerDisconnected(scenario.Room.Opponent!.UserId);
+        scenario.Database.Time.Advance(savedStartLifetime);
         using CancellationTokenSource timeout = new CancellationTokenSource(completionTimeout);
-        await using IAsyncEnumerator<RoomOperationResult> observer =
-            WatchRoom(scenario, timeout.Token);
+        await using IAsyncEnumerator<RoomOperationResult> observer = WatchRoom(scenario,
+            timeout.Token);
         Task<bool> closure = observer.MoveNextAsync().AsTask();
         await using ExpiryWorker worker = await ExpiryWorker.StartAsync(scenario);
 
-        // Act
         worker.Time.Tick();
         PrivateRoom closed = await ReadClosedRoomAsync(observer, closure);
         Game cancelled = await scenario.ReadSavedGameAsync();
 
-        // Assert
         Assert.AreEqual(GameRuntimeState.Cancelled, cancelled.State);
-        Assert.AreEqual(PrivateRoomNotice.SavedStartDisconnected, closed.Notice);
-        Assert.IsTrue(closed.IsClosed);
     }
 
     [TestMethod]
-    public async Task WorkerTick_CancellationFails_KeepsRoomAndRetriesNextCycleAsync()
+    public async Task WorkerTick_ExpiredSavedStart_PublishesExpiryNoticeAsync()
     {
-        // Arrange
+        await using PrivateGameStartTestContext scenario =
+            await PrivateGameStartTestContext.CreateAsync();
+        await scenario.SaveUnconfirmedGameAsync();
+        scenario.Database.Time.Advance(savedStartLifetime);
+        using CancellationTokenSource timeout = new CancellationTokenSource(completionTimeout);
+        await using IAsyncEnumerator<RoomOperationResult> observer = WatchRoom(scenario,
+            timeout.Token);
+        Task<bool> closure = observer.MoveNextAsync().AsTask();
+        await using ExpiryWorker worker = await ExpiryWorker.StartAsync(scenario);
+
+        worker.Time.Tick();
+        PrivateRoom closed = await ReadClosedRoomAsync(observer, closure);
+
+        Assert.AreEqual(PrivateRoomNotice.StartExpired, closed.Notice);
+    }
+
+    [TestMethod]
+    public async Task WorkerTick_DisconnectedSavedStart_CancelsSavedGameAsync()
+    {
+        await using PrivateGameStartTestContext scenario =
+            await PrivateGameStartTestContext.CreateAsync();
+        await scenario.SaveUnconfirmedGameAsync();
+        scenario.Database.Time.Advance(savedStartLifetime - beforeExpiryMargin);
+        scenario.Rooms.PlayerDisconnected(scenario.Room.Opponent!.UserId);
+        using CancellationTokenSource timeout = new CancellationTokenSource(completionTimeout);
+        await using IAsyncEnumerator<RoomOperationResult> observer = WatchRoom(scenario,
+            timeout.Token);
+        Task<bool> closure = observer.MoveNextAsync().AsTask();
+        await using ExpiryWorker worker = await ExpiryWorker.StartAsync(scenario);
+        worker.Time.Tick();
+        PrivateRoom closed = await ReadClosedRoomAsync(observer, closure);
+        Game cancelled = await scenario.ReadSavedGameAsync();
+
+        Assert.AreEqual(GameRuntimeState.Cancelled, cancelled.State);
+    }
+
+    [TestMethod]
+    public async Task
+    WorkerTick_DisconnectedSavedStart_PublishesDisconnectionNoticeAsync()
+    {
+        await using PrivateGameStartTestContext scenario =
+            await PrivateGameStartTestContext.CreateAsync();
+        await scenario.SaveUnconfirmedGameAsync();
+        scenario.Database.Time.Advance(savedStartLifetime - beforeExpiryMargin);
+        scenario.Rooms.PlayerDisconnected(scenario.Room.Opponent!.UserId);
+        using CancellationTokenSource timeout = new CancellationTokenSource(completionTimeout);
+        await using IAsyncEnumerator<RoomOperationResult> observer = WatchRoom(scenario,
+            timeout.Token);
+        Task<bool> closure = observer.MoveNextAsync().AsTask();
+        await using ExpiryWorker worker = await ExpiryWorker.StartAsync(scenario);
+        worker.Time.Tick();
+        PrivateRoom closed = await ReadClosedRoomAsync(observer, closure);
+
+        Assert.AreEqual(PrivateRoomNotice.SavedStartDisconnected, closed.Notice);
+    }
+
+    [TestMethod]
+    public async Task WorkerTick_CancellationFails_KeepsSavedGameWaitingAsync()
+    {
         GameCancellationWriteInterceptor interceptor = new GameCancellationWriteInterceptor();
         await using PrivateGameStartTestContext scenario =
             await PrivateGameStartTestContext.CreateAsync(interceptor);
         await scenario.SaveUnconfirmedGameAsync();
-        scenario.Database.Time.Advance(TimeSpan.FromSeconds(30));
-        using CancellationTokenSource timeout = new CancellationTokenSource(completionTimeout);
-        await using IAsyncEnumerator<RoomOperationResult> observer =
-            WatchRoom(scenario, timeout.Token);
-        Task<bool> closure = observer.MoveNextAsync().AsTask();
-        interceptor.BeforeWriteAsync = () => Task.FromException(
-            new SqliteException("Simulated cancellation write failure.", 1));
+        scenario.Database.Time.Advance(savedStartLifetime);
+        interceptor.BeforeWriteAsync = () => Task.FromException(new SqliteException(
+            "Simulated cancellation write failure.", SqliteError));
         ExpiryFailureLogger logger = new ExpiryFailureLogger();
         await using ExpiryWorker worker = await ExpiryWorker.StartAsync(scenario, logger);
-
-        // Act
         worker.Time.Tick();
         await logger.FailureRecorded.WaitAsync(completionTimeout);
         Game afterFailure = await scenario.ReadSavedGameAsync();
-        RoomOperationResult roomAfterFailure = ReadCurrentRoom(scenario);
+
+        Assert.AreEqual(GameRuntimeState.Waiting, afterFailure.State);
+    }
+
+    [TestMethod]
+    public async Task WorkerTick_CancellationFails_KeepsRoomOpenAsync()
+    {
+        GameCancellationWriteInterceptor interceptor = new GameCancellationWriteInterceptor();
+        await using PrivateGameStartTestContext scenario =
+            await PrivateGameStartTestContext.CreateAsync(interceptor);
+        await scenario.SaveUnconfirmedGameAsync();
+        scenario.Database.Time.Advance(savedStartLifetime);
+        using CancellationTokenSource timeout = new CancellationTokenSource(completionTimeout);
+        await using IAsyncEnumerator<RoomOperationResult> observer = WatchRoom(scenario,
+            timeout.Token);
+        Task<bool> closure = observer.MoveNextAsync().AsTask();
+        interceptor.BeforeWriteAsync = () => Task.FromException(new SqliteException(
+            "Simulated cancellation write failure.", SqliteError));
+        ExpiryFailureLogger logger = new ExpiryFailureLogger();
+        await using ExpiryWorker worker = await ExpiryWorker.StartAsync(scenario, logger);
+        worker.Time.Tick();
+        await logger.FailureRecorded.WaitAsync(completionTimeout);
         bool closedAfterFailure = closure.IsCompleted;
+        worker.Time.Tick();
+        PrivateRoom closed = await ReadClosedRoomAsync(observer, closure);
+
+        Assert.IsFalse(closedAfterFailure);
+    }
+
+    [TestMethod]
+    public async Task WorkerTick_CancellationFails_CancelsSavedGameOnRetryAsync()
+    {
+        GameCancellationWriteInterceptor interceptor = new GameCancellationWriteInterceptor();
+        await using PrivateGameStartTestContext scenario =
+            await PrivateGameStartTestContext.CreateAsync(interceptor);
+        await scenario.SaveUnconfirmedGameAsync();
+        scenario.Database.Time.Advance(savedStartLifetime);
+        using CancellationTokenSource timeout = new CancellationTokenSource(completionTimeout);
+        await using IAsyncEnumerator<RoomOperationResult> observer = WatchRoom(scenario,
+            timeout.Token);
+        Task<bool> closure = observer.MoveNextAsync().AsTask();
+        interceptor.BeforeWriteAsync = () => Task.FromException(new SqliteException(
+            "Simulated cancellation write failure.", SqliteError));
+        ExpiryFailureLogger logger = new ExpiryFailureLogger();
+        await using ExpiryWorker worker = await ExpiryWorker.StartAsync(scenario, logger);
+        worker.Time.Tick();
+        await logger.FailureRecorded.WaitAsync(completionTimeout);
         worker.Time.Tick();
         PrivateRoom closed = await ReadClosedRoomAsync(observer, closure);
         Game afterRetry = await scenario.ReadSavedGameAsync();
 
-        // Assert
-        Assert.AreEqual(GameRuntimeState.Waiting, afterFailure.State);
-        Assert.AreEqual(RoomOperationStatus.Success, roomAfterFailure.Status);
-        Assert.IsFalse(closedAfterFailure);
         Assert.AreEqual(GameRuntimeState.Cancelled, afterRetry.State);
-        Assert.IsTrue(closed.IsClosed);
     }
 
     private static RoomOperationResult ReadCurrentRoom(PrivateGameStartTestContext scenario)

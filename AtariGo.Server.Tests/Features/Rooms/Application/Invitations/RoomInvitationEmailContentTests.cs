@@ -15,14 +15,11 @@ public sealed class RoomInvitationEmailContentTests
     [DataRow("fr-FR", "Room code")]
     [DataRow("not a culture", "Room code")]
     public void CreateMessage_SupportedOrUnknownCulture_FormatsLocalizedInvitation(
-        string culture,
-        string expected)
+        string culture, string expected)
     {
         RoomInvitationEntry invitation = CreateInvitation();
-        EmailMessage message = RoomInvitationEmailContent.CreateMessage(
-            invitation,
-            "friend@example.test",
-            culture);
+        EmailMessage message = RoomInvitationEmailContent.CreateMessage(invitation,
+            "friend@example.test", culture);
 
         Assert.Contains(expected, message.Body);
     }
@@ -30,14 +27,10 @@ public sealed class RoomInvitationEmailContentTests
     [TestMethod]
     public void CreateMessage_Invitation_AddressesRecipient()
     {
-        // Arrange
         RoomInvitationEntry invitation = CreateInvitation();
+        EmailMessage message = RoomInvitationEmailContent.CreateMessage(invitation,
+            "friend@example.test", "en");
 
-        // Act
-        EmailMessage message = RoomInvitationEmailContent.CreateMessage(
-            invitation, "friend@example.test", "en");
-
-        // Assert
         Assert.AreEqual("friend@example.test", message.Recipient);
     }
 
@@ -47,10 +40,8 @@ public sealed class RoomInvitationEmailContentTests
     public void CreateMessage_Invitation_ReplacesTemplateValue(string expectedValue)
     {
         RoomInvitationEntry invitation = CreateInvitation();
-        EmailMessage message = RoomInvitationEmailContent.CreateMessage(
-            invitation,
-            "friend@example.test",
-            "en");
+        EmailMessage message = RoomInvitationEmailContent.CreateMessage(invitation,
+            "friend@example.test", "en");
 
         Assert.Contains(expectedValue, message.Body);
     }

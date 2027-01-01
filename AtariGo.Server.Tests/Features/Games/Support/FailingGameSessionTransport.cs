@@ -56,4 +56,10 @@ internal sealed class FailingGameSessionTransport : IAsyncStreamReader<GameSessi
         }
         return Task.CompletedTask;
     }
+
+    public Task WriteAsync(GameSessionServerEvent message, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return WriteAsync(message);
+    }
 }

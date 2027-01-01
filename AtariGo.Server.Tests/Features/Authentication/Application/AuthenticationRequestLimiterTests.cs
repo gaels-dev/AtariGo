@@ -9,23 +9,64 @@ namespace AtariGo.Server.Tests.Features.Authentication.Application;
 [TestCategory("Unit")]
 public sealed class AuthenticationRequestLimiterTests
 {
+    private const int LoginRequestLimit = 1;
+    private const int RecoveryRequestLimit = 2;
+
     [TestMethod]
-    public void TryAcquire_ExhaustedLoginQuota_PreservesRecoveryAndOtherAddresses()
+    public void TryAcquireLogin_ExhaustedQuota_RejectsRequest()
     {
-        using var limiter = new AuthenticationRequestLimiter(
-            Options.Create(new LoginVerificationOptions { IpRequestsPerHour = 1 }),
-            Options.Create(new PasswordRecoveryOptions { IpRequestsPerHour = 2 }));
-        bool firstLogin = limiter.TryAcquireLogin("first");
-        bool secondLogin = limiter.TryAcquireLogin("first");
-        bool firstRecovery = limiter.TryAcquireRecovery("first");
-        bool secondRecovery = limiter.TryAcquireRecovery("first");
-        bool thirdRecovery = limiter.TryAcquireRecovery("first");
-        bool otherLogin = limiter.TryAcquireLogin("second");
-        Assert.IsTrue(firstLogin);
-        Assert.IsFalse(secondLogin);
-        Assert.IsTrue(firstRecovery);
-        Assert.IsTrue(secondRecovery);
-        Assert.IsFalse(thirdRecovery);
-        Assert.IsTrue(otherLogin);
+        using AuthenticationRequestLimiter limiter = CreateLimiter();
+        limiter.TryAcquireLogin("first");
+
+        bool allowed = limiter.TryAcquireLogin("first");
+
+        Assert.IsFalse(allowed);
+    }
+
+    [TestMethod]
+    public void TryAcquireLogin_AnotherAddress_HasIndependentQuota()
+    {
+        using AuthenticationRequestLimiter limiter = CreateLimiter();
+        limiter.TryAcquireLogin("first");
+
+        bool allowed = limiter.TryAcquireLogin("second");
+
+        Assert.IsTrue(allowed);
+    }
+
+    [TestMethod]
+    public void TryAcquireRecovery_ExhaustedQuota_RejectsRequest()
+    {
+        using AuthenticationRequestLimiter limiter = CreateLimiter();
+        for (int request = 0; request < RecoveryRequestLimit; request++)
+        {
+            limiter.TryAcquireRecovery("first");
+        }
+
+        bool allowed = limiter.TryAcquireRecovery("first");
+
+        Assert.IsFalse(allowed);
+    }
+
+    [TestMethod]
+    public void TryAcquireRecovery_ExhaustedLoginQuota_HasIndependentQuota()
+    {
+        using AuthenticationRequestLimiter limiter = CreateLimiter();
+        limiter.TryAcquireLogin("first");
+
+        bool allowed = limiter.TryAcquireRecovery("first");
+
+        Assert.IsTrue(allowed);
+    }
+
+    private static AuthenticationRequestLimiter CreateLimiter()
+    {
+        return new AuthenticationRequestLimiter(Options.Create(new LoginVerificationOptions
+        {
+            IpRequestsPerHour = LoginRequestLimit
+        }), Options.Create(new PasswordRecoveryOptions
+        {
+            IpRequestsPerHour = RecoveryRequestLimit
+        }));
     }
 }

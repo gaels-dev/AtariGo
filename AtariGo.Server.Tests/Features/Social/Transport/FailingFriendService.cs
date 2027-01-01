@@ -16,6 +16,8 @@ internal sealed class FailingFriendService : IFriendService
         get; private set;
     }
 
+    public CancelFriendRequestResult? CancellationResult { get; init; }
+
     public async Task<IReadOnlyList<FriendCandidateEntry>?> SearchUsersAsync(
         string sessionToken, string query, CancellationToken cancellationToken)
     {
@@ -55,7 +57,7 @@ internal sealed class FailingFriendService : IFriendService
         string sessionToken, long requestId, CancellationToken cancellationToken)
     {
         await FailAsync();
-        return null;
+        return CancellationResult;
     }
 
     private async Task FailAsync()

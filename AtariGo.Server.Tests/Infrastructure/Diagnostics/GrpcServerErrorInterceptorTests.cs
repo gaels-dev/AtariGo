@@ -252,13 +252,17 @@ public sealed class GrpcServerErrorInterceptorTests
         }
     }
 
-    private static async Task<RpcException?> CaptureFailureAsync(string directory, ServerCallContext context)
+    private static async Task<RpcException?> CaptureFailureAsync(string directory,
+        ServerCallContext context)
     {
         await using var writer = new ServerLogFileWriter(directory);
         using var factory = new LoggerFactory();
         factory.AddProvider(new ServerFileLoggerProvider(writer));
-        var interceptor = new GrpcServerErrorInterceptor(factory.CreateLogger<GrpcServerErrorInterceptor>());
-        return await TestExceptionCapture.CaptureAsync<RpcException>(() => interceptor.UnaryServerHandler<object, object>(new object (), context, (_, _) => FailAsync()));
+        var interceptor = new GrpcServerErrorInterceptor(
+            factory.CreateLogger<GrpcServerErrorInterceptor>());
+        return await TestExceptionCapture.CaptureAsync<RpcException>(
+            () => interceptor.UnaryServerHandler<object, object>(new object (), context,
+            (_, _) => FailAsync()));
     }
 
     private static async Task<object> FailAsync()

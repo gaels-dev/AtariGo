@@ -1,9 +1,9 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
+using AtariGo.Server.Data;
 using AtariGo.Server.Features.Leaderboard.Application;
 using AtariGo.Server.Features.Profiles.Application;
-using AtariGo.Server.Data;
 
 namespace AtariGo.Server.Tests.Features.Profiles.Application;
 
@@ -11,138 +11,167 @@ namespace AtariGo.Server.Tests.Features.Profiles.Application;
 [TestCategory("Integration")]
 public sealed class ProfileServiceTests
 {
+    private const int PlayerId = 1;
+    private const int InitialWins = 1;
+    private const int ExistingGameCount = 2;
+    private const int UpdatedAvatar = 4;
+    private const int RankingAvatar = 5;
+    private const int FirstLockedAvatar = DatabaseValues.AvatarIds.InitialUnlockedMaximum + 1;
+    private const int NextLockedAvatar = FirstLockedAvatar + 1;
+    private const int UnlockWins = DatabaseValues.AvatarIds.WinsPerUnlock;
+    private const int RankingLimit = 10;
+    private const string OriginalName = "PlayerOne";
+    private const string ExistingName = "PlayerTwo";
+    private const string UpdatedName = "NewName";
+    private const string PlayerEmail = "first@example.test";
+
     [TestMethod]
-    public async Task GetAsync_CompletedGames_ReturnsProfileWithWinsAsync()
+    public async Task GetAsync_CompletedGames_ReturnsProfileWithCompletedWinsAsync()
     {
-        // Arrange
-        await using SqliteConnection connection = await CreateDatabaseAsync();
+        await using SqliteConnection connection = await CreateDatabaseAsync(UnlockWins);
         await using AtariGoDbContext context = CreateContext(connection);
         ProfileService service = new ProfileService(context, TimeProvider.System);
+        UserProfileSnapshot expected = CreateSnapshot(OriginalName,
+            DatabaseValues.AvatarIds.Default, UnlockWins);
 
-        // Act
-        UserProfileSnapshot? profile = await service.GetAsync(1, CancellationToken.None);
+        UserProfileSnapshot? profile = await service.GetAsync(PlayerId, CancellationToken.None);
 
-        // Assert
-        Assert.IsNotNull(profile);
-        Assert.AreEqual("PlayerOne", profile.UserName);
-        Assert.AreEqual("first@example.test", profile.Email);
-        Assert.AreEqual(1, profile.Wins);
-        Assert.AreEqual(1, profile.AvatarId);
+        Assert.AreEqual(expected, profile);
     }
 
     [TestMethod]
-    public async Task UpdateAsync_ValidProfile_SavesUserNameAndAvatarTogetherAsync()
+    public async Task UpdateAsync_ValidProfile_ReturnsUpdatedAsync()
     {
-        // Arrange
         await using SqliteConnection connection = await CreateDatabaseAsync();
         await using AtariGoDbContext context = CreateContext(connection);
         ProfileService service = new ProfileService(context, TimeProvider.System);
-        ProfileUpdateInput input = new ProfileUpdateInput(1, "  NewName  ", 4);
+        ProfileUpdateInput input = new ProfileUpdateInput(PlayerId, UpdatedName, UpdatedAvatar);
 
-        // Act
         ProfileUpdateResult result = await service.UpdateAsync(input, CancellationToken.None);
-        await using AtariGoDbContext verifyContext = CreateContext(connection);
-        UserProfileSnapshot? saved = await new ProfileService(verifyContext,
-            TimeProvider.System).GetAsync(1, CancellationToken.None);
 
-        // Assert
         Assert.AreEqual(ProfileUpdateStatus.Updated, result.Status);
-        Assert.IsNotNull(saved);
-        Assert.AreEqual("NewName", saved.UserName);
-        Assert.AreEqual(4, saved.AvatarId);
-        Assert.AreEqual("first@example.test", saved.Email);
     }
 
     [TestMethod]
-    public async Task UpdateAsync_InvalidOrTakenName_PreservesProfileAsync()
+    public async Task UpdateAsync_PaddedName_PersistsNormalizedProfileAsync()
     {
-        // Arrange
         await using SqliteConnection connection = await CreateDatabaseAsync();
         await using AtariGoDbContext context = CreateContext(connection);
         ProfileService service = new ProfileService(context, TimeProvider.System);
+        ProfileUpdateInput input = new ProfileUpdateInput(PlayerId,
+            "  " + UpdatedName + "  ", UpdatedAvatar);
+        UserProfileSnapshot expected = CreateSnapshot(UpdatedName, UpdatedAvatar);
 
-        // Act
-        ProfileUpdateResult reserved = await service.UpdateAsync(
-            new ProfileUpdateInput(1, "Guest-Test", 2), CancellationToken.None);
-        ProfileUpdateResult taken = await service.UpdateAsync(
-            new ProfileUpdateInput(1, "PlayerTwo", 2), CancellationToken.None);
-        ProfileUpdateResult invalidAvatar = await service.UpdateAsync(
-            new ProfileUpdateInput(1, "NewName", 21), CancellationToken.None);
-        UserProfileSnapshot? saved = await service.GetAsync(1, CancellationToken.None);
+        await service.UpdateAsync(input, CancellationToken.None);
+        await using AtariGoDbContext verification = CreateContext(connection);
+        UserProfileSnapshot? saved = await new ProfileService(verification, TimeProvider.System)
+            .GetAsync(PlayerId, CancellationToken.None);
 
-        // Assert
-        Assert.AreEqual(ProfileUpdateStatus.InvalidUserName, reserved.Status);
-        Assert.AreEqual(ProfileUpdateStatus.UserNameTaken, taken.Status);
-        Assert.AreEqual(ProfileUpdateStatus.InvalidAvatar, invalidAvatar.Status);
-        Assert.IsNotNull(saved);
-        Assert.AreEqual("PlayerOne", saved.UserName);
-        Assert.AreEqual(1, saved.AvatarId);
+        Assert.AreEqual(expected, saved);
     }
 
     [TestMethod]
-    public async Task UpdateAsync_LockedAvatar_RequiresCompletedWinsAsync()
+    public async Task UpdateAsync_ExistingName_ReturnsUserNameTakenAsync()
     {
-        // Arrange
         await using SqliteConnection connection = await CreateDatabaseAsync();
         await using AtariGoDbContext context = CreateContext(connection);
         ProfileService service = new ProfileService(context, TimeProvider.System);
+        ProfileUpdateInput input = new ProfileUpdateInput(PlayerId, ExistingName, UpdatedAvatar);
 
-        // Act
-        ProfileUpdateResult locked = await service.UpdateAsync(
-            new ProfileUpdateInput(1, "NewName", 6), CancellationToken.None);
-        for (int gameId = 3; gameId <= 6; gameId++)
-        {
-            await context.Database.ExecuteSqlInterpolatedAsync(
-                $"INSERT INTO Games VALUES ({gameId}, 'Completed')");
-            await context.Database.ExecuteSqlInterpolatedAsync(
-                $"INSERT INTO GamePlayers VALUES ({gameId}, {gameId}, 1, 'Won')");
-        }
-        ProfileUpdateResult unlocked = await service.UpdateAsync(
-            new ProfileUpdateInput(1, "NewName", 6), CancellationToken.None);
-        ProfileUpdateResult nextLocked = await service.UpdateAsync(
-            new ProfileUpdateInput(1, "NewName", 7), CancellationToken.None);
-        UserProfileSnapshot? saved = await service.GetAsync(1, CancellationToken.None);
+        ProfileUpdateResult result = await service.UpdateAsync(input, CancellationToken.None);
 
-        // Assert
-        Assert.AreEqual(ProfileUpdateStatus.AvatarLocked, locked.Status);
-        Assert.AreEqual(ProfileUpdateStatus.Updated, unlocked.Status);
-        Assert.AreEqual(ProfileUpdateStatus.AvatarLocked, nextLocked.Status);
-        Assert.IsNotNull(saved);
-        Assert.AreEqual("NewName", saved.UserName);
-        Assert.AreEqual(6, saved.AvatarId);
-        Assert.AreEqual(5, saved.Wins);
+        Assert.AreEqual(ProfileUpdateStatus.UserNameTaken, result.Status);
     }
 
     [TestMethod]
-    public async Task GetTopPlayersAsync_UpdatedProfile_IncludesSavedAvatarAsync()
+    public async Task UpdateAsync_ExistingName_PreservesStoredProfileAsync()
     {
-        // Arrange
+        await using SqliteConnection connection = await CreateDatabaseAsync();
+        await using AtariGoDbContext context = CreateContext(connection);
+        ProfileService service = new ProfileService(context, TimeProvider.System);
+        ProfileUpdateInput input = new ProfileUpdateInput(PlayerId, ExistingName, UpdatedAvatar);
+        UserProfileSnapshot expected = CreateSnapshot(OriginalName,
+            DatabaseValues.AvatarIds.Default);
+
+        await service.UpdateAsync(input, CancellationToken.None);
+        await using AtariGoDbContext verification = CreateContext(connection);
+        UserProfileSnapshot? saved = await new ProfileService(verification, TimeProvider.System)
+            .GetAsync(PlayerId, CancellationToken.None);
+
+        Assert.AreEqual(expected, saved);
+    }
+
+    [TestMethod]
+    [DataRow(InitialWins, FirstLockedAvatar, ProfileUpdateStatus.AvatarLocked)]
+    [DataRow(UnlockWins, FirstLockedAvatar, ProfileUpdateStatus.Updated)]
+    [DataRow(UnlockWins, NextLockedAvatar, ProfileUpdateStatus.AvatarLocked)]
+    public async Task UpdateAsync_AvatarWinRequirement_ReturnsExpectedStatusAsync(
+        int completedWins, int avatarId, ProfileUpdateStatus expected)
+    {
+        await using SqliteConnection connection = await CreateDatabaseAsync(completedWins);
+        await using AtariGoDbContext context = CreateContext(connection);
+        ProfileService service = new ProfileService(context, TimeProvider.System);
+        ProfileUpdateInput input = new ProfileUpdateInput(PlayerId, UpdatedName, avatarId);
+
+        ProfileUpdateResult result = await service.UpdateAsync(input, CancellationToken.None);
+
+        Assert.AreEqual(expected, result.Status);
+    }
+
+    [TestMethod]
+    public async Task UpdateAsync_NextAvatarLocked_PreservesUnlockedProfileAsync()
+    {
+        await using SqliteConnection connection = await CreateDatabaseAsync(UnlockWins);
+        await using AtariGoDbContext context = CreateContext(connection);
+        ProfileService service = new ProfileService(context, TimeProvider.System);
+        await service.UpdateAsync(new ProfileUpdateInput(PlayerId, UpdatedName, FirstLockedAvatar),
+            CancellationToken.None);
+        UserProfileSnapshot expected = CreateSnapshot(UpdatedName, FirstLockedAvatar, UnlockWins);
+
+        await service.UpdateAsync(new ProfileUpdateInput(PlayerId, UpdatedName, NextLockedAvatar),
+            CancellationToken.None);
+        await using AtariGoDbContext verification = CreateContext(connection);
+        UserProfileSnapshot? saved = await new ProfileService(verification, TimeProvider.System)
+            .GetAsync(PlayerId, CancellationToken.None);
+
+        Assert.AreEqual(expected, saved);
+    }
+
+    [TestMethod]
+    public async Task GetTopPlayersAsync_UpdatedAvatar_ReturnsUpdatedRankingAsync()
+    {
         await using SqliteConnection connection = await CreateDatabaseAsync();
         await using AtariGoDbContext context = CreateContext(connection);
         ProfileService profile = new ProfileService(context, TimeProvider.System);
-        await profile.UpdateAsync(new ProfileUpdateInput(1, "PlayerOne", 5),
+        await profile.UpdateAsync(new ProfileUpdateInput(PlayerId, OriginalName, RankingAvatar),
             CancellationToken.None);
-        LeaderboardService leaderboard = new LeaderboardService(context);
+        await using AtariGoDbContext verification = CreateContext(connection);
+        LeaderboardService leaderboard = new LeaderboardService(verification);
+        PlayerLeaderboardEntry[] expected =
+        {
+            new PlayerLeaderboardEntry(OriginalName, InitialWins, RankingAvatar)
+        };
 
-        // Act
-        IReadOnlyList<PlayerLeaderboardEntry> entries = await leaderboard
-            .GetTopPlayersAsync(10, CancellationToken.None);
+        IReadOnlyList<PlayerLeaderboardEntry> entries = await leaderboard.GetTopPlayersAsync(
+            RankingLimit, CancellationToken.None);
 
-        // Assert
-        Assert.HasCount(1, entries);
-        Assert.AreEqual(5, entries[0].AvatarId);
-        Assert.AreEqual(1, entries[0].Wins);
+        Assert.AreSequenceEqual(expected, entries);
+    }
+
+    private static UserProfileSnapshot CreateSnapshot(
+        string userName, int avatarId, int wins = InitialWins)
+    {
+        return new UserProfileSnapshot(userName, PlayerEmail) { Wins = wins, AvatarId = avatarId };
     }
 
     private static AtariGoDbContext CreateContext(SqliteConnection connection)
     {
-        DbContextOptions<AtariGoDbContext> options =
-            new DbContextOptionsBuilder<AtariGoDbContext>()
-                .UseSqlite(connection).Options;
+        DbContextOptions<AtariGoDbContext> options = new DbContextOptionsBuilder<AtariGoDbContext>()
+            .UseSqlite(connection).Options;
         return new AtariGoDbContext(options);
     }
 
-    private static async Task<SqliteConnection> CreateDatabaseAsync()
+    private static async Task<SqliteConnection> CreateDatabaseAsync(int completedWins = InitialWins)
     {
         SqliteConnection connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
@@ -167,6 +196,14 @@ public sealed class ProfileServiceTests
             INSERT INTO GamePlayers VALUES
                 (1, 1, 1, 'Won'), (2, 2, 1, 'Won');
             """);
+        for (int win = InitialWins; win < completedWins; win++)
+        {
+            int gameId = ExistingGameCount + win;
+            await context.Database.ExecuteSqlInterpolatedAsync(
+                $"INSERT INTO Games VALUES ({gameId}, 'Completed')");
+            await context.Database.ExecuteSqlInterpolatedAsync(
+                $"INSERT INTO GamePlayers VALUES ({gameId}, {gameId}, {PlayerId}, 'Won')");
+        }
         return connection;
     }
 }

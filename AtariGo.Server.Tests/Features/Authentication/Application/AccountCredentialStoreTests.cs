@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 using AtariGo.Server.Data;
 using AtariGo.Server.Data.Entities;
 using AtariGo.Server.Features.Authentication.Application;
-using AtariGo.Server.Tests.Features.Authentication.Transport.PasswordRecovery;
+using AtariGo.Server.Tests.Support;
 
 namespace AtariGo.Server.Tests.Features.Authentication.Application;
 
@@ -15,35 +15,59 @@ namespace AtariGo.Server.Tests.Features.Authentication.Application;
 public sealed class AccountCredentialStoreTests
 {
     [TestMethod]
-    public async Task LockAccountAsync_LegacyCollision_RejectsAmbiguousIdentityAsync()
+    public async Task LockAccountAsync_AmbiguousIdentifier_ReturnsNullAsync()
     {
-        await using RecoveryTestHost host = await RecoveryTestHost.CreateAsync();
-        DbContextOptions<AtariGoDbContext> options = new DbContextOptionsBuilder<AtariGoDbContext>()
-            .UseSqlServer(host.Database.ConnectionString)
-            .ConfigureWarnings(ConfigureQueryWarnings)
-            .Options;
-        await using AtariGoDbContext context = new AtariGoDbContext(options);
-        User owner = await context.Users.SingleAsync(user => user.UserName == "Owner");
-        User other = await context.Users.SingleAsync(user => user.UserName == "Other");
-        owner.Email = "a@b.co";
-        other.UserName = owner.Email;
+        await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
+        await using AtariGoDbContext context = CreateContext(database);
+        context.Users.AddRange(CreateUser("Owner", "a@b.co"),
+            CreateUser("a@b.co", "other@example.test"));
         await context.SaveChangesAsync();
-        AccountCredentialStore accounts = new AccountCredentialStore(context);
+        var accounts = new AccountCredentialStore(context);
         await using IDbContextTransaction transaction =
             await context.Database.BeginTransactionAsync();
 
-        User? ambiguous = await accounts.LockAccountAsync("a@b.co", CancellationToken.None);
-        User? byName = await accounts.LockAccountAsync("Owner", CancellationToken.None);
-        User? byEmail = await accounts.LockAccountAsync("Other@example.test",
-            CancellationToken.None);
+        User? account = await accounts.LockAccountAsync("a@b.co", CancellationToken.None);
 
-        Assert.IsNull(ambiguous);
-        Assert.AreEqual(owner.UserId, byName?.UserId);
-        Assert.AreEqual(other.UserId, byEmail?.UserId);
+        Assert.IsNull(account);
     }
 
-    private static void ConfigureQueryWarnings(WarningsConfigurationBuilder warnings)
+    [TestMethod]
+    [DataRow("Owner")]
+    [DataRow("owner@example.test")]
+    public async Task LockAccountAsync_UserNameOrEmail_ReturnsAccountAsync(string identifier)
     {
-        warnings.Throw(CoreEventId.RowLimitingOperationWithoutOrderByWarning);
+        await using SqlServerTestDatabase database = await SqlServerTestDatabase.CreateAsync();
+        await using AtariGoDbContext context = CreateContext(database);
+        User owner = CreateUser("Owner", "owner@example.test");
+        context.Users.Add(owner);
+        await context.SaveChangesAsync();
+        var accounts = new AccountCredentialStore(context);
+        await using IDbContextTransaction transaction =
+            await context.Database.BeginTransactionAsync();
+
+        User? account = await accounts.LockAccountAsync(identifier, CancellationToken.None);
+
+        Assert.AreEqual(owner.UserId, account?.UserId);
+    }
+
+    private static AtariGoDbContext CreateContext(SqlServerTestDatabase database)
+    {
+        DbContextOptions<AtariGoDbContext> options =
+            new DbContextOptionsBuilder<AtariGoDbContext>()
+                .UseSqlServer(database.ConnectionString)
+                .ConfigureWarnings(warnings => warnings.Throw(
+                    CoreEventId.RowLimitingOperationWithoutOrderByWarning)).Options;
+        return new AtariGoDbContext(options);
+    }
+
+    private static User CreateUser(string userName, string email)
+    {
+        return new User
+        {
+            UserName = userName,
+            Email = email,
+            State = DatabaseValues.AccountStates.Active,
+            RegistrationDate = DateTime.UtcNow
+        };
     }
 }

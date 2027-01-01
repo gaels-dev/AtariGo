@@ -87,6 +87,10 @@ public sealed class PublicMatchmakingService
     private async Task<bool> WaitForPreparationAsync(PublicMatchState match,
         CancellationToken cancellationToken)
     {
+        if (match.CountdownCompletion.IsCompleted)
+        {
+            return false;
+        }
         DateTimeOffset prepareAt = match.CountdownEndsAt.AddSeconds(
             -PublicGameRules.PreparationLeadSeconds);
         TimeSpan remaining = prepareAt - _timeProvider.GetUtcNow();
@@ -95,25 +99,28 @@ public sealed class PublicMatchmakingService
             return true;
         }
         using CancellationTokenSource delayCancellation =
-            CancellationTokenSource.CreateLinkedTokenSource(
-                match.CountdownCancellation.Token, cancellationToken);
-        bool completed = true;
+            CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         try
         {
             while (remaining > TimeSpan.Zero)
             {
                 TimeSpan delay = remaining < minimumCountdownDelay
                     ? minimumCountdownDelay : remaining;
-                await Task.Delay(delay, _timeProvider, delayCancellation.Token);
+                Task delayTask = Task.Delay(delay, _timeProvider, delayCancellation.Token);
+                Task completed = await Task.WhenAny(delayTask, match.CountdownCompletion);
+                if (completed == match.CountdownCompletion)
+                {
+                    return false;
+                }
+                await delayTask;
                 remaining = prepareAt - _timeProvider.GetUtcNow();
             }
+            return true;
         }
-        catch (OperationCanceledException)
-            when (match.CountdownCancellation.IsCancellationRequested)
+        finally
         {
-            completed = false;
+            await delayCancellation.CancelAsync();
         }
-        return completed;
     }
 
     private async Task PersistGamePreparationAsync(PublicMatchState match)

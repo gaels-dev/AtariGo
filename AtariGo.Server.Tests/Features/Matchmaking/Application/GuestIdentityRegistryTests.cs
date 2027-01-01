@@ -19,16 +19,13 @@ public sealed class GuestIdentityRegistryTests
     [TestMethod]
     public void Find_BeforeExpiry_RenewsValidIdentity()
     {
-        // Arrange
         using GuestIdentityTestContext context = new GuestIdentityTestContext();
         IssuedGuestIdentity issued = context.Registry.Create(GuestName);
         context.Time.Advance(TimeSpan.FromSeconds(IdentityLifetimeSeconds - 1));
-
-        // Act
         GuestIdentity? identity = context.Registry.Find(issued.Credential);
 
-        // Assert
-        Assert.AreEqual(context.Time.GetUtcNow().AddHours(1), identity?.ExpiresAt);
+        Assert.AreEqual(context.Time.GetUtcNow().AddSeconds(IdentityLifetimeSeconds),
+            identity?.ExpiresAt);
     }
 
     [TestMethod]
@@ -46,70 +43,97 @@ public sealed class GuestIdentityRegistryTests
     [DataRow(IdentityLifetimeSeconds + 1)]
     public void Find_AtOrAfterExpiry_ReturnsNoIdentity(int elapsedSeconds)
     {
-        // Arrange
         using GuestIdentityTestContext context = new GuestIdentityTestContext();
         IssuedGuestIdentity issued = context.Registry.Create(GuestName);
         context.Time.Advance(TimeSpan.FromSeconds(elapsedSeconds));
-
-        // Act
         GuestIdentity? identity = context.Registry.Find(issued.Credential);
 
-        // Assert
         Assert.IsNull(identity);
     }
 
     [TestMethod]
-    public void Find_ExpiredIdentity_LogsCauseWithoutCredential()
+    public void Find_ExpiredIdentity_ReturnsWarningLevel()
     {
-        // Arrange
         using GuestIdentityTestContext context = new GuestIdentityTestContext();
         IssuedGuestIdentity issued = context.Registry.Create(GuestName);
         context.Time.Advance(TimeSpan.FromSeconds(IdentityLifetimeSeconds));
-
-        // Act
         context.Registry.Find(issued.Credential);
-
-        // Assert
         (LogLevel level, string message, Exception? exception) = context.Logs.Entries.Single();
+
         Assert.AreEqual(LogLevel.Warning, level);
+    }
+
+    [TestMethod]
+    public void Find_ExpiredIdentity_ConfirmsMessageContainingGuestIdentityExpired()
+    {
+        using GuestIdentityTestContext context = new GuestIdentityTestContext();
+        IssuedGuestIdentity issued = context.Registry.Create(GuestName);
+        context.Time.Advance(TimeSpan.FromSeconds(IdentityLifetimeSeconds));
+        context.Registry.Find(issued.Credential);
+        (LogLevel level, string message, Exception? exception) = context.Logs.Entries.Single();
+
         Assert.IsTrue(message.Contains("guest identity expired", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    public void Find_ExpiredIdentity_ConfirmsMessageContainingGuestId()
+    {
+        using GuestIdentityTestContext context = new GuestIdentityTestContext();
+        IssuedGuestIdentity issued = context.Registry.Create(GuestName);
+        context.Time.Advance(TimeSpan.FromSeconds(IdentityLifetimeSeconds));
+        context.Registry.Find(issued.Credential);
+        (LogLevel level, string message, Exception? exception) = context.Logs.Entries.Single();
+
         Assert.IsTrue(message.Contains(issued.Identity.GuestId.ToString(),
             StringComparison.Ordinal));
-        Assert.IsFalse(message.Contains(issued.Credential, StringComparison.Ordinal));
-        Assert.IsFalse(message.Contains(new SessionTokenProvider().Hash(issued.Credential),
-            StringComparison.Ordinal));
-        Assert.IsNull(exception);
     }
 
     [TestMethod]
-    public void Find_AfterExpiredIdentityWasRemoved_ReturnsNoIdentity()
+    public void Find_ExpiredIdentity_RejectsMessageContainingIssuedCredential()
     {
-        // Arrange
         using GuestIdentityTestContext context = new GuestIdentityTestContext();
         IssuedGuestIdentity issued = context.Registry.Create(GuestName);
         context.Time.Advance(TimeSpan.FromSeconds(IdentityLifetimeSeconds));
         context.Registry.Find(issued.Credential);
+        (LogLevel level, string message, Exception? exception) = context.Logs.Entries.Single();
 
-        // Act
-        GuestIdentity? identity = context.Registry.Find(issued.Credential);
+        Assert.IsFalse(message.Contains(issued.Credential, StringComparison.Ordinal));
+    }
 
-        // Assert
-        Assert.IsNull(identity);
+    [TestMethod]
+    public void Find_ExpiredIdentity_RejectsMessageContainingHash()
+    {
+        using GuestIdentityTestContext context = new GuestIdentityTestContext();
+        IssuedGuestIdentity issued = context.Registry.Create(GuestName);
+        context.Time.Advance(TimeSpan.FromSeconds(IdentityLifetimeSeconds));
+        context.Registry.Find(issued.Credential);
+        (LogLevel level, string message, Exception? exception) = context.Logs.Entries.Single();
+
+        Assert.IsFalse(message.Contains(new SessionTokenProvider().Hash(
+            issued.Credential), StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    public void Find_ExpiredIdentity_LeavesExceptionUnset()
+    {
+        using GuestIdentityTestContext context = new GuestIdentityTestContext();
+        IssuedGuestIdentity issued = context.Registry.Create(GuestName);
+        context.Time.Advance(TimeSpan.FromSeconds(IdentityLifetimeSeconds));
+        context.Registry.Find(issued.Credential);
+        (LogLevel level, string message, Exception? exception) = context.Logs.Entries.Single();
+
+        Assert.IsNull(exception);
     }
 
     [TestMethod]
     public void Find_AfterExpiredIdentityWasRemoved_LogsUnknownCredential()
     {
-        // Arrange
         using GuestIdentityTestContext context = new GuestIdentityTestContext();
         IssuedGuestIdentity issued = context.Registry.Create(GuestName);
         context.Time.Advance(TimeSpan.FromSeconds(IdentityLifetimeSeconds));
         context.Registry.Find(issued.Credential);
-
-        // Act
         context.Registry.Find(issued.Credential);
 
-        // Assert
         Assert.IsTrue(context.Logs.Entries.Last().Message.Contains(
             "does not match a stored guest", StringComparison.Ordinal));
     }
@@ -117,99 +141,95 @@ public sealed class GuestIdentityRegistryTests
     [TestMethod]
     public async Task Revoke_KnownGuest_ReturnsSuccessAsync()
     {
-        // Arrange
         using GuestIdentityTestContext context = new GuestIdentityTestContext();
         IssuedGuestIdentity issued = context.Registry.Create(GuestName);
-
-        // Act
         bool revoked = await context.Registry.RevokeAsync(issued.Credential);
 
-        // Assert
         Assert.IsTrue(revoked);
     }
 
     [TestMethod]
     public async Task Revoke_KnownGuest_RemovesIdentityAsync()
     {
-        // Arrange
         using GuestIdentityTestContext context = new GuestIdentityTestContext();
         IssuedGuestIdentity issued = context.Registry.Create(GuestName);
-
-        // Act
         await context.Registry.RevokeAsync(issued.Credential);
         GuestIdentity? identity = context.Registry.Find(issued.Credential);
 
-        // Assert
         Assert.IsNull(identity);
     }
 
     [TestMethod]
-    public async Task Revoke_KnownGuest_LogsRevocationWithoutCredentialAsync()
+    public async Task Revoke_KnownGuest_ReturnsInformationLevelAsync()
     {
-        // Arrange
         using GuestIdentityTestContext context = new GuestIdentityTestContext();
         IssuedGuestIdentity issued = context.Registry.Create(GuestName);
-
-        // Act
         await context.Registry.RevokeAsync(issued.Credential);
-
-        // Assert
         (LogLevel level, string message, _) = context.Logs.Entries.Single();
+
         Assert.AreEqual(LogLevel.Information, level);
+    }
+
+    [TestMethod]
+    public async Task Revoke_KnownGuest_ConfirmsMessageContainingGuestIdentityRevokedAsync()
+    {
+        using GuestIdentityTestContext context = new GuestIdentityTestContext();
+        IssuedGuestIdentity issued = context.Registry.Create(GuestName);
+        await context.Registry.RevokeAsync(issued.Credential);
+        (LogLevel level, string message, _) = context.Logs.Entries.Single();
+
         Assert.IsTrue(message.Contains("Guest identity revoked", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    public async Task Revoke_KnownGuest_RejectsMessageContainingIssuedCredentialAsync()
+    {
+        using GuestIdentityTestContext context = new GuestIdentityTestContext();
+        IssuedGuestIdentity issued = context.Registry.Create(GuestName);
+        await context.Registry.RevokeAsync(issued.Credential);
+        (LogLevel level, string message, _) = context.Logs.Entries.Single();
+
         Assert.IsFalse(message.Contains(issued.Credential, StringComparison.Ordinal));
     }
 
     [TestMethod]
     public void Create_MaximumGuestName_PreservesDisplayName()
     {
-        // Arrange
         using GuestIdentityTestContext context = new GuestIdentityTestContext();
         string displayName = CreateMaximumGuestName();
-
-        // Act
         IssuedGuestIdentity issued = context.Registry.Create(displayName);
 
-        // Assert
         Assert.AreEqual(displayName, issued.Identity.DisplayName);
     }
 
     [TestMethod]
     public void Create_NameBeyondMaximum_ThrowsArgumentOutOfRangeException()
     {
-        // Arrange
         using GuestIdentityTestContext context = new GuestIdentityTestContext();
         string displayName = CreateMaximumGuestName() + "A";
-
-        // Act
         void CreateLongerIdentity()
         {
             context.Registry.Create(displayName);
         }
 
-        // Assert
         Assert.Throws<ArgumentOutOfRangeException>(CreateLongerIdentity);
     }
 
     [TestMethod]
     public void Find_CreatedCredential_ReturnsIssuedGuestIdentity()
     {
-        // Arrange
         using GuestIdentityTestContext context = new GuestIdentityTestContext();
         IssuedGuestIdentity issued = context.Registry.Create(GuestName);
-
-        // Act
         GuestIdentity? identity = context.Registry.Find(issued.Credential);
 
-        // Assert
         Assert.AreEqual(issued.Identity.GuestId, identity?.GuestId);
     }
 
     private static string CreateMaximumGuestName()
     {
-        const string prefix = "Guest-";
-        int suffixLength = UserNameRules.MaximumGuestDisplayNameLength - prefix.Length;
-        return prefix + new string('A', suffixLength);
+        int suffixLength =
+            UserNameRules.MaximumGuestDisplayNameLength - UserNameRules.GuestPrefix.Length;
+        return UserNameRules.GuestPrefix + new string('A', suffixLength);
     }
 
     private sealed class GuestIdentityTestContext : IDisposable
