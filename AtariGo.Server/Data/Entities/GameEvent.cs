@@ -13,11 +13,6 @@ public partial class GameEvent
         get; set;
     }
 
-    public long? GamePlayerId
-    {
-        get; set;
-    }
-
     public string EventType { get; set; } = null!;
 
     public string? Description
@@ -32,8 +27,4 @@ public partial class GameEvent
 
     public virtual Game Game { get; set; } = null!;
 
-    public virtual GamePlayer? GamePlayer
-    {
-        get; set;
-    }
 }

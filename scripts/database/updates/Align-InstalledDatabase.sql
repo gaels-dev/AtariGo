@@ -23,14 +23,14 @@ INSERT INTO @Tables VALUES
     (N'Profiles', N'UserId,AvatarId,LastUpdate'),
     (N'Sessions', N'SessionId,UserId,SessionTokenHash,StartedAt,LastActivityAt,ExpiresAt,State'),
     (N'AuthenticationCodes', N'AuthenticationCodeId,UserId,CodeType,CodeHash,CreatedAt,ExpiresAt,UsedAt,AttemptCount'),
-    (N'FriendRequests', N'FriendRequestId,RequesterId,RecipientId,State,RequestedAt,RespondedAt'),
+    (N'FriendRequests', N'FriendRequestId,RequesterId,RecipientId,State,RequestedAt'),
     (N'Friendships', N'UserId,FriendUserId,CreatedAt'),
-    (N'Rooms', N'RoomId,InvitationCode,CreatorId,State,CreatedAt,ExpiresAt'),
+    (N'Rooms', N'RoomId,InvitationCode,CreatorId,State,CreatedAt'),
     (N'GameConfigurations', N'GameConfigurationId,CaptureGoal,GameTimeSeconds,TurnTimeSeconds'),
     (N'Games', N'GameId,RoomId,GameConfigurationId,GameType,State,StartedAt,FinishedAt,EndReason,StateVersion'),
-    (N'GamePlayers', N'GamePlayerId,GameId,UserId,GuestName,GuestIdentityId,StoneColor,TurnOrder,CapturedStones,Result,JoinedAt,LeftAt'),
+    (N'GamePlayers', N'GamePlayerId,GameId,UserId,GuestName,GuestIdentityId,StoneColor,TurnOrder,CapturedStones,Result,JoinedAt'),
     (N'Moves', N'MoveId,GamePlayerId,TurnNumber,Row,Column,PlayedAt,CapturedStones'),
-    (N'GameEvents', N'GameEventId,GameId,GamePlayerId,EventType,Description,CreatedAt'),
+    (N'GameEvents', N'GameEventId,GameId,EventType,Description,CreatedAt'),
     (N'Reports', N'ReportId,ReporterId,ReportedUserId,GameId,Category,Description,CreatedAt'),
     (N'Sanctions', N'SanctionId,UserId,TriggeringReportId,SanctionType,Threshold,StartedAt,EndsAt,RevokedAt');
 
@@ -121,10 +121,8 @@ INSERT INTO @Checks VALUES
     (N'AuthenticationCodes', N'CK_AuthenticationCodes_AttemptCount', N'CHECK (AttemptCount >= 0)'),
     (N'FriendRequests', N'CK_FriendRequests_DifferentUsers', N'CHECK (RequesterId <> RecipientId)'),
     (N'FriendRequests', N'CK_FriendRequests_State', N'CHECK (State IN (''Pending'', ''Accepted'', ''Rejected'', ''Cancelled'', ''Expired''))'),
-    (N'FriendRequests', N'CK_FriendRequests_Response', N'CHECK ((State = ''Pending'' AND RespondedAt IS NULL) OR (State <> ''Pending'' AND RespondedAt IS NOT NULL))'),
     (N'Friendships', N'CK_Friendships_CanonicalPair', N'CHECK (UserId < FriendUserId)'),
     (N'Rooms', N'CK_Rooms_State', N'CHECK (State IN (''Waiting'', ''Active'', ''Closed'', ''Expired''))'),
-    (N'Rooms', N'CK_Rooms_Expiry', N'CHECK (ExpiresAt IS NULL OR ExpiresAt > CreatedAt)'),
     (N'GameConfigurations', N'CK_GameConfigurations_CaptureGoal', N'CHECK (CaptureGoal IN (1, 3, 5))'),
     (N'GameConfigurations', N'CK_GameConfigurations_GameTime', N'CHECK (GameTimeSeconds >= 0)'),
     (N'GameConfigurations', N'CK_GameConfigurations_TurnTime', N'CHECK (TurnTimeSeconds > 0)'),
@@ -139,7 +137,6 @@ INSERT INTO @Checks VALUES
     (N'GamePlayers', N'CK_GamePlayers_TurnOrder', N'CHECK (TurnOrder IN (1, 2))'),
     (N'GamePlayers', N'CK_GamePlayers_CapturedStones', N'CHECK (CapturedStones >= 0)'),
     (N'GamePlayers', N'CK_GamePlayers_Result', N'CHECK (Result IN (''Pending'', ''Won'', ''Lost'', ''Surrendered'', ''Abandoned''))'),
-    (N'GamePlayers', N'CK_GamePlayers_LeftAt', N'CHECK (LeftAt IS NULL OR LeftAt >= JoinedAt)'),
     (N'Moves', N'CK_Moves_TurnNumber', N'CHECK (TurnNumber > 0)'),
     (N'Moves', N'CK_Moves_Row', N'CHECK ([Row] BETWEEN 0 AND 8)'),
     (N'Moves', N'CK_Moves_Column', N'CHECK ([Column] BETWEEN 0 AND 8)'),
@@ -347,8 +344,6 @@ BEGIN TRY
         ALTER TABLE dbo.GameEvents WITH CHECK ADD CONSTRAINT FK_GameEvents_Game FOREIGN KEY (GameId)
                 REFERENCES dbo.Games (GameId);
 
-        ALTER TABLE dbo.GameEvents WITH CHECK ADD CONSTRAINT FK_GameEvents_GamePlayer FOREIGN KEY (GameId, GamePlayerId)
-                REFERENCES dbo.GamePlayers (GameId, GamePlayerId);
 
         ALTER TABLE dbo.Reports WITH CHECK ADD CONSTRAINT FK_Reports_Reporter FOREIGN KEY (ReporterId)
                 REFERENCES dbo.Users (UserId);
@@ -428,9 +423,9 @@ BEGIN TRY
     SET @ChecksRestored = 1;
 
     IF (SELECT COUNT(*) FROM sys.columns WHERE object_id IN
-        (SELECT OBJECT_ID(N'dbo.' + TableName) FROM @Tables)) <> 96
-        OR (SELECT COUNT(*) FROM sys.check_constraints) <> 43
-        OR (SELECT COUNT(*) FROM sys.foreign_keys) <> 21
+        (SELECT OBJECT_ID(N'dbo.' + TableName) FROM @Tables)) <> 92
+        OR (SELECT COUNT(*) FROM sys.check_constraints) <> 40
+        OR (SELECT COUNT(*) FROM sys.foreign_keys) <> 20
         OR (SELECT COUNT(*) FROM sys.default_constraints) <> 25
         OR (SELECT COUNT(*) FROM sys.indexes WHERE index_id > 0 AND object_id IN
             (SELECT OBJECT_ID(N'dbo.' + TableName) FROM @Tables)) <> 42

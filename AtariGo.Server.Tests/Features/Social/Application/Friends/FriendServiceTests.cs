@@ -658,11 +658,13 @@ public sealed class FriendServiceTests
     private static Task<int> SeedRequestsAsync(AtariGoDbContext context)
     {
         return context.Database.ExecuteSqlRawAsync("""
-            INSERT INTO FriendRequests VALUES
-                (1, 1, 2, 'Pending', '2026-01-01', NULL),
-                (2, 3, 2, 'Pending', '2026-01-01', NULL),
-                (3, 1, 3, 'Pending', '2026-01-01', NULL),
-                (4, 1, 2, 'Rejected', '2026-01-01', '2026-01-02');
+            INSERT INTO FriendRequests
+                (FriendRequestId, RequesterId, RecipientId, State, RequestedAt)
+            VALUES
+                (1, 1, 2, 'Pending', '2026-01-01'),
+                (2, 3, 2, 'Pending', '2026-01-01'),
+                (3, 1, 3, 'Pending', '2026-01-01'),
+                (4, 1, 2, 'Rejected', '2026-01-01');
             """);
     }
 
@@ -732,12 +734,12 @@ public sealed class FriendServiceTests
             SET IDENTITY_INSERT dbo.Users OFF;
             SET IDENTITY_INSERT dbo.FriendRequests ON;
             INSERT INTO dbo.FriendRequests
-                (FriendRequestId, RequesterId, RecipientId, State, RequestedAt, RespondedAt)
+                (FriendRequestId, RequesterId, RecipientId, State, RequestedAt)
             VALUES
-                (1, 1, 2, 'Pending', '2026-01-01', NULL),
-                (2, 3, 2, 'Pending', '2026-01-01', NULL),
-                (3, 1, 3, 'Pending', '2026-01-01', NULL),
-                (4, 1, 2, 'Rejected', '2026-01-01', '2026-01-02');
+                (1, 1, 2, 'Pending', '2026-01-01'),
+                (2, 3, 2, 'Pending', '2026-01-01'),
+                (3, 1, 3, 'Pending', '2026-01-01'),
+                (4, 1, 2, 'Rejected', '2026-01-01');
             SET IDENTITY_INSERT dbo.FriendRequests OFF;
             """);
     }
@@ -753,10 +755,12 @@ public sealed class FriendServiceTests
                 (8, 'Alfred', 'alfred@example.test', 'Active', '2026-01-01', NULL),
                 (9, 'Alberta', 'alberta@example.test', 'Inactive', '2026-01-01', NULL);
             INSERT INTO Friendships VALUES (4, 1, '2026-01-01');
-            INSERT INTO FriendRequests VALUES
-                (1, 1, 5, 'Pending', '2026-01-01', NULL),
-                (2, 6, 1, 'Pending', '2026-01-01', NULL),
-                (3, 1, 8, 'Rejected', '2026-01-01', '2026-01-02');
+            INSERT INTO FriendRequests
+                (FriendRequestId, RequesterId, RecipientId, State, RequestedAt)
+            VALUES
+                (1, 1, 5, 'Pending', '2026-01-01'),
+                (2, 6, 1, 'Pending', '2026-01-01'),
+                (3, 1, 8, 'Rejected', '2026-01-01');
             """);
     }
 

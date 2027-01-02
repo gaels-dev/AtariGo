@@ -42,14 +42,7 @@ public partial class GamePlayer
         get; set;
     }
 
-    public DateTime? LeftAt
-    {
-        get; set;
-    }
-
     public virtual Game Game { get; set; } = null!;
-
-    public virtual ICollection<GameEvent> GameEvents { get; set; } = new List<GameEvent>();
 
     public virtual ICollection<Move> Moves { get; set; } = new List<Move>();
 

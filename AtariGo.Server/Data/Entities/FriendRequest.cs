@@ -25,11 +25,6 @@ public partial class FriendRequest
         get; set;
     }
 
-    public DateTime? RespondedAt
-    {
-        get; set;
-    }
-
     public virtual User Recipient { get; set; } = null!;
 
     public virtual User Requester { get; set; } = null!;

@@ -40,5 +40,11 @@
     <None Include="..\scripts\database\tests\Legacy-UnusedData.sql"
           Link="DatabaseScripts\Legacy-UnusedData.sql"
           CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\scripts\database\updates\Remove-UnusedDatabaseColumns.sql"
+          Link="DatabaseScripts\Remove-UnusedDatabaseColumns.sql"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\scripts\database\tests\Legacy-UnusedColumns.sql"
+          Link="DatabaseScripts\Legacy-UnusedColumns.sql"
+          CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -41,7 +41,6 @@ public sealed class GamePlayerEntityConfiguration : IEntityTypeConfiguration<Gam
         entity.Property(gamePlayer => gamePlayer.JoinedAt)
             .HasPrecision(0)
             .HasDefaultValueSql("(sysutcdatetime())", "DF_GamePlayers_JoinedAt");
-        entity.Property(gamePlayer => gamePlayer.LeftAt).HasPrecision(0);
         entity.Property(gamePlayer => gamePlayer.Result)
             .HasMaxLength(20)
             .IsUnicode(false)

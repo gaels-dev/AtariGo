@@ -25,6 +25,27 @@ namespace AtariGo.Client.Tests.Features.Matchmaking.ViewModels;
 [TestCategory("Unit")]
 public sealed class SearchingOpponentViewModelTests
 {
+    private const int MaximumCountdownSeconds = 10;
+    private static readonly TimeSpan completionTimeout = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan testCountdownDuration = TimeSpan.FromHours(1);
+
+    [TestMethod]
+    [DataRow(11, MaximumCountdownSeconds)]
+    [DataRow(3600, MaximumCountdownSeconds)]
+    [DataRow(-1, 0)]
+    public async Task SearchTask_CountdownOutsideDisplayRange_ClampsSecondsAsync(
+        int remainingSeconds, int expectedSeconds)
+    {
+        await using SearchScenario scenario = new SearchScenario();
+        MatchmakingEvent countdown = CreateCountdown();
+        countdown.MatchCountdownStarted.CountdownEndsAtUnixMilliseconds = DateTimeOffset.UtcNow
+            .AddSeconds(remainingSeconds).ToUnixTimeMilliseconds();
+
+        await scenario.Matchmaking.PublishAsync(countdown);
+
+        Assert.AreEqual(expectedSeconds, scenario.ViewModel.CountdownSeconds);
+    }
+
     [TestMethod]
     public async Task SearchTask_RequeuedAfterSuspension_PreservesReasonAsync()
     {
@@ -58,9 +79,6 @@ public sealed class SearchingOpponentViewModelTests
 
         Assert.AreEqual(Resources.Lang_Btn_Accept, dialog?.ActionButtonText);
     }
-
-    private static readonly TimeSpan completionTimeout = TimeSpan.FromSeconds(5);
-    private static readonly TimeSpan testCountdownDuration = TimeSpan.FromHours(1);
 
     [TestMethod]
     [DataRow(false, 7)]

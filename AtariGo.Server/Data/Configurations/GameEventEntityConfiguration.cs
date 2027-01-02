@@ -31,9 +31,5 @@ public sealed class GameEventEntityConfiguration : IEntityTypeConfiguration<Game
             .OnDelete(DeleteBehavior.ClientSetNull)
             .HasConstraintName("FK_GameEvents_Game");
 
-        entity.HasOne(dependent => dependent.GamePlayer).WithMany(principal => principal.GameEvents)
-            .HasPrincipalKey(principal => new { principal.GameId, principal.GamePlayerId })
-            .HasForeignKey(dependent => new { dependent.GameId, dependent.GamePlayerId })
-            .HasConstraintName("FK_GameEvents_GamePlayer");
     }
 }

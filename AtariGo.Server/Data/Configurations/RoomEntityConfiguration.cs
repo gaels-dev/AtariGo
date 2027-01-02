@@ -17,7 +17,6 @@ public sealed class RoomEntityConfiguration : IEntityTypeConfiguration<Room>
         entity.Property(room => room.CreatedAt)
             .HasPrecision(0)
             .HasDefaultValueSql("(sysutcdatetime())", "DF_Rooms_CreatedAt");
-        entity.Property(room => room.ExpiresAt).HasPrecision(0);
         entity.Property(room => room.InvitationCode)
             .HasMaxLength(RoomInvitationCodeRules.MaximumLength)
             .IsUnicode(false);

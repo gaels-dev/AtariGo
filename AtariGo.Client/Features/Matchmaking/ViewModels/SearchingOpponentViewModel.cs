@@ -25,6 +25,8 @@ namespace AtariGo.Client.Features.Matchmaking.ViewModels;
 
 public sealed class SearchingOpponentViewModel : ViewModelBase, IDisposable
 {
+    private const int MaximumCountdownSeconds = 10;
+
     private static readonly TimeSpan countdownRefreshInterval =
         TimeSpan.FromSeconds(1);
 
@@ -260,7 +262,8 @@ public sealed class SearchingOpponentViewModel : ViewModelBase, IDisposable
     private void UpdateCountdownDisplay()
     {
         TimeSpan remaining = _countdownEndsAt - DateTimeOffset.UtcNow;
-        CountdownSeconds = Math.Max(0, (int)Math.Ceiling(remaining.TotalSeconds));
+        CountdownSeconds = (int)Math.Clamp(Math.Ceiling(remaining.TotalSeconds),
+            0, MaximumCountdownSeconds);
         if (remaining <= TimeSpan.Zero)
         {
             StopCountdown();

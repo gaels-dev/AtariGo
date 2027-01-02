@@ -129,7 +129,6 @@ CREATE TABLE dbo.FriendRequests
         CONSTRAINT DF_FriendRequests_State DEFAULT ('Pending'),
     RequestedAt DATETIME2(0) NOT NULL
         CONSTRAINT DF_FriendRequests_RequestedAt DEFAULT (SYSUTCDATETIME()),
-    RespondedAt DATETIME2(0) NULL,
     CONSTRAINT PK_FriendRequests PRIMARY KEY (FriendRequestId),
     CONSTRAINT FK_FriendRequests_Requester FOREIGN KEY (RequesterId)
         REFERENCES dbo.Users (UserId),
@@ -137,10 +136,7 @@ CREATE TABLE dbo.FriendRequests
         REFERENCES dbo.Users (UserId),
     CONSTRAINT CK_FriendRequests_DifferentUsers CHECK (RequesterId <> RecipientId),
     CONSTRAINT CK_FriendRequests_State
-        CHECK (State IN ('Pending', 'Accepted', 'Rejected', 'Cancelled', 'Expired')),
-    CONSTRAINT CK_FriendRequests_Response CHECK
-        ((State = 'Pending' AND RespondedAt IS NULL)
-        OR (State <> 'Pending' AND RespondedAt IS NOT NULL))
+        CHECK (State IN ('Pending', 'Accepted', 'Rejected', 'Cancelled', 'Expired'))
 );
 GO
 
@@ -184,13 +180,11 @@ CREATE TABLE dbo.Rooms
         CONSTRAINT DF_Rooms_State DEFAULT ('Waiting'),
     CreatedAt DATETIME2(0) NOT NULL
         CONSTRAINT DF_Rooms_CreatedAt DEFAULT (SYSUTCDATETIME()),
-    ExpiresAt DATETIME2(0) NULL,
     CONSTRAINT PK_Rooms PRIMARY KEY (RoomId),
     CONSTRAINT UQ_Rooms_InvitationCode UNIQUE (InvitationCode),
     CONSTRAINT FK_Rooms_Creator FOREIGN KEY (CreatorId)
         REFERENCES dbo.Users (UserId),
-    CONSTRAINT CK_Rooms_State CHECK (State IN ('Waiting', 'Active', 'Closed', 'Expired')),
-    CONSTRAINT CK_Rooms_Expiry CHECK (ExpiresAt IS NULL OR ExpiresAt > CreatedAt)
+    CONSTRAINT CK_Rooms_State CHECK (State IN ('Waiting', 'Active', 'Closed', 'Expired'))
 );
 GO
 
@@ -270,7 +264,6 @@ CREATE TABLE dbo.GamePlayers
         CONSTRAINT DF_GamePlayers_Result DEFAULT ('Pending'),
     JoinedAt DATETIME2(0) NOT NULL
         CONSTRAINT DF_GamePlayers_JoinedAt DEFAULT (SYSUTCDATETIME()),
-    LeftAt DATETIME2(0) NULL,
     CONSTRAINT PK_GamePlayers PRIMARY KEY (GamePlayerId),
     CONSTRAINT UQ_GamePlayers_Game_Player UNIQUE (GameId, GamePlayerId),
     CONSTRAINT UQ_GamePlayers_Game_Color UNIQUE (GameId, StoneColor),
@@ -287,8 +280,7 @@ CREATE TABLE dbo.GamePlayers
     CONSTRAINT CK_GamePlayers_TurnOrder CHECK (TurnOrder IN (1, 2)),
     CONSTRAINT CK_GamePlayers_CapturedStones CHECK (CapturedStones >= 0),
     CONSTRAINT CK_GamePlayers_Result
-        CHECK (Result IN ('Pending', 'Won', 'Lost', 'Surrendered', 'Abandoned')),
-    CONSTRAINT CK_GamePlayers_LeftAt CHECK (LeftAt IS NULL OR LeftAt >= JoinedAt)
+        CHECK (Result IN ('Pending', 'Won', 'Lost', 'Surrendered', 'Abandoned'))
 );
 GO
 
@@ -330,7 +322,6 @@ CREATE TABLE dbo.GameEvents
 (
     GameEventId BIGINT IDENTITY(1, 1) NOT NULL,
     GameId BIGINT NOT NULL,
-    GamePlayerId BIGINT NULL,
     EventType VARCHAR(30) NOT NULL,
     Description NVARCHAR(200) NULL,
     CreatedAt DATETIME2(0) NOT NULL
@@ -338,8 +329,6 @@ CREATE TABLE dbo.GameEvents
     CONSTRAINT PK_GameEvents PRIMARY KEY (GameEventId),
     CONSTRAINT FK_GameEvents_Game FOREIGN KEY (GameId)
         REFERENCES dbo.Games (GameId),
-    CONSTRAINT FK_GameEvents_GamePlayer FOREIGN KEY (GameId, GamePlayerId)
-        REFERENCES dbo.GamePlayers (GameId, GamePlayerId),
     CONSTRAINT CK_GameEvents_Type CHECK
         (EventType IN
             ('GameStarted', 'GameFinished', 'Capture', 'Disconnect', 'Reconnect',

@@ -22,11 +22,6 @@ public partial class Room
         get; set;
     }
 
-    public DateTime? ExpiresAt
-    {
-        get; set;
-    }
-
     public virtual User Creator { get; set; } = null!;
 
     public virtual Game? Game

@@ -5,7 +5,7 @@ public sealed class GameClockSynchronization
 {
     private const int RoundTripLegs = 2;
     private readonly TimeProvider _timeProvider;
-    private long _connectionStartedTimestamp;
+    private long? _connectionStartedTimestamp;
     private long _anchorTimestamp;
     private double _serverAnchorMilliseconds;
 
@@ -38,10 +38,10 @@ public sealed class GameClockSynchronization
         {
             estimatedNow = Math.Max(estimatedNow, EstimateServerTime(received));
         }
-        else
+        else if (_connectionStartedTimestamp is long connectionStartedTimestamp)
         {
             TimeSpan roundTrip = _timeProvider.GetElapsedTime(
-                _connectionStartedTimestamp, received);
+                connectionStartedTimestamp, received);
             estimatedNow += roundTrip.TotalMilliseconds / RoundTripLegs;
         }
         _serverAnchorMilliseconds = estimatedNow;

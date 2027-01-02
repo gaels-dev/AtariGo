@@ -126,8 +126,10 @@ históricas y ajusta tipos, tamaños, intercalaciones de texto y la intercalaci�
 de la BD a `Latin1_General_100_CI_AI_SC`. Reconstruye claves únicas, claves foráneas, valores
 predeterminados, restricciones CHECK e índices con las definiciones de instalación.
 Este archivo incluye la limpieza de las columnas históricas de partida. Antes de alinearlo,
-la BD debe tener las quince tablas actuales y no conservar `Profiles.Description`; si todavía
-contiene esos objetos obsoletos, aplicar primero [Remove-UnusedDatabaseObjects.sql](../scripts/database/updates/Remove-UnusedDatabaseObjects.sql).
+la BD debe tener las quince tablas y las columnas actuales. Si conserva las tablas obsoletas
+o `Profiles.Description`, aplicar primero [Remove-UnusedDatabaseObjects.sql](../scripts/database/updates/Remove-UnusedDatabaseObjects.sql).
+Si conserva las cuatro columnas sin uso descritas abajo, aplicar también
+[Remove-UnusedDatabaseColumns.sql](../scripts/database/updates/Remove-UnusedDatabaseColumns.sql).
 
 Respaldar la BD, detener el servidor y cerrar las demás conexiones a esa base. Abrir el
 archivo en SQL Server Management Studio, seleccionar la BD existente y ejecutarlo completo
@@ -240,15 +242,27 @@ se retiran mediante [Align-InstalledDatabase.sql](../scripts/database/updates/Al
 
 Ninguno de estos scripts se ejecuta automáticamente al iniciar el servidor.
 
+[Remove-UnusedDatabaseColumns.sql](../scripts/database/updates/Remove-UnusedDatabaseColumns.sql)
+retira únicamente `FriendRequests.RespondedAt`, `GamePlayers.LeftAt`, `Rooms.ExpiresAt` y
+`GameEvents.GamePlayerId`, junto con las tres restricciones de fecha y la FK de participante
+de evento que dependían de ellas. Conserva las tablas, las demás columnas y sus datos.
+Puede repetirse y se detiene si encuentra índices, restricciones o dependencias adicionales.
+Ejecutarlo completo con una cuenta administradora, el servidor detenido y un respaldo previo.
+
+Esta limpieza no requiere volver a configurar el usuario de BD: los permisos de los scripts
+vigentes son por tabla. Si hubiera permisos específicos sobre las columnas eliminadas, esos
+permisos desaparecen al retirarlas. El vencimiento de salas sigue controlado por `RoomEntry`
+en memoria y los eventos continúan vinculados a su partida mediante `GameEvents.GameId`.
+
 ## Estructura de la jugabilidad
 
 | Tabla | Columnas vigentes |
 | --- | --- |
 | `Games` | `GameId`, `RoomId`, `GameConfigurationId`, `GameType`, `State`, `StartedAt`, `FinishedAt`, `EndReason`, `StateVersion`. |
 | `GameConfigurations` | `GameConfigurationId`, `CaptureGoal`, `GameTimeSeconds`, `TurnTimeSeconds`. |
-| `GamePlayers` | `GamePlayerId`, `GameId`, `UserId`, `GuestName`, `GuestIdentityId`, `StoneColor`, `TurnOrder`, `CapturedStones`, `Result`, `JoinedAt`, `LeftAt`. |
+| `GamePlayers` | `GamePlayerId`, `GameId`, `UserId`, `GuestName`, `GuestIdentityId`, `StoneColor`, `TurnOrder`, `CapturedStones`, `Result`, `JoinedAt`. |
 | `Moves` | `MoveId`, `GamePlayerId`, `TurnNumber`, `Row`, `Column`, `PlayedAt`, `CapturedStones`. |
-| `GameEvents` | `GameEventId`, `GameId`, `GamePlayerId`, `EventType`, `Description`, `CreatedAt`. |
+| `GameEvents` | `GameEventId`, `GameId`, `EventType`, `Description`, `CreatedAt`. |
 
 `Games` pierde `BoardStateJson`, `CurrentTurnGamePlayerId` y `TurnDeadlineUtc`, junto con las
 restricciones e índices que los usaban. Conserva `StateVersion` como control de concurrencia
@@ -335,9 +349,8 @@ Los eventos de conexión, reconexión, desconexión y rendición identifican al 
   columna de ganador que repita ese hecho.
 - Si `GuestIdentityId` determina siempre `GuestName`, repetir el nombre en varias
   participaciones requiere separar la identidad invitada o justificar la excepción.
-- En eventos con participante, `GamePlayerId` determina `GameId`; esa duplicación permanece
-  en la estructura histórica de `GameEvents`, protegida por una FK compuesta. La escritura
-  nueva de eventos generales no utiliza participante. Resolver el diseño completo queda pendiente.
+- Los eventos generales se relacionan únicamente con su partida mediante `GameId`; no se
+  conserva una referencia a participante que el flujo actual no utiliza.
 - `TurnOrder` es redundante si negras siempre empiezan; no se clasifica automáticamente como
   violación de 3FN porque participa en claves alternativas junto con `GameId`.
 - `Sanctions.TriggeringReportId` es una clave alternativa única. La repetición del destinatario

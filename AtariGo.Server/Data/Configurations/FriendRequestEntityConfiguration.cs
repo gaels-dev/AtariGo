@@ -34,7 +34,6 @@ public sealed class FriendRequestEntityConfiguration : IEntityTypeConfiguration<
         entity.Property(friendRequest => friendRequest.RequestedAt)
             .HasPrecision(0)
             .HasDefaultValueSql("(sysutcdatetime())", "DF_FriendRequests_RequestedAt");
-        entity.Property(friendRequest => friendRequest.RespondedAt).HasPrecision(0);
         entity.Property(friendRequest => friendRequest.State)
             .HasMaxLength(20)
             .IsUnicode(false)

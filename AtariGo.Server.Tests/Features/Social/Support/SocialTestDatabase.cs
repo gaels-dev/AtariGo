@@ -51,8 +51,7 @@ internal sealed class SocialTestDatabase : IAsyncDisposable
             CREATE TABLE FriendRequests (
                 FriendRequestId INTEGER PRIMARY KEY AUTOINCREMENT,
                 RequesterId INTEGER NOT NULL, RecipientId INTEGER NOT NULL,
-                State TEXT NOT NULL DEFAULT 'Pending', RequestedAt TEXT NOT NULL,
-                RespondedAt TEXT NULL);
+                State TEXT NOT NULL DEFAULT 'Pending', RequestedAt TEXT NOT NULL);
             CREATE UNIQUE INDEX PendingPair ON FriendRequests (RequesterId, RecipientId)
                 WHERE State = 'Pending';
             CREATE TABLE Friendships (
