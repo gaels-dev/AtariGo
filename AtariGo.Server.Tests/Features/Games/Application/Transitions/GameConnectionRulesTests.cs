@@ -13,6 +13,25 @@ public sealed class GameConnectionRulesTests
         DateTimeKind.Utc);
 
     [TestMethod]
+    [DataRow(StoneColor.Black)]
+    [DataRow(StoneColor.White)]
+    public void Reconnect_ExistingExpirations_PreservesPlayersCounter(StoneColor color)
+    {
+        GameRuntimeState playing = CreatePlaying() with
+        {
+            BlackExpiredTurns = GameRuntimeState.MaximumExpiredTurnsPerPlayer - 1,
+            WhiteExpiredTurns = GameRuntimeState.MaximumExpiredTurnsPerPlayer - 1
+        };
+        GameRuntimeState paused = GameConnectionRules.Disconnect(playing, color, start);
+
+        GameRuntimeState result = GameConnectionRules.Reconnect(paused, color, start);
+        int expired = color == StoneColor.Black
+            ? result.BlackExpiredTurns : result.WhiteExpiredTurns;
+
+        Assert.AreEqual(GameRuntimeState.MaximumExpiredTurnsPerPlayer - 1, expired);
+    }
+
+    [TestMethod]
     public void Reconnect_BeforeGraceExpires_PreservesExpectedRestoredDeadlineUtc()
     {
         GameRuntimeState playing = CreatePlaying();

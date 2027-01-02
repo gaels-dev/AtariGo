@@ -8,7 +8,7 @@ namespace AtariGo.Server.Features.Rooms.Application.Invitations;
 public static class RoomInvitationEmailContent
 {
     private static readonly ResourceManager resources = new ResourceManager(
-        "AtariGo.Server.Properties.RoomInvitationEmail",
+        "AtariGo.Server.Properties.EmailResources",
         typeof(RoomInvitationEmailContent).Assembly);
 
     public static EmailMessage CreateMessage(RoomInvitationEntry invitation,

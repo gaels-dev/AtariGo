@@ -886,6 +886,7 @@
   <data name="GameBoard_Result_Cancelled" xml:space="preserve"><value>Partida cancelada: un jugador no se conectó a tiempo.</value></data>
   <data name="GameBoard_Result_Won" xml:space="preserve"><value>¡Ganaste!</value></data>
   <data name="GameBoard_Result_Lost" xml:space="preserve"><value>Perdiste.</value></data>
+  <data name="GameBoard_Result_TurnTimeoutLimit" xml:space="preserve"><value>La partida terminó porque un jugador dejó vencer tres de sus turnos sin colocar una ficha.</value></data>
   <data name="GameBoard_Result_CaptureGoal" xml:space="preserve"><value>Se alcanzó el objetivo de capturas.</value></data>
   <data name="GameBoard_Result_Surrender" xml:space="preserve"><value>La partida terminó por rendición.</value></data>
   <data name="GameBoard_Result_ConnectionTimeout" xml:space="preserve"><value>La partida terminó por tiempo de espera de conexión.</value></data>

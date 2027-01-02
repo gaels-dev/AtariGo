@@ -11,6 +11,7 @@ public sealed record GameRuntimeState
     public const int ConnectionGraceSeconds = 120;
     public const int ReconnectionGraceMilliseconds = 30000;
     public const int TurnConfirmationSeconds = 3;
+    public const int MaximumExpiredTurnsPerPlayer = 3;
 
     public GameState Board { get; init; } = new GameState();
     public string Status { get; init; } = Waiting;
@@ -19,6 +20,8 @@ public sealed record GameRuntimeState
         get; init;
     }
     public string EndReason { get; init; } = string.Empty;
+    public int BlackExpiredTurns { get; init; }
+    public int WhiteExpiredTurns { get; init; }
     public PublicGameEntry? PublicEntry { get; init; }
     public long? PausedTurnRemainingMilliseconds { get; init; }
     public DateTime? BlackReconnectDeadlineUtc { get; init; }

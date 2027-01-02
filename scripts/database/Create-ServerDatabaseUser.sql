@@ -7,6 +7,8 @@ DECLARE @LoginPassword NVARCHAR(128) = NULL;
 
 IF DB_NAME() IN (N'master', N'model', N'msdb', N'tempdb')
     THROW 51000, 'Select the AtariGo application database before running this script.', 1;
+IF ISNULL(HAS_PERMS_BY_NAME(DB_NAME(), N'DATABASE', N'CONTROL'), 0) <> 1
+    THROW 51000, 'Run this script with a database administrator account, not the application user.', 1;
 IF NULLIF(LTRIM(RTRIM(@ServerUser)), N'') IS NULL
     OR NULLIF(LTRIM(RTRIM(@ServerLogin)), N'') IS NULL
     THROW 51000, 'Set the application database user and server login names.', 1;
@@ -25,28 +27,25 @@ IF EXISTS (SELECT 1 FROM sys.database_principals
 DECLARE @Permissions TABLE
 (
     TableName SYSNAME PRIMARY KEY,
-    PermissionList NVARCHAR(40) NOT NULL,
-    ToRuntimeRole BIT NOT NULL
+    PermissionList NVARCHAR(40) NOT NULL
 );
-INSERT INTO @Permissions (TableName, PermissionList, ToRuntimeRole)
+INSERT INTO @Permissions (TableName, PermissionList)
 VALUES
-    (N'AuthenticationCodes', N'SELECT, INSERT, UPDATE', 1),
-    (N'Credentials', N'SELECT, INSERT, UPDATE', 1),
-    (N'FriendRequests', N'SELECT, INSERT, DELETE', 1),
-    (N'Friendships', N'SELECT, INSERT, DELETE', 1),
-    (N'GameConfigurations', N'SELECT, INSERT', 1),
-    (N'GameEvents', N'SELECT, INSERT', 1),
-    (N'GamePlayers', N'SELECT, INSERT, UPDATE', 1),
-    (N'Games', N'SELECT, INSERT, UPDATE', 1),
-    (N'Invitations', N'SELECT', 0),
-    (N'Moves', N'SELECT, INSERT', 1),
-    (N'Profiles', N'SELECT, INSERT, UPDATE', 1),
-    (N'Reports', N'SELECT, INSERT', 1),
-    (N'Rooms', N'SELECT, INSERT', 1),
-    (N'Sanctions', N'SELECT, INSERT', 1),
-    (N'Sessions', N'SELECT, INSERT, UPDATE', 1),
-    (N'UserPreferences', N'SELECT', 0),
-    (N'Users', N'SELECT, INSERT, UPDATE', 1);
+    (N'AuthenticationCodes', N'SELECT, INSERT, UPDATE'),
+    (N'Credentials', N'SELECT, INSERT, UPDATE'),
+    (N'FriendRequests', N'SELECT, INSERT, DELETE'),
+    (N'Friendships', N'SELECT, INSERT, DELETE'),
+    (N'GameConfigurations', N'SELECT, INSERT'),
+    (N'GameEvents', N'SELECT, INSERT'),
+    (N'GamePlayers', N'SELECT, INSERT, UPDATE'),
+    (N'Games', N'SELECT, INSERT, UPDATE'),
+    (N'Moves', N'SELECT, INSERT'),
+    (N'Profiles', N'SELECT, INSERT, UPDATE'),
+    (N'Reports', N'SELECT, INSERT'),
+    (N'Rooms', N'SELECT, INSERT'),
+    (N'Sanctions', N'SELECT, INSERT'),
+    (N'Sessions', N'SELECT, INSERT, UPDATE'),
+    (N'Users', N'SELECT, INSERT, UPDATE');
 
 IF EXISTS (SELECT 1 FROM @Permissions
     WHERE OBJECT_ID(N'dbo.' + QUOTENAME(TableName), N'U') IS NULL)
@@ -69,8 +68,9 @@ BEGIN TRY
             + QUOTENAME(@ServerLogin) + N' WITH DEFAULT_SCHEMA = dbo;';
         EXEC sys.sp_executesql @Sql;
     END;
-    IF DATABASE_PRINCIPAL_ID(N'AtariGoRuntime') IS NULL
-        CREATE ROLE AtariGoRuntime AUTHORIZATION dbo;
+    IF NOT EXISTS (SELECT 1 FROM sys.database_principals
+        WHERE name = N'AtariGoRuntime' AND type = 'R')
+        EXEC sys.sp_executesql N'CREATE ROLE AtariGoRuntime AUTHORIZATION dbo;';
     IF NOT EXISTS (SELECT 1 FROM sys.database_role_members
         WHERE role_principal_id = DATABASE_PRINCIPAL_ID(N'AtariGoRuntime')
             AND member_principal_id = DATABASE_PRINCIPAL_ID(@ServerUser))
@@ -81,7 +81,7 @@ BEGIN TRY
 
     SELECT @Sql = STRING_AGG(CONVERT(NVARCHAR(MAX), N'GRANT ' + PermissionList
         + N' ON OBJECT::dbo.' + QUOTENAME(TableName) + N' TO '
-        + CASE WHEN ToRuntimeRole = 1 THEN N'[AtariGoRuntime]' ELSE QUOTENAME(@ServerUser) END
+        + N'[AtariGoRuntime]'
         + N';'), NCHAR(10)) FROM @Permissions;
     SET @Sql = @Sql + NCHAR(10) + N'GRANT CONNECT TO ' + QUOTENAME(@ServerUser) + N';';
     EXEC sys.sp_executesql @Sql;

@@ -1,4 +1,6 @@
 using AtariGo.GameLogic.Models;
+using AtariGo.GameLogic.Rules;
+using AtariGo.Server.Data;
 
 namespace AtariGo.Server.Features.Games.Application.Transitions;
 
@@ -16,23 +18,40 @@ public static class GameClock
         {
             return CancelWaiting(runtime);
         }
-        long elapsedTicks = now.Ticks - runtime.DeadlineUtc.Ticks;
-        long periodTicks = TimeSpan.FromSeconds(seconds).Ticks;
-        long skipped = elapsedTicks / periodTicks + 1;
-        StoneColor turn = runtime.Board.CurrentTurn;
-        const int PlayersPerCycle = 2;
-        if (skipped % PlayersPerCycle != 0)
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(seconds);
+        while (!runtime.IsTerminal && runtime.DeadlineUtc <= now)
         {
-            turn = turn == StoneColor.Black ? StoneColor.White : StoneColor.Black;
+            runtime = ExpireTurn(runtime, seconds);
         }
-        return runtime with
+        return runtime;
+    }
+
+    private static GameRuntimeState ExpireTurn(GameRuntimeState runtime, int seconds)
+    {
+        bool blackTurn = runtime.Board.CurrentTurn == StoneColor.Black;
+        int black = runtime.BlackExpiredTurns + (blackTurn ? 1 : 0);
+        int white = runtime.WhiteExpiredTurns + (blackTurn ? 0 : 1);
+        StoneColor opponent = GameRulesEngine.GetOpponent(runtime.Board.CurrentTurn);
+        GameRuntimeState next = runtime with
         {
+            BlackExpiredTurns = black,
+            WhiteExpiredTurns = white,
             Board = runtime.Board with
             {
-                CurrentTurn = turn,
-                TurnNumber = checked(runtime.Board.TurnNumber + (int)skipped)
+                CurrentTurn = opponent,
+                TurnNumber = checked(runtime.Board.TurnNumber + 1)
             },
-            DeadlineUtc = runtime.DeadlineUtc.AddTicks(skipped * periodTicks)
+            DeadlineUtc = runtime.DeadlineUtc.AddSeconds(seconds)
+        };
+        if (Math.Max(black, white) < GameRuntimeState.MaximumExpiredTurnsPerPlayer)
+        {
+            return next;
+        }
+        return next with
+        {
+            Status = GameRuntimeState.Completed,
+            Board = next.Board with { Winner = opponent },
+            EndReason = DatabaseValues.GameEndReasons.TurnTimeoutLimit
         };
     }
 

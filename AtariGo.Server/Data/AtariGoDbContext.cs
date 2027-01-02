@@ -52,11 +52,6 @@ public partial class AtariGoDbContext : DbContext
         get; set;
     }
 
-    public virtual DbSet<Invitation> Invitations
-    {
-        get; set;
-    }
-
     public virtual DbSet<Move> Moves
     {
         get; set;
@@ -92,11 +87,6 @@ public partial class AtariGoDbContext : DbContext
         get; set;
     }
 
-    public virtual DbSet<UserPreference> UserPreferences
-    {
-        get; set;
-    }
-
     partial void OnModelCreatingPartial(ModelBuilder modelBuilder);
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -119,8 +109,6 @@ public partial class AtariGoDbContext : DbContext
 
         modelBuilder.ApplyConfiguration(new GamePlayerEntityConfiguration());
 
-        modelBuilder.ApplyConfiguration(new InvitationEntityConfiguration());
-
         modelBuilder.ApplyConfiguration(new MoveEntityConfiguration());
 
         modelBuilder.ApplyConfiguration(new ProfileEntityConfiguration());
@@ -134,8 +122,6 @@ public partial class AtariGoDbContext : DbContext
         modelBuilder.ApplyConfiguration(new SessionEntityConfiguration());
 
         modelBuilder.ApplyConfiguration(new UserEntityConfiguration());
-
-        modelBuilder.ApplyConfiguration(new UserPreferenceEntityConfiguration());
 
         OnModelCreatingPartial(modelBuilder);
     }

@@ -18,7 +18,6 @@ public sealed partial class GameplaySchemaTests
         await using AtariGoDbContext context = database.CreateContext();
         (string Table, string Column, string Type, int Bytes)[] columns =
         {
-            ("dbo.Profiles", "Description", "nvarchar", 400),
             ("dbo.Reports", "Description", "nvarchar", 400),
             ("dbo.GameEvents", "Description", "nvarchar", 400),
             ("dbo.GamePlayers", "GuestName", "nvarchar", 42),
@@ -27,8 +26,7 @@ public sealed partial class GameplaySchemaTests
             ("dbo.AuthenticationCodes", "CodeHash", "char", 64),
             ("dbo.Credentials", "PasswordHash", "varchar", 255),
             ("dbo.Users", "UserName", "nvarchar", 30),
-            ("dbo.Users", "Email", "nvarchar", 508),
-            ("dbo.Invitations", "RecipientEmail", "nvarchar", 508)
+            ("dbo.Users", "Email", "nvarchar", 508)
         };
         List<string> actual = new List<string>();
 

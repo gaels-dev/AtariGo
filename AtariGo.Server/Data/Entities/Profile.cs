@@ -10,11 +10,6 @@ public partial class Profile
 
     public int AvatarId { get; set; } = DatabaseValues.AvatarIds.Default;
 
-    public string? Description
-    {
-        get; set;
-    }
-
     public DateTime? LastUpdate
     {
         get; set;

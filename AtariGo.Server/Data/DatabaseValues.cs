@@ -61,6 +61,7 @@ public static class DatabaseValues
 
     public static class GameEndReasons
     {
+        public const string TurnTimeoutLimit = "TurnTimeoutLimit";
         public const string ServerRestart = "ServerRestart";
         public const string BothDisconnected = "BothDisconnected";
         public const string Surrender = "Surrender";

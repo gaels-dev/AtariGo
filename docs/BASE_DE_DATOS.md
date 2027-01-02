@@ -1,8 +1,24 @@
-# Base de datos para la jugabilidad
+# Base de datos de Atari Go
+
+
+## Organización de los scripts
+
+La raíz de `scripts/database/` contiene únicamente los dos scripts de instalación:
+[Create-AtariGo.sql](../scripts/database/Create-AtariGo.sql) y [Create-ServerDatabaseUser.sql](../scripts/database/Create-ServerDatabaseUser.sql).
+
+| Carpeta | Contenido |
+| --- | --- |
+| `scripts/database/updates/` | Limpieza de objetos sin uso, actualización del usuario, alineación del esquema y reparación de códigos históricos de sala. |
+| `scripts/database/tests/` | Preparación de LocalDB, datos del esquema antiguo para probar la actualización y concesión de lectura usada por las pruebas de permisos. |
+
+Los scripts de prueba no deben ejecutarse sobre la BD del juego. El proyecto de pruebas
+copia los SQL que necesita a `DatabaseScripts/` en su salida; las pruebas conservan esa ruta
+lógica. GitHub Actions prepara LocalDB mediante
+`scripts/database/tests/Initialize-TestLocalDb.ps1`.
 
 ## Límites de texto
 
-Las descripciones de `Profiles`, `Reports` y `GameEvents` tienen un máximo de 200 unidades
+Las descripciones de `Reports` y `GameEvents` tienen un máximo de 200 unidades
 UTF-16. `DescriptionRules` comparte esa política entre validación y mapeo. Los saltos de
 línea también cuentan y un emoji puede ocupar dos unidades. El servidor valida la longitud
 recibida antes de recortar espacios para guardar una descripción opcional.
@@ -27,8 +43,8 @@ solicitar un correo nuevo después de actualizar cliente y servidor.
 
 Una BD instalada puede conservar capacidades de texto mayores que las del modelo actual.
 No es necesario reducirlas: cliente y servidor mantienen sus validaciones de entrada.
-`Remove-LegacyGameplayColumns.sql` conserva esos tamaños. Para obtener la estructura exacta
-del archivo de instalación, `Align-InstalledDatabase.sql` sí aplica los tamaños de referencia.
+Para obtener la estructura exacta del archivo de instalación, [Align-InstalledDatabase.sql](../scripts/database/updates/Align-InstalledDatabase.sql)
+aplica los tamaños de referencia. La limpieza de objetos sin uso no reduce esos tamaños.
 
 El diálogo de reportes muestra el contador y rechaza los detalles demasiado largos antes
 del envío. El servidor devuelve `DescriptionTooLong` si recibe más de 200, incluso desde
@@ -44,7 +60,7 @@ volcar mensajes internos que puedan incluir el texto rechazado por SQL Server.
 El MFA no agrega tablas ni columnas y no requiere ejecutar una actualización SQL.
 Reutiliza `AuthenticationCodes` con el tipo `TwoFactor`, `Credentials.FailedAttempts`,
 `Credentials.LockedUntil`, `Sessions` y la consulta de sanciones. La recuperación conserva
-el tipo `PasswordReset`. `Create-AtariGo.sql` mantiene el esquema anterior al MFA.
+el tipo `PasswordReset`. [Create-AtariGo.sql](../scripts/database/Create-AtariGo.sql) mantiene el esquema anterior al MFA.
 
 Los intentos pendientes se conservan temporalmente en memoria de un único proceso del
 servidor, con un límite de 10000 (`LoginVerification:MaximumPendingLogins`) y vencimiento.
@@ -90,48 +106,35 @@ reenvío sustituye el código anterior y respeta la espera indicada.
 
 ## Actualización de perfil y avatares
 
-`Update-ProfileAvatars.sql` actualiza la BD existente para guardar `Profiles.AvatarId`
-en lugar de la imagen binaria. Asigna el avatar `1` a todos los perfiles existentes
-y crea el perfil predeterminado para las cuentas que no lo tenían. También ajusta
-`Users.UserName` a `NVARCHAR(15)` y conserva la unicidad y la restricción de nombres
-reservados. Si hay un nombre de más de 15 caracteres o un nombre reservado, detiene
-la actualización y revierte la transacción; se deben corregir esos datos antes de
-repetirla. Se puede ejecutar de nuevo después de una actualización correcta.
-
-Detener el servidor, respaldar la BD y ejecutar el script completo antes de iniciar
-la versión que usa `AvatarId`. El archivo `Create-AtariGo.sql` ya contiene el esquema
-para instalaciones nuevas y no se ejecuta sobre una BD existente. La aplicación no
-actualiza el esquema automáticamente.
-
-La jugabilidad amplía las tablas existentes `Games` y `GameEvents`. No requiere tablas
-adicionales. `Moves` conserva las jugadas y `GamePlayers` las capturas y resultados por jugador.
-El código usa exclusivamente ese esquema; no hay selección de diseños antiguos al arrancar.
+El esquema vigente utiliza `Profiles.AvatarId` y nombres de usuario de hasta quince
+caracteres. Las instalaciones nuevas ya reciben esta estructura mediante
+[Create-AtariGo.sql](../scripts/database/Create-AtariGo.sql). Las migraciones históricas de imagen binaria a identificador de avatar
+se retiraron de la carpeta de scripts; su historial permanece en Git.
 
 ## Desbloqueo de avatares
 
-`Update-AvatarUnlocks.sql` amplía la restricción de `Profiles.AvatarId` de 1–5 a 1–20
-en una BD existente que ya tiene `AvatarId`. No modifica los perfiles guardados y puede
-ejecutarse de nuevo. Respaldar la BD y detener el servidor antes de aplicarlo. Las
-instalaciones nuevas ya reciben el rango 1–20 desde `Create-AtariGo.sql`. El servidor
-cuenta las victorias en partidas completadas antes de permitir un avatar del 6 al 20:
-el avatar 6 requiere 5 victorias y cada avatar siguiente requiere 5 más.
+La restricción vigente de `Profiles.AvatarId` admite identificadores de 1 a 20.
+El servidor cuenta las victorias en partidas completadas antes de permitir un avatar del
+6 al 20: el sexto requiere cinco victorias y cada avatar siguiente requiere cinco más.
+La instalación y la alineación del esquema ya incluyen el rango vigente.
 
 ## Alineación exacta de la BD instalada
 
-`Align-InstalledDatabase.sql` actualiza la estructura auditada de la BD existente para que
-coincida con `Create-AtariGo.sql`. Conserva las tablas, filas e IDs; retira las seis columnas
+[Align-InstalledDatabase.sql](../scripts/database/updates/Align-InstalledDatabase.sql) actualiza la estructura auditada de la BD existente para que
+coincida con [Create-AtariGo.sql](../scripts/database/Create-AtariGo.sql). Conserva las tablas, filas e IDs; retira las seis columnas
 históricas y ajusta tipos, tamaños, intercalaciones de texto y la intercalación predeterminada
 de la BD a `Latin1_General_100_CI_AI_SC`. Reconstruye claves únicas, claves foráneas, valores
 predeterminados, restricciones CHECK e índices con las definiciones de instalación.
-Este archivo sustituye la limpieza parcial cuando se busca la estructura exacta; no requiere
-ejecutar previamente `Remove-LegacyGameplayColumns.sql`.
+Este archivo incluye la limpieza de las columnas históricas de partida. Antes de alinearlo,
+la BD debe tener las quince tablas actuales y no conservar `Profiles.Description`; si todavía
+contiene esos objetos obsoletos, aplicar primero [Remove-UnusedDatabaseObjects.sql](../scripts/database/updates/Remove-UnusedDatabaseObjects.sql).
 
 Respaldar la BD, detener el servidor y cerrar las demás conexiones a esa base. Abrir el
 archivo en SQL Server Management Studio, seleccionar la BD existente y ejecutarlo completo
 con una cuenta de mantenimiento que tenga `CONTROL` sobre ella. No ejecutarlo dentro de
 otra transacción ni interrumpirlo entre fases. El archivo no crea ni selecciona una BD.
 
-Si existen códigos de sala de más de 10 bytes, ejecutar primero `Fix-LegacyRoomCodes.sql`
+Si existen códigos de sala de más de 10 bytes, ejecutar primero [Fix-LegacyRoomCodes.sql](../scripts/database/updates/Fix-LegacyRoomCodes.sql)
 con el servidor detenido y la misma BD seleccionada. Sustituye solamente esos códigos por
 valores aleatorios únicos de 6 caracteres, comprobando colisiones con la intercalación de
 referencia. Conserva salas, IDs, estados y relaciones. Muestra los IDs afectados y sus códigos
@@ -159,35 +162,30 @@ cuenta del servidor se corrigen, cuando corresponda, con el archivo separado de 
 
 ## Creación y actualización de la cuenta del servidor
 
-`Create-ServerDatabaseUser.sql` crea o actualiza el usuario de BD y el rol `AtariGoRuntime`.
-También crea el login si falta y se proporciona una contraseña local. El mismo archivo
-sirve para actualizar los permisos de una cuenta existente, sin cambiar su contraseña.
-La referencia es la cuenta `AtariGoApp` auditada en la instalación: 39 concesiones al rol,
-`CONNECT` al usuario y dos concesiones directas de lectura a `Invitations` y `UserPreferences`.
+[Create-ServerDatabaseUser.sql](../scripts/database/Create-ServerDatabaseUser.sql) crea el usuario de BD y el rol `AtariGoRuntime`, o reutiliza
+los existentes. Puede crear el login si falta y se proporciona una contraseña local.
+[Update-ServerDatabaseUser.sql](../scripts/database/updates/Update-ServerDatabaseUser.sql) actualiza los permisos de un usuario existente sin cambiar
+su login ni contraseña. Ambos conceden los permisos actuales sobre quince tablas.
 
-Abrir el archivo en SQL Server Management Studio con una cuenta de mantenimiento y seleccionar
-la BD de la aplicación que ya contiene las tablas de `Create-AtariGo.sql`. Ajustar `@ServerUser`
-y `@ServerLogin` únicamente si la cuenta del servidor utiliza otros nombres. Para una instalación
-nueva sin login, establecer `@LoginPassword` solo en la copia local; no guardar contraseñas en
-Git. La cuenta de mantenimiento necesita permisos para administrar usuarios, el rol y las
-concesiones, impersonar al usuario para comprobarlas y, si falta el login, crearlo en la instancia.
+Ejecutar con una cuenta administradora que tenga `CONTROL` sobre la BD de la aplicación;
+no utilizar la cuenta limitada del servidor para realizar el mantenimiento. Configurar
+`@ServerUser` y, en el script de creación, `@ServerLogin` según corresponda. Para crear un
+login nuevo, establecer `@LoginPassword` únicamente en la copia local, sin guardarla en Git.
+La creación del login requiere además permisos de administración de la instancia.
 
-Ejecutar el archivo completo. Comprueba las tablas y el mapeo al login; aplica los cambios en
-una transacción y verifica los permisos efectivos de objetos y columnas. Si un `DENY` impide
-el acceso, revierte los cambios de esa ejecución y pide revisar los permisos existentes.
-Puede repetirse. Conserva otras concesiones y pertenencias a roles que ya tenga la cuenta.
-Después, reiniciar el servidor con esa misma instancia, BD y cuenta en su configuración privada.
+Los scripts reutilizan el rol si ya existe, comprueban la pertenencia y verifican los
+permisos efectivos de objetos y columnas. Una restricción `DENY` que impida el acceso
+provoca la reversión de las concesiones de esa ejecución. Se conservan las otras concesiones
+y pertenencias que el usuario tuviera previamente.
 
-| Tablas | Permisos de la cuenta de referencia |
+| Tablas | Permisos del rol |
 | --- | --- |
 | `AuthenticationCodes`, `Credentials`, `GamePlayers`, `Games`, `Profiles`, `Sessions`, `Users` | `SELECT`, `INSERT`, `UPDATE` |
 | `FriendRequests`, `Friendships` | `SELECT`, `INSERT`, `DELETE` |
 | `GameConfigurations`, `GameEvents`, `Moves`, `Reports`, `Rooms`, `Sanctions` | `SELECT`, `INSERT` |
-| `Invitations`, `UserPreferences` | `SELECT` |
 
-Este archivo reproduce los permisos de la cuenta de referencia. La aplicación no lo ejecuta
-automáticamente ni modifica permisos al iniciar. El script parcial de lectura siguiente
-se conserva para reparar exclusivamente las dos lecturas adicionales.
+El usuario recibe también `CONNECT`. La aplicación no ejecuta estos scripts ni cambia
+sus permisos automáticamente al iniciar.
 
 ## Diagnóstico y permisos del servidor
 
@@ -219,40 +217,28 @@ No se repiten automáticamente las escrituras; ante un fallo de BD explícito en
 el cliente cierra ese intento sin reenviar la jugada pendiente. Si se perdió la conexión
 al confirmar una escritura, el rechazo no garantiza que la BD no la haya confirmado.
 
-`Grant-ServerDatabaseReadPermissions.sql` corrige la falta de lectura detectada en
-`Invitations` y `UserPreferences`. Abrirlo en SQL Server Management Studio, seleccionar la BD
-de la aplicación y reemplazar solamente el valor de `@ServerUser` por el usuario de BD usado
-por el servidor. Ejecutarlo con una cuenta de mantenimiento capaz de conceder los permisos
-y de impersonar ese usuario para comprobar el resultado. No crea usuarios, no concede
-escritura y no incorpora al servidor a roles administrativos. Si un `DENY` impide la lectura,
-revierte los permisos de esta ejecución e indica que hay que revisar el usuario y sus roles.
+[Grant-ServerDatabaseReadPermissions.sql](../scripts/database/tests/Grant-ServerDatabaseReadPermissions.sql) está en la carpeta de pruebas. Concede y
+comprueba lectura sobre las quince tablas actuales para verificar la recuperación de un
+usuario restringido. No crea usuarios ni concede escritura; para actualizar la cuenta real
+del servidor debe utilizarse [Update-ServerDatabaseUser.sql](../scripts/database/updates/Update-ServerDatabaseUser.sql).
 
-## Limpieza de columnas antiguas
+## Actualización de una BD existente
 
-`Remove-LegacyGameplayColumns.sql` elimina exclusivamente estas columnas históricas:
+[Remove-UnusedDatabaseObjects.sql](../scripts/database/updates/Remove-UnusedDatabaseObjects.sql) elimina las tablas `UserPreferences` e `Invitations`
+y la columna `Profiles.Description`. Conserva los demás datos, incluidos los identificadores
+y avatares. La configuración de audio vive en la aplicación y las invitaciones actuales
+son temporales, por lo que no utilizan esas tablas.
 
-- `Games.CurrentTurnGamePlayerId`, `Games.BoardStateJson`, `Games.TurnDeadlineUtc`.
-- `GameEvents.ActionId`, `GameEvents.ActionRequestJson`, `GameEvents.ActionResultJson`.
+Detener el servidor y respaldar la BD antes de ejecutar el archivo completo con una cuenta
+administradora, seleccionando la BD existente. El script utiliza una transacción, puede
+repetirse y se detiene ante dependencias externas que necesiten revisión.
 
-Respaldar la BD, detener el servidor y seleccionar la base de la aplicación en SQL Server
-Management Studio antes de ejecutar el archivo completo. Usar una cuenta de mantenimiento
-con `VIEW DEFINITION` de la BD y permisos para alterar las tablas y dependencias afectadas.
-El script no selecciona una instancia ni una base por su cuenta y rechaza bases del sistema.
+Después, ejecutar [Update-ServerDatabaseUser.sql](../scripts/database/updates/Update-ServerDatabaseUser.sql) con el usuario de BD configurado para
+el servidor. La alineación completa es una operación independiente y no es necesaria
+para esta limpieza. Las seis columnas antiguas de estado y acciones de partida, si existen,
+se retiran mediante [Align-InstalledDatabase.sql](../scripts/database/updates/Align-InstalledDatabase.sql).
 
-Retira las claves foráneas, restricciones CHECK, valores predeterminados e índices que
-utilizan esas columnas. Si encuentra vistas, rutinas o columnas calculadas dependientes,
-se detiene para que se revisen; otros impedimentos SQL también revierten la transacción.
-Puede repetirse: las columnas ya retiradas no se vuelven a crear.
-
-No elimina filas ni cambia movimientos, resultados, cuentas, reportes o capacidades de
-texto. El contenido de las seis columnas retiradas y sus dependencias sí desaparece; el
-respaldo permite conservarlo. No reconstruye ni transforma partidas antiguas para adaptarlas
-a las reglas actuales. La aplicación vigente utiliza `Moves` para reconstruir el tablero.
-
-Para una instalación nueva, utilizar `Create-AtariGo.sql`. Para actualizar una BD existente,
-utilizar `Align-InstalledDatabase.sql`; si solo se requiere retirar las columnas antiguas,
-utilizar `Remove-LegacyGameplayColumns.sql`. Ninguno de estos scripts se ejecuta
-automáticamente al iniciar la aplicación.
+Ninguno de estos scripts se ejecuta automáticamente al iniciar el servidor.
 
 ## Estructura de la jugabilidad
 
@@ -278,11 +264,9 @@ posiciones mediante el motor del juego. La reconstrucción requiere los movimien
 ordenados por turno y las mismas reglas. Un cambio futuro de reglas requiere versionarlas.
 El historial de la interfaz conserva su resumen actual sin añadir una pantalla de repetición.
 
-Las tablas `Users`, `Credentials`, `Profiles`, `UserPreferences`, `Sessions`,
-`AuthenticationCodes`, `FriendRequests`, `Friendships`, `Rooms`, `Invitations`, `Reports` y
-`Sanctions` mantienen su estructura. `Invitations` ya exige mediante
-`CK_Invitations_Recipient` un destinatario usuario o correo según `InvitationType`; ese mapeo
-se incorpora también a EF Core.
+Las tablas vigentes de cuentas, perfiles, sesiones, relaciones sociales, salas, reportes y
+sanciones se mantienen en el modelo. `UserPreferences`, `Invitations` y `Profiles.Description`
+se retiraron del esquema; las bases existentes utilizan el script de limpieza indicado arriba.
 
 ## Estado activo y cierre por reinicio
 
@@ -361,8 +345,7 @@ Los eventos de conexión, reconexión, desconexión y rendición identifican al 
   coincida con el usuario reportado, aunque el servicio lo asigna correctamente.
 - El servicio comprueba que el autor y destinatario de un reporte participaron en la partida;
   las FKs actuales no garantizan esa membresía por sí solas.
-- El flujo vigente de invitaciones vive en memoria. Si la tabla `Invitations` se utilizara
-  exclusivamente con el creador como remitente, revisar la dependencia `RoomId -> SenderId`.
+- El flujo vigente de invitaciones vive en memoria y no utiliza una tabla SQL de invitaciones.
 - `GameTimeSeconds` se conserva por compatibilidad histórica; el reloj usa `TurnTimeSeconds`.
 - La unicidad actual de `Moves` es por participante y turno. La exclusión de dos jugadas del
   mismo turno de partida se garantiza por el coordinador y la versión SQL. Una escritura
@@ -373,7 +356,7 @@ integridad. Una excepción justificada no convierte una tabla en 3FN.
 
 ## Instalación nueva
 
-`Create-AtariGo.sql` crea directamente el esquema final, sin estructuras transitorias.
+[Create-AtariGo.sql](../scripts/database/Create-AtariGo.sql) crea directamente el esquema final, sin estructuras transitorias.
 Se usa únicamente al instalar desde cero. Crea `AtariGoDB`, las tablas actuales, sus índices
 y restricciones; no crea cuentas de jugador ni contraseñas SQL.
 No ejecutar este archivo sobre la BD que se quiere actualizar.
@@ -395,7 +378,7 @@ dotnet test .\AtariGo.slnx --no-build
 Las pruebas `SqlServer` usan Windows y SQL Server LocalDB `(localdb)\MSSQLLocalDB`.
 Crean bases temporales `AtariGoGameplayTest_...` y las eliminan al terminar, sin utilizar
 la conexión privada de la aplicación. Comprueban la creación del esquema relacional desde
-`Create-AtariGo.sql`, la limpieza de columnas y sus dependencias, los permisos de lectura y
+[Create-AtariGo.sql](../scripts/database/Create-AtariGo.sql), la limpieza de objetos sin uso y sus dependencias, los permisos de lectura y
 los servicios que acceden a SQL Server. Las pruebas de permisos crean un login y un usuario
 temporales, que retiran al terminar. Las pruebas de persistencia restantes
 usan SQLite aislado y las de dúplex HTTP/2

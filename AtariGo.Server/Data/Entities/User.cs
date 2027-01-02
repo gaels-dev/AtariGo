@@ -57,14 +57,6 @@ public partial class User
 
     public virtual ICollection<GamePlayer> GamePlayers { get; set; } = new List<GamePlayer>();
 
-    public virtual ICollection<Invitation> InvitationRecipients
-    {
-        get; set;
-    }
-        = new List<Invitation>();
-
-    public virtual ICollection<Invitation> InvitationSenders { get; set; } = new List<Invitation>();
-
     public virtual Profile? Profile
     {
         get; set;
@@ -80,8 +72,4 @@ public partial class User
 
     public virtual ICollection<Session> Sessions { get; set; } = new List<Session>();
 
-    public virtual UserPreference? UserPreference
-    {
-        get; set;
-    }
 }

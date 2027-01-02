@@ -13,7 +13,7 @@ public sealed class AuthenticationEmailContent
 
     private AuthenticationEmailContent(string feature)
     {
-        _resources = new ResourceManager("AtariGo.Server.Properties." + feature + "Email",
+        _resources = new ResourceManager("AtariGo.Server.Properties.EmailResources",
             typeof(AuthenticationEmailContent).Assembly);
         _prefix = feature + "_Email_";
     }

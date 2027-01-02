@@ -886,6 +886,7 @@
   <data name="GameBoard_Result_Cancelled" xml:space="preserve"><value>Partie abgebrochen: Ein Spieler hat sich nicht rechtzeitig verbunden.</value></data>
   <data name="GameBoard_Result_Won" xml:space="preserve"><value>Du hast gewonnen!</value></data>
   <data name="GameBoard_Result_Lost" xml:space="preserve"><value>Du hast verloren.</value></data>
+  <data name="GameBoard_Result_TurnTimeoutLimit" xml:space="preserve"><value>Die Partie endete, weil ein Spieler drei seiner Züge ohne Setzen eines Steins verstreichen ließ.</value></data>
   <data name="GameBoard_Result_CaptureGoal" xml:space="preserve"><value>Das Fangziel wurde erreicht.</value></data>
   <data name="GameBoard_Result_Surrender" xml:space="preserve"><value>Die Partie endete durch Aufgabe.</value></data>
   <data name="GameBoard_Result_ConnectionTimeout" xml:space="preserve"><value>Die Partie endete aufgrund einer Verbindungszeitüberschreitung.</value></data>

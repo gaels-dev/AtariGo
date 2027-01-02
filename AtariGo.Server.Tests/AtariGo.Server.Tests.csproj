@@ -22,11 +22,23 @@
     <None Include="..\scripts\database\Create-AtariGo.sql"
           Link="DatabaseScripts\Create-AtariGo.sql"
           CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\scripts\database\Remove-LegacyGameplayColumns.sql"
-          Link="DatabaseScripts\Remove-LegacyGameplayColumns.sql"
-          CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\scripts\database\Grant-ServerDatabaseReadPermissions.sql"
+    <None Include="..\scripts\database\tests\Grant-ServerDatabaseReadPermissions.sql"
           Link="DatabaseScripts\Grant-ServerDatabaseReadPermissions.sql"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\scripts\database\Create-ServerDatabaseUser.sql"
+          Link="DatabaseScripts\Create-ServerDatabaseUser.sql"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\scripts\database\updates\Update-ServerDatabaseUser.sql"
+          Link="DatabaseScripts\Update-ServerDatabaseUser.sql"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\scripts\database\updates\Remove-UnusedDatabaseObjects.sql"
+          Link="DatabaseScripts\Remove-UnusedDatabaseObjects.sql"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\scripts\database\updates\Align-InstalledDatabase.sql"
+          Link="DatabaseScripts\Align-InstalledDatabase.sql"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\scripts\database\tests\Legacy-UnusedData.sql"
+          Link="DatabaseScripts\Legacy-UnusedData.sql"
           CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

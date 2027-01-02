@@ -34,5 +34,4 @@ public partial class Room
         get; set;
     }
 
-    public virtual ICollection<Invitation> Invitations { get; set; } = new List<Invitation>();
 }

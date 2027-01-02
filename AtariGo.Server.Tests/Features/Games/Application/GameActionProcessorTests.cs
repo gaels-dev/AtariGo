@@ -1,7 +1,9 @@
+using AtariGo.GameLogic.Models;
 using AtariGo.GameLogic.Rules;
 using AtariGo.Server.Data;
 using AtariGo.Server.Data.Entities;
 using AtariGo.Server.Features.Games.Application;
+using AtariGo.Server.Features.Games.Application.Transitions;
 
 namespace AtariGo.Server.Tests.Features.Games.Application;
 
@@ -12,6 +14,39 @@ public sealed class GameActionProcessorTests
     private const int TurnTimeSeconds = 30;
     private const long CurrentVersion = 1;
     private static readonly DateTime now = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+
+    [TestMethod]
+    public void Apply_ValidMove_PreservesAccumulatedExpirations()
+    {
+        GameActionContext context = CreateContext();
+        context.Runtime = context.Runtime with
+        {
+            BlackExpiredTurns = GameRuntimeState.MaximumExpiredTurnsPerPlayer - 1
+        };
+        var processor = new GameActionProcessor(new GameRulesEngine());
+
+        processor.Apply(context);
+        GameRuntimeState result = GameClock.Advance(context.Runtime,
+            now.AddSeconds(TurnTimeSeconds * GameSessionRules.PlayerCount), TurnTimeSeconds);
+
+        Assert.AreEqual(StoneColor.White, result.Board.Winner);
+    }
+
+    [TestMethod]
+    public void Apply_ThirdExpiration_RejectsLateMove()
+    {
+        GameActionContext context = CreateContext();
+        context.Runtime = context.Runtime with
+        {
+            BlackExpiredTurns = GameRuntimeState.MaximumExpiredTurnsPerPlayer - 1
+        };
+        context.Now = context.Runtime.DeadlineUtc;
+        var processor = new GameActionProcessor(new GameRulesEngine());
+
+        GameActionResult result = processor.Apply(context);
+
+        Assert.AreEqual("Finished", result.Rejection);
+    }
 
     [TestMethod]
     public void Apply_ValidMove_AcceptsAction()

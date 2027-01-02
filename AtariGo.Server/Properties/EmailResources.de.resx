@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms</value>
+  </resheader>
+  <data name="Login_Email_Subject" xml:space="preserve">
+    <value>Atari Go - Anmeldebestätigung</value>
+  </data>
+  <data name="Login_Email_Body" xml:space="preserve">
+    <value>Dein Anmeldecode: {0}
+
+{1} Minuten gültig. Teile diesen Code nicht.
+
+Falls du diese Anmeldung nicht angefordert hast, ignoriere diese E-Mail.</value>
+  </data>
+  <data name="Recovery_Email_Subject" xml:space="preserve">
+    <value>Atari Go - Passwortwiederherstellung</value>
+  </data>
+  <data name="Recovery_Email_Body" xml:space="preserve">
+    <value>Atari Go
+
+Dein Wiederherstellungscode: {0}
+
+{1} Minuten gültig. Gib diesen Code nicht weiter.
+
+Falls du dies nicht angefordert hast, ignoriere diese E-Mail.</value>
+  </data>
+  <data name="Registration_Email_Subject" xml:space="preserve">
+    <value>Atari Go - E-Mail-Adresse bestätigen</value>
+  </data>
+  <data name="Registration_Email_Body" xml:space="preserve">
+    <value>Dein Code zur Kontoerstellung: {0}
+
+Gültig für {1} Minuten. Dein Konto wird erst erstellt, wenn du diesen Code bestätigst.
+
+Teile diesen Code nicht. Falls du diese Registrierung nicht angefordert hast, ignoriere diese E-Mail.</value>
+  </data>
+  <data name="RoomInvitation_Email_Subject" xml:space="preserve">
+    <value>Atari Go - Einladung in einen privaten Raum</value>
+  </data>
+  <data name="RoomInvitation_Email_Body" xml:space="preserve">
+    <value>{0} lädt dich zu Atari Go ein.
+
+Raumcode: {1}
+
+Melde dich an, wähle Mit Code beitreten und gib diesen Code ein.
+Du kannst beitreten, solange der Raum verfügbar und ein Platz frei ist. Diese E-Mail reserviert keinen Platz.
+
+Wenn du diese Einladung nicht erwartet hast, kannst du sie ignorieren.</value>
+  </data>
+</root>

@@ -20,14 +20,12 @@ DECLARE @Tables TABLE (TableName SYSNAME, ColumnNames NVARCHAR(MAX));
 INSERT INTO @Tables VALUES
     (N'Users', N'UserId,UserName,Email,State,RegistrationDate,LastUpdate'),
     (N'Credentials', N'UserId,PasswordHash,PasswordChangedAt,FailedAttempts,LockedUntil'),
-    (N'Profiles', N'UserId,AvatarId,Description,LastUpdate'),
+    (N'Profiles', N'UserId,AvatarId,LastUpdate'),
     (N'Sessions', N'SessionId,UserId,SessionTokenHash,StartedAt,LastActivityAt,ExpiresAt,State'),
     (N'AuthenticationCodes', N'AuthenticationCodeId,UserId,CodeType,CodeHash,CreatedAt,ExpiresAt,UsedAt,AttemptCount'),
-    (N'UserPreferences', N'UserId,SoundEnabled,MusicEnabled'),
     (N'FriendRequests', N'FriendRequestId,RequesterId,RecipientId,State,RequestedAt,RespondedAt'),
     (N'Friendships', N'UserId,FriendUserId,CreatedAt'),
     (N'Rooms', N'RoomId,InvitationCode,CreatorId,State,CreatedAt,ExpiresAt'),
-    (N'Invitations', N'InvitationId,RoomId,SenderId,RecipientId,RecipientEmail,InvitationType,State,CreatedAt,RespondedAt'),
     (N'GameConfigurations', N'GameConfigurationId,CaptureGoal,GameTimeSeconds,TurnTimeSeconds'),
     (N'Games', N'GameId,RoomId,GameConfigurationId,GameType,State,StartedAt,FinishedAt,EndReason,StateVersion'),
     (N'GamePlayers', N'GamePlayerId,GameId,UserId,GuestName,GuestIdentityId,StoneColor,TurnOrder,CapturedStones,Result,JoinedAt,LeftAt'),
@@ -36,10 +34,10 @@ INSERT INTO @Tables VALUES
     (N'Reports', N'ReportId,ReporterId,ReportedUserId,GameId,Category,Description,CreatedAt'),
     (N'Sanctions', N'SanctionId,UserId,TriggeringReportId,SanctionType,Threshold,StartedAt,EndsAt,RevokedAt');
 
-IF (SELECT COUNT(*) FROM sys.tables WHERE is_ms_shipped = 0) <> 17
+IF (SELECT COUNT(*) FROM sys.tables WHERE is_ms_shipped = 0) <> 15
     OR EXISTS (SELECT 1 FROM @Tables AS expected
         WHERE OBJECT_ID(N'dbo.' + expected.TableName, N'U') IS NULL)
-    THROW 51000, 'The database must contain the 17 audited AtariGo tables. No changes were made.', 1;
+    THROW 51000, 'The database must contain the 15 audited AtariGo tables. No changes were made.', 1;
 IF EXISTS (SELECT 1 FROM @Tables AS expected
     CROSS APPLY STRING_SPLIT(expected.ColumnNames, N',') AS required
     WHERE COL_LENGTH(N'dbo.' + expected.TableName, required.value) IS NULL)
@@ -65,7 +63,6 @@ INSERT INTO @TextColumns VALUES
     (N'Users', N'Email', 508),
     (N'Users', N'State', 20),
     (N'Credentials', N'PasswordHash', 255),
-    (N'Profiles', N'Description', 400),
     (N'Sessions', N'SessionTokenHash', 64),
     (N'Sessions', N'State', 20),
     (N'AuthenticationCodes', N'CodeType', 30),
@@ -73,9 +70,6 @@ INSERT INTO @TextColumns VALUES
     (N'FriendRequests', N'State', 20),
     (N'Rooms', N'InvitationCode', 10),
     (N'Rooms', N'State', 20),
-    (N'Invitations', N'RecipientEmail', 508),
-    (N'Invitations', N'InvitationType', 20),
-    (N'Invitations', N'State', 20),
     (N'Games', N'GameType', 20),
     (N'Games', N'State', 20),
     (N'Games', N'EndReason', 30),
@@ -131,11 +125,6 @@ INSERT INTO @Checks VALUES
     (N'Friendships', N'CK_Friendships_CanonicalPair', N'CHECK (UserId < FriendUserId)'),
     (N'Rooms', N'CK_Rooms_State', N'CHECK (State IN (''Waiting'', ''Active'', ''Closed'', ''Expired''))'),
     (N'Rooms', N'CK_Rooms_Expiry', N'CHECK (ExpiresAt IS NULL OR ExpiresAt > CreatedAt)'),
-    (N'Invitations', N'CK_Invitations_Type', N'CHECK (InvitationType IN (''User'', ''Email''))'),
-    (N'Invitations', N'CK_Invitations_Recipient', N'CHECK ((InvitationType = ''User'' AND RecipientId IS NOT NULL AND RecipientEmail IS NULL) OR (InvitationType = ''Email'' AND RecipientId IS NULL AND RecipientEmail IS NOT NULL))'),
-    (N'Invitations', N'CK_Invitations_NotSelf', N'CHECK (RecipientId IS NULL OR SenderId <> RecipientId)'),
-    (N'Invitations', N'CK_Invitations_State', N'CHECK (State IN (''Pending'', ''Accepted'', ''Rejected'', ''Cancelled'', ''Expired''))'),
-    (N'Invitations', N'CK_Invitations_Response', N'CHECK ((State = ''Pending'' AND RespondedAt IS NULL) OR (State <> ''Pending'' AND RespondedAt IS NOT NULL))'),
     (N'GameConfigurations', N'CK_GameConfigurations_CaptureGoal', N'CHECK (CaptureGoal IN (1, 3, 5))'),
     (N'GameConfigurations', N'CK_GameConfigurations_GameTime', N'CHECK (GameTimeSeconds >= 0)'),
     (N'GameConfigurations', N'CK_GameConfigurations_TurnTime', N'CHECK (TurnTimeSeconds > 0)'),
@@ -171,9 +160,6 @@ SELECT @CreateChecks = STRING_AGG(CONVERT(NVARCHAR(MAX), N'ALTER TABLE dbo.'
 DECLARE @CreateFilteredIndexes NVARCHAR(MAX) = N'CREATE UNIQUE INDEX UX_FriendRequests_PendingPair
     ON dbo.FriendRequests (RequesterId, RecipientId)
     WHERE State = ''Pending'';
-CREATE INDEX IX_Invitations_Recipient_State
-    ON dbo.Invitations (RecipientId, State)
-    WHERE RecipientId IS NOT NULL;
 CREATE UNIQUE INDEX UX_Games_RoomId
     ON dbo.Games (RoomId)
     WHERE RoomId IS NOT NULL;
@@ -213,7 +199,7 @@ BEGIN TRY
         ALTER TABLE dbo.Users ALTER COLUMN [Email] NVARCHAR(254) COLLATE Latin1_General_100_CI_AI_SC NOT NULL;
         ALTER TABLE dbo.Users ALTER COLUMN [State] VARCHAR(20) COLLATE Latin1_General_100_CI_AI_SC NOT NULL;
         ALTER TABLE dbo.Credentials ALTER COLUMN [PasswordHash] VARCHAR(255) COLLATE Latin1_General_100_CI_AI_SC NOT NULL;
-        ALTER TABLE dbo.Profiles ALTER COLUMN [Description] NVARCHAR(200) COLLATE Latin1_General_100_CI_AI_SC NULL;
+
         ALTER TABLE dbo.Sessions ALTER COLUMN [SessionTokenHash] CHAR(64) COLLATE Latin1_General_100_CI_AI_SC NOT NULL;
         ALTER TABLE dbo.Sessions ALTER COLUMN [State] VARCHAR(20) COLLATE Latin1_General_100_CI_AI_SC NOT NULL;
         ALTER TABLE dbo.AuthenticationCodes ALTER COLUMN [CodeType] VARCHAR(30) COLLATE Latin1_General_100_CI_AI_SC NOT NULL;
@@ -221,9 +207,7 @@ BEGIN TRY
         ALTER TABLE dbo.FriendRequests ALTER COLUMN [State] VARCHAR(20) COLLATE Latin1_General_100_CI_AI_SC NOT NULL;
         ALTER TABLE dbo.Rooms ALTER COLUMN [InvitationCode] VARCHAR(10) COLLATE Latin1_General_100_CI_AI_SC NOT NULL;
         ALTER TABLE dbo.Rooms ALTER COLUMN [State] VARCHAR(20) COLLATE Latin1_General_100_CI_AI_SC NOT NULL;
-        ALTER TABLE dbo.Invitations ALTER COLUMN [RecipientEmail] NVARCHAR(254) COLLATE Latin1_General_100_CI_AI_SC NULL;
-        ALTER TABLE dbo.Invitations ALTER COLUMN [InvitationType] VARCHAR(20) COLLATE Latin1_General_100_CI_AI_SC NOT NULL;
-        ALTER TABLE dbo.Invitations ALTER COLUMN [State] VARCHAR(20) COLLATE Latin1_General_100_CI_AI_SC NOT NULL;
+
         ALTER TABLE dbo.Games ALTER COLUMN [GameType] VARCHAR(20) COLLATE Latin1_General_100_CI_AI_SC NOT NULL;
         ALTER TABLE dbo.Games ALTER COLUMN [State] VARCHAR(20) COLLATE Latin1_General_100_CI_AI_SC NOT NULL;
         ALTER TABLE dbo.Games ALTER COLUMN [EndReason] VARCHAR(30) COLLATE Latin1_General_100_CI_AI_SC NULL;
@@ -266,10 +250,6 @@ BEGIN TRY
 
         ALTER TABLE dbo.AuthenticationCodes ADD CONSTRAINT DF_AuthenticationCodes_AttemptCount DEFAULT (0) FOR [AttemptCount];
 
-        ALTER TABLE dbo.UserPreferences ADD CONSTRAINT DF_UserPreferences_SoundEnabled DEFAULT (1) FOR [SoundEnabled];
-
-        ALTER TABLE dbo.UserPreferences ADD CONSTRAINT DF_UserPreferences_MusicEnabled DEFAULT (1) FOR [MusicEnabled];
-
         ALTER TABLE dbo.FriendRequests ADD CONSTRAINT DF_FriendRequests_State DEFAULT ('Pending') FOR [State];
 
         ALTER TABLE dbo.FriendRequests ADD CONSTRAINT DF_FriendRequests_RequestedAt DEFAULT (SYSUTCDATETIME()) FOR [RequestedAt];
@@ -279,10 +259,6 @@ BEGIN TRY
         ALTER TABLE dbo.Rooms ADD CONSTRAINT DF_Rooms_State DEFAULT ('Waiting') FOR [State];
 
         ALTER TABLE dbo.Rooms ADD CONSTRAINT DF_Rooms_CreatedAt DEFAULT (SYSUTCDATETIME()) FOR [CreatedAt];
-
-        ALTER TABLE dbo.Invitations ADD CONSTRAINT DF_Invitations_State DEFAULT ('Pending') FOR [State];
-
-        ALTER TABLE dbo.Invitations ADD CONSTRAINT DF_Invitations_CreatedAt DEFAULT (SYSUTCDATETIME()) FOR [CreatedAt];
 
         ALTER TABLE dbo.GameConfigurations ADD CONSTRAINT DF_GameConfigurations_CaptureGoal DEFAULT (1) FOR [CaptureGoal];
 
@@ -338,9 +314,6 @@ BEGIN TRY
         ALTER TABLE dbo.AuthenticationCodes WITH CHECK ADD CONSTRAINT FK_AuthenticationCodes_User FOREIGN KEY (UserId)
                 REFERENCES dbo.Users (UserId);
 
-        ALTER TABLE dbo.UserPreferences WITH CHECK ADD CONSTRAINT FK_UserPreferences_User FOREIGN KEY (UserId)
-                REFERENCES dbo.Users (UserId);
-
         ALTER TABLE dbo.FriendRequests WITH CHECK ADD CONSTRAINT FK_FriendRequests_Requester FOREIGN KEY (RequesterId)
                 REFERENCES dbo.Users (UserId);
 
@@ -354,15 +327,6 @@ BEGIN TRY
                 REFERENCES dbo.Users (UserId);
 
         ALTER TABLE dbo.Rooms WITH CHECK ADD CONSTRAINT FK_Rooms_Creator FOREIGN KEY (CreatorId)
-                REFERENCES dbo.Users (UserId);
-
-        ALTER TABLE dbo.Invitations WITH CHECK ADD CONSTRAINT FK_Invitations_Room FOREIGN KEY (RoomId)
-                REFERENCES dbo.Rooms (RoomId);
-
-        ALTER TABLE dbo.Invitations WITH CHECK ADD CONSTRAINT FK_Invitations_Sender FOREIGN KEY (SenderId)
-                REFERENCES dbo.Users (UserId);
-
-        ALTER TABLE dbo.Invitations WITH CHECK ADD CONSTRAINT FK_Invitations_Recipient FOREIGN KEY (RecipientId)
                 REFERENCES dbo.Users (UserId);
 
         ALTER TABLE dbo.Games WITH CHECK ADD CONSTRAINT FK_Games_Room FOREIGN KEY (RoomId)
@@ -417,11 +381,6 @@ BEGIN TRY
 
         CREATE INDEX IX_Rooms_Creator_State ON dbo.Rooms (CreatorId, State);
 
-        CREATE INDEX IX_Invitations_Room_State ON dbo.Invitations (RoomId, State);
-
-        CREATE INDEX IX_Invitations_Sender_Created
-            ON dbo.Invitations (SenderId, CreatedAt DESC);
-
         CREATE INDEX IX_Games_Configuration ON dbo.Games (GameConfigurationId);
 
         CREATE INDEX IX_Games_State_Type ON dbo.Games (State, GameType);
@@ -469,12 +428,12 @@ BEGIN TRY
     SET @ChecksRestored = 1;
 
     IF (SELECT COUNT(*) FROM sys.columns WHERE object_id IN
-        (SELECT OBJECT_ID(N'dbo.' + TableName) FROM @Tables)) <> 109
-        OR (SELECT COUNT(*) FROM sys.check_constraints) <> 48
-        OR (SELECT COUNT(*) FROM sys.foreign_keys) <> 25
-        OR (SELECT COUNT(*) FROM sys.default_constraints) <> 29
+        (SELECT OBJECT_ID(N'dbo.' + TableName) FROM @Tables)) <> 96
+        OR (SELECT COUNT(*) FROM sys.check_constraints) <> 43
+        OR (SELECT COUNT(*) FROM sys.foreign_keys) <> 21
+        OR (SELECT COUNT(*) FROM sys.default_constraints) <> 25
         OR (SELECT COUNT(*) FROM sys.indexes WHERE index_id > 0 AND object_id IN
-            (SELECT OBJECT_ID(N'dbo.' + TableName) FROM @Tables)) <> 47
+            (SELECT OBJECT_ID(N'dbo.' + TableName) FROM @Tables)) <> 42
         THROW 51000, 'Final schema counts differ from Create-AtariGo.sql. Review the database.', 1;
     PRINT N'Schema aligned with Create-AtariGo.sql. Existing rows and IDs were preserved.';
 END TRY

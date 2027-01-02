@@ -1,3 +1,4 @@
+using AtariGo.GameLogic.Models;
 using AtariGo.Server.Features.Games.Application;
 
 namespace AtariGo.Server.Tests.Features.Games.Application;
@@ -6,6 +7,18 @@ namespace AtariGo.Server.Tests.Features.Games.Application;
 [TestCategory("Unit")]
 public sealed class GameRuntimeStateTests
 {
+    [TestMethod]
+    [DataRow(StoneColor.Black)]
+    [DataRow(StoneColor.White)]
+    public void CreateInitial_NewGame_StartsWithoutExpiredTurns(StoneColor color)
+    {
+        DateTime now = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+
+        GameRuntimeState state = GameRuntimeState.CreateInitial(1, now);
+        int expired = color == StoneColor.Black ? state.BlackExpiredTurns : state.WhiteExpiredTurns;
+
+        Assert.AreEqual(0, expired);
+    }
 
     [TestMethod]
     [DataRow(1)]

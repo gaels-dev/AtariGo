@@ -92,7 +92,7 @@ public sealed partial class GameplaySchemaTests
                 + "SELECT @Sql = STRING_AGG(CONVERT(nvarchar(max), "
                 + "N'GRANT SELECT ON OBJECT::dbo.' + QUOTENAME(name) + N' TO {login};'), "
                 + "NCHAR(10)) FROM sys.tables "
-                + "WHERE name NOT IN ('Invitations', 'UserPreferences'); "
+                + "WHERE name <> 'Games'; "
                 + "EXEC sys.sp_executesql @Sql;", login);
         if (visibleMetadata)
         {

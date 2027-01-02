@@ -887,6 +887,7 @@
   <data name="GameBoard_Result_Cancelled" xml:space="preserve"><value>Game cancelled: a player did not connect in time.</value></data>
   <data name="GameBoard_Result_Won" xml:space="preserve"><value>You won!</value></data>
   <data name="GameBoard_Result_Lost" xml:space="preserve"><value>You lost.</value></data>
+  <data name="GameBoard_Result_TurnTimeoutLimit" xml:space="preserve"><value>The game ended because a player let three turns expire without placing a stone.</value></data>
   <data name="GameBoard_Result_CaptureGoal" xml:space="preserve"><value>Capture goal reached.</value></data>
   <data name="GameBoard_Result_Surrender" xml:space="preserve"><value>The game ended by resignation.</value></data>
   <data name="GameBoard_Result_ConnectionTimeout" xml:space="preserve"><value>The game ended due to connection timeout.</value></data>
